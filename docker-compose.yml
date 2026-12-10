@@ -1,0 +1,204 @@
+# Tyutor ERP — production stack (O1). Batafsil: docs/DEPLOY.md
+#
+# Talab: Docker Engine 24+, Docker Compose v2.24+ (env_file `required`, depends_on `service_completed_successfully`).
+# Ishga tushirish (serverda, loyiha papkasida):
+#   .env.production ni o'zingiz yarating (nomlar: docs/DEPLOY.md §3; chmod 600; repoga KIRMAYDI)
+#   ln -sf .env.production .env          # compose ${...} interpolatsiyasi uchun (POSTGRES_*, IMAGE_TAG)
+#   docker compose build && docker compose up -d
+#
+# Topologiya:
+#   [internet] → reverse proxy (host: nginx/Caddy, deploy/) → 127.0.0.1:3200 → app
+#   app, worker, migrate ──(backend, internal: true)── postgres
+#   app, worker ──(egress)── HEMIS (https://hemis.nspi.uz, https://student.nspi.uz)
+# Faqat app porti ochiladi va u ham faqat 127.0.0.1 ga (Docker published portlari ufw'ni chetlab o'tadi —
+# 0.0.0.0 ga ochilsa proksini va X-Forwarded-For ishonchini aylanib o'tish mumkin bo'lardi).
+#
+# Fayllar: ARCHITECTURE §12 — `UPLOAD_DIR` (lokal fayl tizimi, S3 emas) → `uploads` volume. MinIO kerak emas.
+# Worker — FAQAT 1 replika (scheduler + HEMIS sync lock). App'ni ko'paytirish mumkin: HEMIS limitatori Postgres'da umumiy.
+
+name: tyutor
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+x-hardening: &hardening
+  init: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+x-app-env: &app-env
+  NODE_ENV: production
+  TZ: Asia/Tashkent
+  # Parol URL-xavfsiz bo'lishi shart (hex): `openssl rand -hex 32` — DEPLOY.md §3.
+  DATABASE_URL: "postgres://${POSTGRES_USER:-tyutor}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env da kerak}@postgres:5432/${POSTGRES_DB:-tyutor}"
+  UPLOAD_DIR: /data/uploads
+  TRUST_PROXY: "1"
+  TRUST_PROXY_HOPS: "1"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    # Rasmiy entrypoint root sifatida boshlab (chown), su-exec bilan `postgres` foydalanuvchisiga o'tadi —
+    # shuning uchun cap_drop: ALL qo'llanmaydi (sinovsiz imkoniyat ro'yxati initdb'ni buzishi mumkin).
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tyutor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env da kerak}
+      POSTGRES_DB: ${POSTGRES_DB:-tyutor}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --data-checksums"
+      TZ: Asia/Tashkent
+      PGTZ: Asia/Tashkent
+    command:
+      - postgres
+      - -c
+      - max_connections=100
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - log_min_duration_statement=1000
+      - -c
+      - log_timezone=Asia/Tashkent
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    shm_size: 256mb
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\" -h 127.0.0.1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2g
+    logging: *logging
+
+  # Bir martalik: migratsiyalar (drizzle/). app va worker shu muvaffaqiyatli tugagandan keyin boshlanadi.
+  migrate:
+    image: tyutor-erp-tools:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      target: tools
+    command: ["node_modules/.bin/tsx", "src/db/migrate.ts"]
+    restart: "no"
+    <<: *hardening
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      <<: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
+    logging: *logging
+
+  app:
+    image: tyutor-erp-app:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      target: app
+    restart: unless-stopped
+    <<: *hardening
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=1000,gid=1000
+    env_file:
+      - path: .env.production
+        required: true
+    environment:
+      <<: *app-env
+      PORT: "3200"
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "127.0.0.1:${APP_HOST_PORT:-3200}:3200"
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - backend
+      - egress
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3200/api/health',{signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1536m
+    logging: *logging
+
+  # Fon ishlari (ARCHITECTURE §11). FAQAT 1 replika — `--scale worker=N` QILMANG.
+  worker:
+    image: tyutor-erp-tools:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      target: tools
+    command: ["node_modules/.bin/tsx", "--conditions=react-server", "src/worker.ts"]
+    restart: unless-stopped
+    <<: *hardening
+    read_only: true
+    tmpfs:
+      - /tmp
+    env_file:
+      - path: .env.production
+        required: true
+    environment:
+      <<: *app-env
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - backend
+      - egress
+    # Joriy ishni tugatishga vaqt (SIGTERM → AbortController, src/worker.ts).
+    stop_grace_period: 60s
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1g
+    logging: *logging
+
+networks:
+  # Ichki: tashqi dunyoga chiqishi yo'q. Postgres faqat shu yerda.
+  backend:
+    internal: true
+  # app/worker → HEMIS (chiquvchi HTTPS).
+  egress: {}
+
+volumes:
+  pgdata: {}
+  uploads: {}

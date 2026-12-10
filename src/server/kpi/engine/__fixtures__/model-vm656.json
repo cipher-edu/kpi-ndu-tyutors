@@ -1,0 +1,70 @@
+{
+  "id": "00000000-0000-4000-8000-000000000656",
+  "modelCode": "vm656",
+  "part": "A",
+  "versionNo": 1,
+  "status": "published",
+  "totalMax": 100,
+  "loadNorm": { "min": 120, "max": 150 },
+  "blocks": [
+    { "code": "1", "name": { "uz": "Qamrov, ma'naviyat darslari, talabalar bahosi" }, "max": 25, "evaluatorRole": null, "sortOrder": 1, "criteria": [
+      { "code": "1.1", "name": { "uz": "Tashrif qamrovi" }, "kind": "auto_metric", "max": 12, "evidenceRequired": false, "frequency": "quarter", "visibleToTutor": true, "sortOrder": 1,
+        "config": { "metric": "visits.coverage_pct", "transform": "linear_to_threshold", "threshold": 80, "unit": "pct" },
+        "explain": { "uz": "Hisob: Qamrov {pct} — {num}/{den} talabaga tashrif; {threshold}+ maksimal ball → {points}/{max}" } },
+      { "code": "1.2", "name": { "uz": "Ma'naviyat darslari" }, "kind": "auto_metric", "max": 7, "evidenceRequired": false, "frequency": "quarter", "visibleToTutor": true, "sortOrder": 2,
+        "config": { "metric": "spiritual.lessons_pct", "transform": "linear_to_threshold", "threshold": 100, "unit": "pct" } },
+      { "code": "1.3", "name": { "uz": "Talabalar so'rovi" }, "kind": "survey", "max": 6, "evidenceRequired": false, "frequency": "quarter", "visibleToTutor": true, "sortOrder": 3,
+        "config": { "scaleMin": 1, "scaleMax": 5, "minRespondents": 5, "minShare": 0.3 } }
+    ] },
+    { "code": "2", "name": { "uz": "Talabalar natijalari dinamikasi" }, "max": 25, "evaluatorRole": null, "sortOrder": 2, "criteria": [
+      { "code": "2.1", "name": { "uz": "Davomat" }, "kind": "range", "max": 9, "evidenceRequired": false, "frequency": "quarter", "visibleToTutor": true, "sortOrder": 1,
+        "config": { "metric": "attendance.pct", "unit": "pct", "ranges": [
+          { "from": null, "to": 80, "fromIncl": false, "toIncl": false, "points": 2 },
+          { "from": 80, "to": 90, "fromIncl": true, "toIncl": false, "points": 5 },
+          { "from": 90, "to": 95, "fromIncl": true, "toIncl": false, "points": 7 },
+          { "from": 95, "to": null, "fromIncl": true, "toIncl": false, "points": 9 } ] } },
+      { "code": "2.2", "name": { "uz": "O'zlashtirish" }, "kind": "range", "max": 9, "evidenceRequired": false, "frequency": "quarter", "visibleToTutor": true, "sortOrder": 2,
+        "config": { "metric": "academic.pass_pct", "unit": "pct", "ranges": [
+          { "from": null, "to": 80, "fromIncl": false, "toIncl": false, "points": 2 },
+          { "from": 80, "to": 90, "fromIncl": true, "toIncl": false, "points": 5 },
+          { "from": 90, "to": 95, "fromIncl": true, "toIncl": false, "points": 7 },
+          { "from": 95, "to": null, "fromIncl": true, "toIncl": false, "points": 9 } ] } },
+      { "code": "2.3", "name": { "uz": "Ijtimoiy faollik" }, "kind": "auto_metric", "max": 7, "evidenceRequired": false, "frequency": "quarter", "visibleToTutor": true, "sortOrder": 3,
+        "config": { "metric": "social.coverage_pct", "transform": "linear_to_threshold", "threshold": 100, "unit": "pct" } }
+    ] },
+    { "code": "3", "name": { "uz": "Ijtimoiy-psixologik muhit" }, "max": 20, "evaluatorRole": "leadership", "sortOrder": 3, "criteria": [
+      { "code": "3.1", "name": { "uz": "Ijtimoiy-psixologik muhit" }, "kind": "manual_scale", "max": 8, "evaluatorRole": "leadership", "evidenceRequired": true, "frequency": "quarter", "visibleToTutor": true, "sortOrder": 1, "config": { "step": 0.5 } },
+      { "code": "3.2", "name": { "uz": "Tadbir va tashriflar" }, "kind": "manual_scale", "max": 7, "evaluatorRole": "leadership", "evidenceRequired": true, "frequency": "quarter", "visibleToTutor": true, "sortOrder": 2, "config": { "step": 0.5 } },
+      { "code": "3.3", "name": { "uz": "Yillik hisobot" }, "kind": "boolean", "max": 5, "evaluatorRole": "leadership", "evidenceRequired": true, "frequency": "year", "visibleToTutor": true, "sortOrder": 3, "config": { "evidenceRequired": true } }
+    ] },
+    { "code": "4", "name": { "uz": "Profilaktika" }, "max": 15, "evaluatorRole": "prevention_inspector", "sortOrder": 4, "criteria": [
+      { "code": "4.1", "name": { "uz": "Huquqbuzarlikning oldini olish" }, "kind": "manual_scale", "max": 9, "evaluatorRole": "prevention_inspector", "evidenceRequired": true, "frequency": "quarter", "visibleToTutor": true, "sortOrder": 1, "config": { "step": 1 } },
+      { "code": "4.2", "name": { "uz": "Hamkorlik tadbirlari" }, "kind": "quantity_capped", "max": 6, "evaluatorRole": "prevention_inspector", "evidenceRequired": true, "frequency": "quarter", "visibleToTutor": true, "sortOrder": 2,
+        "config": { "perUnit": 2, "cap": 6, "unit": { "uz": "ta tadbir" } } }
+    ] },
+    { "code": "5", "name": { "uz": "Malaka oshirish va tizim faolligi" }, "max": 15, "evaluatorRole": null, "sortOrder": 5, "criteria": [
+      { "code": "5.1", "name": { "uz": "Malaka oshirish" }, "kind": "auto_metric", "max": 8, "evidenceRequired": false, "frequency": "year", "visibleToTutor": true, "sortOrder": 1,
+        "config": { "metric": "training.completion_pct", "transform": "linear_to_threshold", "threshold": 100, "unit": "pct" } },
+      { "code": "5.2", "name": { "uz": "Tizimdan foydalanish" }, "kind": "auto_metric", "max": 7, "evidenceRequired": false, "frequency": "quarter", "visibleToTutor": true, "sortOrder": 2,
+        "config": { "metric": "system.activity_pct", "transform": "ranges", "unit": "pct", "ranges": [
+          { "from": null, "to": 70, "fromIncl": false, "toIncl": false, "points": 2 },
+          { "from": 70, "to": 85, "fromIncl": true, "toIncl": false, "points": 4 },
+          { "from": 85, "to": 95, "fromIncl": true, "toIncl": false, "points": 6 },
+          { "from": 95, "to": null, "fromIncl": true, "toIncl": false, "points": 7 } ] } }
+    ] }
+  ],
+  "scales": [
+    { "code": "high", "name": { "uz": "Yuqori" }, "minScore": 85, "bonusCapPct": null, "sortOrder": 1 },
+    { "code": "effective", "name": { "uz": "Samarali" }, "minScore": 70, "bonusCapPct": null, "sortOrder": 2 },
+    { "code": "satisfactory", "name": { "uz": "Qoniqarli" }, "minScore": 50, "bonusCapPct": null, "sortOrder": 3 },
+    { "code": "unsatisfactory", "name": { "uz": "Qoniqarsiz" }, "minScore": 0, "bonusCapPct": null, "sortOrder": 4 }
+  ],
+  "thresholds": [
+    { "code": "no_serious_offense", "source": { "type": "flag", "key": "seriousOffense" }, "op": "=", "value": false, "effect": "force_lowest_category", "explain": { "uz": "Og'ir huquqbuzarlik yo'q" } },
+    { "code": "min_visit_coverage", "source": { "type": "metric", "key": "visits.coverage_pct" }, "op": ">", "value": 10, "effect": "force_lowest_category", "explain": { "uz": "Tashrif qamrovi >10%" } }
+  ],
+  "modifiers": [
+    { "code": "load_coef", "kind": "mul", "value": 0.95, "condition": { "type": "student_count_below", "value": 120 }, "orderNo": 1, "requiresEvidence": false },
+    { "code": "cap", "kind": "cap", "value": 100, "condition": { "type": "always" }, "orderNo": 2, "requiresEvidence": false }
+  ]
+}

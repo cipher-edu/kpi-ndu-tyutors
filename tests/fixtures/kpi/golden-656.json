@@ -1,0 +1,4983 @@
+{
+  "format": "tyutor-erp/kpi-golden@1",
+  "owner": "N1 (normativ ekspert) — o'zgartirish faqat N1 + Q kelishuvi bilan; B3 faqat o'qiydi",
+  "spec": "docs/kpi/NORMATIVE-SPEC.md",
+  "units": "model, bModel, policy, input — BALL (types.ts KpiModelVersionDef/KpiPolicy/KpiInput); expected — CENTI (KpiResult: 1 ball = 100)",
+  "matching": "expected — qisman moslik (vitest toMatchObject). criteria/blocks/modifiers/thresholds massivlari to'liq va model tartibida. explanation, inputHash, modelHash, engineVersion, name, warnings tekshirilmaydi.",
+  "arithmetic": "ARCH §7.1: har mezon ROUND_HALF_UP 2 xona; blok = min(Σ mezon, blok max); har mul-modifikatordan keyin ROUND_HALF_UP; A = max(A, 0)",
+  "verifiedBy": "N1 qo'lda hisob + mustaqil Python ma'lumotnoma hisobchisi (fractions.Fraction, ROUND_HALF_UP) — barcha holatlar mos",
+  "title": "VM 656-son qarori modeli (tyutor.hemis.uz 'Tyutor KPI') — A-blok + B-blok golden holatlar",
+  "sources": [
+    "docs/reference/BRIEF.md §Normativ asos 3",
+    "ARCHITECTURE.md §7, A3 §3.11",
+    "DECISIONS D-17..D-21"
+  ],
+  "model": {
+    "id": "fixture-vm656-v1",
+    "modelCode": "vm656",
+    "part": "A",
+    "versionNo": 1,
+    "status": "published",
+    "totalMax": 100,
+    "loadNorm": {
+      "min": 120,
+      "max": 150
+    },
+    "blocks": [
+      {
+        "code": "1",
+        "name": {
+          "uz": "Qamrov, ma'naviyat darslari, talabalar bahosi"
+        },
+        "max": 25,
+        "evaluatorRole": null,
+        "sortOrder": 1,
+        "criteria": [
+          {
+            "code": "1.1",
+            "name": {
+              "uz": "Tashrif qamrovi"
+            },
+            "max": 12,
+            "kind": "auto_metric",
+            "config": {
+              "metric": "visits.coverage_pct",
+              "transform": "linear_to_threshold",
+              "threshold": 80,
+              "unit": "pct"
+            },
+            "evaluatorRole": null,
+            "evidenceRequired": false,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 1,
+            "explain": {
+              "uz": "Qamrov {pct}% — {num}/{den} talabaga tashrif; {threshold}%+ maksimal ball → {points}/{max}"
+            }
+          },
+          {
+            "code": "1.2",
+            "name": {
+              "uz": "Ma'naviyat darslari"
+            },
+            "max": 7,
+            "kind": "auto_metric",
+            "config": {
+              "metric": "spirit.lessons_pct",
+              "transform": "linear_to_threshold",
+              "threshold": 100,
+              "unit": "pct"
+            },
+            "evaluatorRole": null,
+            "evidenceRequired": false,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 2
+          },
+          {
+            "code": "1.3",
+            "name": {
+              "uz": "Talabalar so'rovi"
+            },
+            "max": 6,
+            "kind": "survey",
+            "config": {
+              "scaleMin": 1,
+              "scaleMax": 5,
+              "minRespondents": 5,
+              "minShare": 0.3
+            },
+            "evaluatorRole": null,
+            "evidenceRequired": false,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 3
+          }
+        ]
+      },
+      {
+        "code": "2",
+        "name": {
+          "uz": "Talabalar natijalari dinamikasi"
+        },
+        "max": 25,
+        "evaluatorRole": null,
+        "sortOrder": 2,
+        "criteria": [
+          {
+            "code": "2.1",
+            "name": {
+              "uz": "Davomat"
+            },
+            "max": 9,
+            "kind": "auto_metric",
+            "config": {
+              "metric": "attendance.avg_pct",
+              "transform": "ranges",
+              "ranges": [
+                {
+                  "from": 95,
+                  "to": null,
+                  "fromIncl": true,
+                  "toIncl": false,
+                  "points": 9
+                },
+                {
+                  "from": 90,
+                  "to": 95,
+                  "fromIncl": true,
+                  "toIncl": false,
+                  "points": 7
+                },
+                {
+                  "from": 80,
+                  "to": 90,
+                  "fromIncl": true,
+                  "toIncl": false,
+                  "points": 5
+                },
+                {
+                  "from": null,
+                  "to": 80,
+                  "fromIncl": false,
+                  "toIncl": false,
+                  "points": 2
+                }
+              ],
+              "unit": "pct"
+            },
+            "evaluatorRole": null,
+            "evidenceRequired": false,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 1
+          },
+          {
+            "code": "2.2",
+            "name": {
+              "uz": "O'zlashtirish (akademik qarzsizlar ulushi)"
+            },
+            "max": 9,
+            "kind": "auto_metric",
+            "config": {
+              "metric": "academic.no_debt_pct",
+              "transform": "ranges",
+              "ranges": [
+                {
+                  "from": 90,
+                  "to": null,
+                  "fromIncl": true,
+                  "toIncl": false,
+                  "points": 9
+                },
+                {
+                  "from": 80,
+                  "to": 90,
+                  "fromIncl": true,
+                  "toIncl": false,
+                  "points": 7
+                },
+                {
+                  "from": 70,
+                  "to": 80,
+                  "fromIncl": true,
+                  "toIncl": false,
+                  "points": 4
+                },
+                {
+                  "from": null,
+                  "to": 70,
+                  "fromIncl": false,
+                  "toIncl": false,
+                  "points": 1
+                }
+              ],
+              "unit": "pct"
+            },
+            "evaluatorRole": null,
+            "evidenceRequired": false,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 2
+          },
+          {
+            "code": "2.3",
+            "name": {
+              "uz": "Ijtimoiy faollik"
+            },
+            "max": 7,
+            "kind": "auto_metric",
+            "config": {
+              "metric": "social.activity_index",
+              "transform": "linear_to_threshold",
+              "threshold": 100,
+              "unit": "score"
+            },
+            "evaluatorRole": null,
+            "evidenceRequired": false,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 3
+          }
+        ]
+      },
+      {
+        "code": "3",
+        "name": {
+          "uz": "Ijtimoiy-psixologik muhit"
+        },
+        "max": 20,
+        "evaluatorRole": "leadership",
+        "sortOrder": 3,
+        "criteria": [
+          {
+            "code": "3.1",
+            "name": {
+              "uz": "Ijtimoiy-psixologik muhit"
+            },
+            "max": 8,
+            "kind": "manual_scale",
+            "config": {
+              "step": 0.5
+            },
+            "evaluatorRole": "leadership",
+            "evidenceRequired": true,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 1
+          },
+          {
+            "code": "3.2",
+            "name": {
+              "uz": "Tadbir va tashriflar"
+            },
+            "max": 7,
+            "kind": "manual_scale",
+            "config": {
+              "step": 0.5
+            },
+            "evaluatorRole": "leadership",
+            "evidenceRequired": true,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 2
+          },
+          {
+            "code": "3.3",
+            "name": {
+              "uz": "Yillik hisobot"
+            },
+            "max": 5,
+            "kind": "boolean",
+            "config": {
+              "evidenceRequired": true
+            },
+            "evaluatorRole": "leadership",
+            "evidenceRequired": true,
+            "frequency": "year",
+            "visibleToTutor": true,
+            "sortOrder": 3
+          }
+        ]
+      },
+      {
+        "code": "4",
+        "name": {
+          "uz": "Profilaktika"
+        },
+        "max": 15,
+        "evaluatorRole": "prevention_inspector",
+        "sortOrder": 4,
+        "criteria": [
+          {
+            "code": "4.1",
+            "name": {
+              "uz": "Huquqbuzarlikning oldini olish"
+            },
+            "max": 9,
+            "kind": "manual_scale",
+            "config": {
+              "step": 0.5
+            },
+            "evaluatorRole": "prevention_inspector",
+            "evidenceRequired": true,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 1
+          },
+          {
+            "code": "4.2",
+            "name": {
+              "uz": "Hamkorlik tadbirlari"
+            },
+            "max": 6,
+            "kind": "quantity_capped",
+            "config": {
+              "perUnit": 3,
+              "cap": 6,
+              "unit": {
+                "uz": "hamkorlik tadbiri"
+              }
+            },
+            "evaluatorRole": "prevention_inspector",
+            "evidenceRequired": true,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 2
+          }
+        ]
+      },
+      {
+        "code": "5",
+        "name": {
+          "uz": "Malaka oshirish va tizim faolligi"
+        },
+        "max": 15,
+        "evaluatorRole": null,
+        "sortOrder": 5,
+        "criteria": [
+          {
+            "code": "5.1",
+            "name": {
+              "uz": "Malaka oshirish (soat)"
+            },
+            "max": 8,
+            "kind": "auto_metric",
+            "config": {
+              "metric": "training.hours",
+              "transform": "linear_to_threshold",
+              "threshold": 72,
+              "unit": "hours"
+            },
+            "evaluatorRole": null,
+            "evidenceRequired": false,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 1
+          },
+          {
+            "code": "5.2",
+            "name": {
+              "uz": "Tizimdan foydalanish"
+            },
+            "max": 7,
+            "kind": "auto_metric",
+            "config": {
+              "metric": "system.usage_score",
+              "transform": "linear_to_threshold",
+              "threshold": 100,
+              "unit": "score"
+            },
+            "evaluatorRole": null,
+            "evidenceRequired": false,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 2
+          }
+        ]
+      }
+    ],
+    "scales": [
+      {
+        "code": "high",
+        "name": {
+          "uz": "Yuqori"
+        },
+        "minScore": 85,
+        "bonusCapPct": null,
+        "sortOrder": 1
+      },
+      {
+        "code": "effective",
+        "name": {
+          "uz": "Samarali"
+        },
+        "minScore": 70,
+        "bonusCapPct": null,
+        "sortOrder": 2
+      },
+      {
+        "code": "satisfactory",
+        "name": {
+          "uz": "Qoniqarli"
+        },
+        "minScore": 50,
+        "bonusCapPct": null,
+        "sortOrder": 3
+      },
+      {
+        "code": "unsatisfactory",
+        "name": {
+          "uz": "Qoniqarsiz"
+        },
+        "minScore": 0,
+        "bonusCapPct": null,
+        "sortOrder": 4
+      }
+    ],
+    "thresholds": [
+      {
+        "code": "no_serious_offense",
+        "source": {
+          "type": "flag",
+          "key": "seriousOffense"
+        },
+        "op": "=",
+        "value": false,
+        "effect": "force_lowest_category"
+      },
+      {
+        "code": "min_visit_coverage",
+        "source": {
+          "type": "metric",
+          "key": "visits.coverage_pct"
+        },
+        "op": ">",
+        "value": 10,
+        "effect": "force_lowest_category"
+      }
+    ],
+    "modifiers": [
+      {
+        "code": "load_coef",
+        "kind": "mul",
+        "value": 0.95,
+        "condition": {
+          "type": "student_count_below",
+          "value": 120
+        },
+        "orderNo": 1,
+        "requiresEvidence": false
+      },
+      {
+        "code": "cap",
+        "kind": "cap",
+        "value": 0,
+        "condition": {
+          "type": "always"
+        },
+        "orderNo": 2,
+        "requiresEvidence": false
+      }
+    ]
+  },
+  "bModel": {
+    "id": "fixture-internal_b-v1",
+    "modelCode": "internal_b",
+    "part": "B",
+    "versionNo": 1,
+    "status": "published",
+    "totalMax": 100,
+    "loadNorm": {
+      "min": 120,
+      "max": 150
+    },
+    "blocks": [
+      {
+        "code": "B",
+        "name": {
+          "uz": "Ichki mezonlar (ish beruvchi)"
+        },
+        "max": 100,
+        "evaluatorRole": "commission",
+        "sortOrder": 1,
+        "criteria": [
+          {
+            "code": "B.1",
+            "name": {
+              "uz": "TTJ va ijaradagi talabalarga tashrif ulushi"
+            },
+            "max": 40,
+            "kind": "auto_metric",
+            "config": {
+              "metric": "b.dorm_rent_visit_pct",
+              "transform": "linear_to_threshold",
+              "threshold": 100,
+              "unit": "pct"
+            },
+            "evaluatorRole": "commission",
+            "evidenceRequired": false,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 1,
+            "weight": 40
+          },
+          {
+            "code": "B.2",
+            "name": {
+              "uz": "Ota-ona bilan aloqa ulushi"
+            },
+            "max": 30,
+            "kind": "auto_metric",
+            "config": {
+              "metric": "b.parent_contact_pct",
+              "transform": "linear_to_threshold",
+              "threshold": 100,
+              "unit": "pct"
+            },
+            "evaluatorRole": "commission",
+            "evidenceRequired": false,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 2,
+            "weight": 30
+          },
+          {
+            "code": "B.3",
+            "name": {
+              "uz": "Iqtidorli talabalarning to'garak qamrovi"
+            },
+            "max": 30,
+            "kind": "auto_metric",
+            "config": {
+              "metric": "b.club_coverage_pct",
+              "transform": "linear_to_threshold",
+              "threshold": 100,
+              "unit": "pct"
+            },
+            "evaluatorRole": "commission",
+            "evidenceRequired": false,
+            "frequency": "quarter",
+            "visibleToTutor": true,
+            "sortOrder": 3,
+            "weight": 30
+          }
+        ]
+      }
+    ],
+    "scales": [],
+    "thresholds": [],
+    "modifiers": []
+  },
+  "defaultPolicy": {
+    "cap": {
+      "mode": "clamp",
+      "limit": 100
+    },
+    "missing": "zero",
+    "zero": "not_evaluated",
+    "weights": {
+      "wA": 1,
+      "wB": 0,
+      "weightSetId": null
+    },
+    "locale": "uz"
+  },
+  "cases": [
+    {
+      "id": "656-01-typical-effective",
+      "title": "A3 Misol 1: 132 talaba → rawA 79.72 → samarali",
+      "tags": [
+        "typical",
+        "golden-arch"
+      ],
+      "normRefs": [
+        "656 model",
+        "ARCH §7.9 #1"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-01",
+        "periodId": "p-2027-y",
+        "studentCount": 132,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 62,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 6,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 5,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 7,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 132,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 434,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2278
+          },
+          {
+            "code": "2",
+            "points": 1834
+          },
+          {
+            "code": "3",
+            "points": 1600
+          },
+          {
+            "code": "4",
+            "points": 1300
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 7972,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 7972,
+            "after": 7972
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 7972,
+            "after": 7972
+          }
+        ],
+        "A": 7972,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "effective",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 7972
+      },
+      "calc": "Hisob: 1.1 12·min(1, 84.09/80)=12; 1.2 7·83.33/100=5.8331→5.83; 1.3 6·(4.3−1)/4=4.95 (41/132=31.1%) → blok 22.78. 2.1 91% ∈ [90;95) → 7; 2.2 88% ∈ [80;90) → 7; 2.3 7·62/100=4.34 → 18.34. 3: 6+5+5(bor)=16. 4: 7+min(6, 2×3)=13. 5.1 8·36/72=4; 5.2 7·80/100=5.60 → 9.60. rawA=79.72. 132 ∈ [120;150] → load_coef yo'q. Chegaraviy: huquqbuzarlik yo'q ✓, qamrov 84.09% > 10% ✓. A=79.72 → samarali (ARCH §7.9 #1)."
+    },
+    {
+      "id": "656-02-load-coef",
+      "title": "Yuklama ×0.95: 110 talaba → 79.72 × 0.95 = 75.734 → 75.73 → samarali",
+      "tags": [
+        "load_coef",
+        "golden-arch"
+      ],
+      "normRefs": [
+        "656 yuklama"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-02",
+        "periodId": "p-2027-y",
+        "studentCount": 110,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 62,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 6,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 5,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 7,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 110,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 434,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2278
+          },
+          {
+            "code": "2",
+            "points": 1834
+          },
+          {
+            "code": "3",
+            "points": 1600
+          },
+          {
+            "code": "4",
+            "points": 1300
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 7972,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": true,
+            "before": 7972,
+            "after": 7573
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 7573,
+            "after": 7573
+          }
+        ],
+        "A": 7573,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "effective",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 7573
+      },
+      "calc": "Hisob: 656-01 kirishi, 110 talaba (<120): load_coef 79.72×0.95=75.734 → ROUND_HALF_UP 75.73 → samarali."
+    },
+    {
+      "id": "656-03-serious-offense",
+      "title": "Chegaraviy talab: og'ir huquqbuzarlik → A 79.72, toifa majburan qoniqarsiz",
+      "tags": [
+        "threshold",
+        "golden-arch"
+      ],
+      "normRefs": [
+        "656 chegaraviy"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-03",
+        "periodId": "p-2027-y",
+        "studentCount": 132,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 62,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 6,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 5,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 7,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 132,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": true,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 434,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2278
+          },
+          {
+            "code": "2",
+            "points": 1834
+          },
+          {
+            "code": "3",
+            "points": 1600
+          },
+          {
+            "code": "4",
+            "points": 1300
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 7972,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 7972,
+            "after": 7972
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 7972,
+            "after": 7972
+          }
+        ],
+        "A": 7972,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": false,
+            "actual": true
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "unsatisfactory",
+          "bonusCapPercent": null,
+          "forced": true
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 7972
+      },
+      "calc": "Hisob: 656-01 kirishi + tasdiqlangan seriousOffense. A=79.72 o'zgarmaydi va ko'rsatiladi; no_serious_offense buzildi → toifa majburan 'qoniqarsiz' (forced=true)."
+    },
+    {
+      "id": "656-04-coverage-10-fails",
+      "title": "Chegaraviy: tashrif qamrovi aynan 10% (13/130) → '>10%' bajarilmadi → majburan qoniqarsiz",
+      "tags": [
+        "threshold",
+        "boundary"
+      ],
+      "normRefs": [
+        "656 chegaraviy"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-04",
+        "periodId": "p-2027-y",
+        "studentCount": 130,
+        "metrics": {
+          "visits.coverage_pct": 10,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 62,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 13,
+            "den": 130
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 6,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 5,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 7,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 130,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 150,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 434,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 1228
+          },
+          {
+            "code": "2",
+            "points": 1834
+          },
+          {
+            "code": "3",
+            "points": 1600
+          },
+          {
+            "code": "4",
+            "points": 1300
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 6922,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 6922,
+            "after": 6922
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 6922,
+            "after": 6922
+          }
+        ],
+        "A": 6922,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": false,
+            "actual": 10
+          }
+        ],
+        "category": {
+          "code": "unsatisfactory",
+          "bonusCapPercent": null,
+          "forced": true
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 6922
+      },
+      "calc": "Hisob: 130 talaba, qamrov 13/130=10.00%: 1.1=12·10/80=1.50 → 1-blok 12.28; rawA=79.72−12+1.50=69.22 (qoniqarli bo'lardi). min_visit_coverage sharti '>10' — 10.00 > 10 yolg'on → buzildi → majburan qoniqarsiz (forced)."
+    },
+    {
+      "id": "656-05-coverage-10_77-passes",
+      "title": "Chegaraviy: qamrov 10.77% (14/130) → o'tdi → qoniqarli",
+      "tags": [
+        "threshold",
+        "boundary"
+      ],
+      "normRefs": [
+        "656 chegaraviy"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-05",
+        "periodId": "p-2027-y",
+        "studentCount": 130,
+        "metrics": {
+          "visits.coverage_pct": 10.77,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 62,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 14,
+            "den": 130
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 6,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 5,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 7,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 130,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 162,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 434,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 1240
+          },
+          {
+            "code": "2",
+            "points": 1834
+          },
+          {
+            "code": "3",
+            "points": 1600
+          },
+          {
+            "code": "4",
+            "points": 1300
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 6934,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 6934,
+            "after": 6934
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 6934,
+            "after": 6934
+          }
+        ],
+        "A": 6934,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 10.77
+          }
+        ],
+        "category": {
+          "code": "satisfactory",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 6934
+      },
+      "calc": "Hisob: 130 talaba, qamrov 14/130=10.77%: 1.1=12·10.77/80=1.6155→1.62; rawA=69.34. 10.77 > 10 ✓ → toifa ball bo'yicha: 50 ≤ 69.34 < 70 → qoniqarli."
+    },
+    {
+      "id": "656-06-boundary-85",
+      "title": "Chegaraviy: A 85.00 → yuqori",
+      "tags": [
+        "boundary"
+      ],
+      "normRefs": [
+        "656 shkala"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-06",
+        "periodId": "p-2027-y",
+        "studentCount": 132,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 66,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 8,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 7,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 8,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 132,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 462,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 800,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 800,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2278
+          },
+          {
+            "code": "2",
+            "points": 1862
+          },
+          {
+            "code": "3",
+            "points": 2000
+          },
+          {
+            "code": "4",
+            "points": 1400
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 8500,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 8500,
+            "after": 8500
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 8500,
+            "after": 8500
+          }
+        ],
+        "A": 8500,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "high",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 8500
+      },
+      "calc": "Hisob: 656-01 dan 3.1=8, 3.2=7, 4.1=8, ijtimoiy faollik 66 → 2.3=4.62. Bloklar 22.78+18.62+20+14+9.60=85.00 ≥ 85 → yuqori."
+    },
+    {
+      "id": "656-07-boundary-84_99",
+      "title": "Chegaraviy: A 84.99 → samarali",
+      "tags": [
+        "boundary"
+      ],
+      "normRefs": [
+        "656 shkala"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-07",
+        "periodId": "p-2027-y",
+        "studentCount": 132,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 65.86,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 8,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 7,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 8,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 132,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 461,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 800,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 800,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2278
+          },
+          {
+            "code": "2",
+            "points": 1861
+          },
+          {
+            "code": "3",
+            "points": 2000
+          },
+          {
+            "code": "4",
+            "points": 1400
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 8499,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 8499,
+            "after": 8499
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 8499,
+            "after": 8499
+          }
+        ],
+        "A": 8499,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "effective",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 8499
+      },
+      "calc": "Hisob: 656-06 kabi, faqat ijtimoiy faollik 65.86 → 2.3=7·0.6586=4.6102→4.61. rawA=84.99 < 85 → samarali (kasr 'teshik'ka tushmaydi, D-20)."
+    },
+    {
+      "id": "656-08-boundary-70",
+      "title": "Chegaraviy: A 70.00 → samarali",
+      "tags": [
+        "boundary"
+      ],
+      "normRefs": [
+        "656 shkala"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-08",
+        "periodId": "p-2027-y",
+        "studentCount": 132,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 51.71,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 2,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 1,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 6,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 132,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 362,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 200,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 100,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2278
+          },
+          {
+            "code": "2",
+            "points": 1762
+          },
+          {
+            "code": "3",
+            "points": 800
+          },
+          {
+            "code": "4",
+            "points": 1200
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 7000,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 7000,
+            "after": 7000
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 7000,
+            "after": 7000
+          }
+        ],
+        "A": 7000,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "effective",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 7000
+      },
+      "calc": "Hisob: 656-01 dan 3.1=2, 3.2=1, 4.1=6, ijtimoiy faollik 51.71 → 2.3=3.6197→3.62. 22.78+17.62+8+12+9.60=70.00 ≥ 70 → samarali."
+    },
+    {
+      "id": "656-09-boundary-69_99",
+      "title": "Chegaraviy: A 69.99 → qoniqarli",
+      "tags": [
+        "boundary"
+      ],
+      "normRefs": [
+        "656 shkala"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-09",
+        "periodId": "p-2027-y",
+        "studentCount": 132,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 51.57,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 2,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 1,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 6,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 132,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 361,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 200,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 100,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2278
+          },
+          {
+            "code": "2",
+            "points": 1761
+          },
+          {
+            "code": "3",
+            "points": 800
+          },
+          {
+            "code": "4",
+            "points": 1200
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 6999,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 6999,
+            "after": 6999
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 6999,
+            "after": 6999
+          }
+        ],
+        "A": 6999,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "satisfactory",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 6999
+      },
+      "calc": "Hisob: 656-08 kabi, ijtimoiy faollik 51.57 → 2.3=3.6099→3.61. rawA=69.99 → qoniqarli."
+    },
+    {
+      "id": "656-10-boundary-50",
+      "title": "Chegaraviy: A 50.00 → qoniqarli; 3.3 hisobot tasdiqlanmagan",
+      "tags": [
+        "boundary"
+      ],
+      "normRefs": [
+        "656 shkala"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-10",
+        "periodId": "p-2027-y",
+        "studentCount": 132,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 51.71,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 0,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 0,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 0,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": false
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 0
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 132,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 362,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 0,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 0,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 0,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 0,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 0,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2278
+          },
+          {
+            "code": "2",
+            "points": 1762
+          },
+          {
+            "code": "3",
+            "points": 0
+          },
+          {
+            "code": "4",
+            "points": 0
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 5000,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 5000,
+            "after": 5000
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 5000,
+            "after": 5000
+          }
+        ],
+        "A": 5000,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "satisfactory",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 5000
+      },
+      "calc": "Hisob: 3.1=0, 3.2=0, 3.3 dalil rad etilgan (approved=false → 0, status ok), 4.1=0, 4.2 tasdiqlangan miqdor 0 → 0; 2.3=3.62. 22.78+17.62+0+0+9.60=50.00 ≥ 50 → qoniqarli."
+    },
+    {
+      "id": "656-11-boundary-49_99",
+      "title": "Chegaraviy: A 49.99 → qoniqarsiz (majburiy emas)",
+      "tags": [
+        "boundary"
+      ],
+      "normRefs": [
+        "656 shkala"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-11",
+        "periodId": "p-2027-y",
+        "studentCount": 132,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 51.57,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 0,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 0,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 0,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": false
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 0
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 132,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 361,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 0,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 0,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 0,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 0,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 0,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2278
+          },
+          {
+            "code": "2",
+            "points": 1761
+          },
+          {
+            "code": "3",
+            "points": 0
+          },
+          {
+            "code": "4",
+            "points": 0
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 4999,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 4999,
+            "after": 4999
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 4999,
+            "after": 4999
+          }
+        ],
+        "A": 4999,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "unsatisfactory",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 4999
+      },
+      "calc": "Hisob: 656-10 kabi, 2.3=3.61 → rawA=49.99 < 50 → qoniqarsiz; chegaraviy talablar o'tgan → forced=false."
+    },
+    {
+      "id": "656-12-load-120-no-coef",
+      "title": "Yuklama chegarasi: 120 talaba → koef yo'q, rawA 88.00 → yuqori",
+      "tags": [
+        "load_coef",
+        "boundary"
+      ],
+      "normRefs": [
+        "656 yuklama"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-12",
+        "periodId": "p-2027-y",
+        "studentCount": 120,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 100,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 72.14,
+          "training.hours": 36,
+          "system.usage_score": 100
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 6,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 8,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 7,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 8,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 120,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 505,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 800,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 800,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 700,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2395
+          },
+          {
+            "code": "2",
+            "points": 1905
+          },
+          {
+            "code": "3",
+            "points": 2000
+          },
+          {
+            "code": "4",
+            "points": 1400
+          },
+          {
+            "code": "5",
+            "points": 1100
+          }
+        ],
+        "rawA": 8800,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 8800,
+            "after": 8800
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 8800,
+            "after": 8800
+          }
+        ],
+        "A": 8800,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "high",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 8800
+      },
+      "calc": "Hisob: 120 talaba: shart '<120' yolg'on → koef yo'q. 1.2 6/6=100% → 7; 2.3 72.14 → 5.0498→5.05; 3.1=8, 3.2=7, 4.1=8; 5.2 100 → 7. Bloklar 23.95+19.05+20+14+11=88.00 → yuqori."
+    },
+    {
+      "id": "656-13-load-119-drops-category",
+      "title": "Yuklama 119 talaba: 88.00 × 0.95 = 83.60 → yuqori'dan samarali'ga tushadi",
+      "tags": [
+        "load_coef",
+        "boundary"
+      ],
+      "normRefs": [
+        "656 yuklama"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-13",
+        "periodId": "p-2027-y",
+        "studentCount": 119,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 100,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 72.14,
+          "training.hours": 36,
+          "system.usage_score": 100
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 6,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 8,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 7,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 8,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 119,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 505,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 800,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 800,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 700,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2395
+          },
+          {
+            "code": "2",
+            "points": 1905
+          },
+          {
+            "code": "3",
+            "points": 2000
+          },
+          {
+            "code": "4",
+            "points": 1400
+          },
+          {
+            "code": "5",
+            "points": 1100
+          }
+        ],
+        "rawA": 8800,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": true,
+            "before": 8800,
+            "after": 8360
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 8360,
+            "after": 8360
+          }
+        ],
+        "A": 8360,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "effective",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 8360
+      },
+      "calc": "Hisob: 656-12 kirishi, 119 talaba (<120): 88.00×0.95=83.60 → yuqori'dan samarali'ga tushadi."
+    },
+    {
+      "id": "656-14-b-block-total",
+      "title": "A + B umumiy reyting: A 79.72, B 68.00, wA 0.7 / wB 0.3 → total 76.20",
+      "tags": [
+        "b_block",
+        "golden-arch"
+      ],
+      "normRefs": [
+        "BRIEF §4",
+        "ARCH §7.8",
+        "D-21"
+      ],
+      "useBModel": true,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 0.7,
+          "wB": 0.3,
+          "weightSetId": "ws-fixture-70-30"
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-14",
+        "periodId": "p-2027-y",
+        "studentCount": 132,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 62,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 6,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 5,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 7,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 132,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        },
+        "bBlock": {
+          "B.1": 80,
+          "B.2": 60,
+          "B.3": 60
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 434,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2278
+          },
+          {
+            "code": "2",
+            "points": 1834
+          },
+          {
+            "code": "3",
+            "points": 1600
+          },
+          {
+            "code": "4",
+            "points": 1300
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 7972,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 7972,
+            "after": 7972
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 7972,
+            "after": 7972
+          }
+        ],
+        "A": 7972,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "effective",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": 6800,
+        "weights": {
+          "wA": 0.7,
+          "wB": 0.3
+        },
+        "total": 7620
+      },
+      "calc": "Hisob: A=79.72 (656-01). B: B.1 80/100 → 32/40 (s=0.8, w=40); B.2 60 → 18/30 (s=0.6, w=30); B.3 60 → 18/30 (s=0.6, w=30). B=100·(40·0.8+30·0.6+30·0.6)/100=68.00. total=79.72·0.7+68·0.3=55.804+20.40=76.204→76.20. Toifa faqat A bo'yicha — samarali (ARCH §7.9 #3)."
+    },
+    {
+      "id": "656-15-b-block-no-category-effect",
+      "title": "B toifaga ta'sir qilmaydi: A 85.00 (yuqori), B 20.00 → total 65.50, toifa yuqori",
+      "tags": [
+        "b_block"
+      ],
+      "normRefs": [
+        "ARCH §7.8"
+      ],
+      "useBModel": true,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 0.7,
+          "wB": 0.3,
+          "weightSetId": "ws-fixture-70-30"
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-15",
+        "periodId": "p-2027-y",
+        "studentCount": 132,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 66,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 8,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 7,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 8,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 132,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        },
+        "bBlock": {
+          "B.1": 20,
+          "B.2": 20,
+          "B.3": 20
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 462,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 800,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 800,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2278
+          },
+          {
+            "code": "2",
+            "points": 1862
+          },
+          {
+            "code": "3",
+            "points": 2000
+          },
+          {
+            "code": "4",
+            "points": 1400
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 8500,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 8500,
+            "after": 8500
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 8500,
+            "after": 8500
+          }
+        ],
+        "A": 8500,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "high",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": 2000,
+        "weights": {
+          "wA": 0.7,
+          "wB": 0.3
+        },
+        "total": 6550
+      },
+      "calc": "Hisob: A=85.00 (656-06 kirishi) → yuqori. B: barcha qiymat 20 → s=0.2 → B=20.00. total=85·0.7+20·0.3=59.50+6.00=65.50. B past bo'lsa ham toifa (yuqori) va ustama chegarasi o'zgarmaydi; reyting total bo'yicha."
+    },
+    {
+      "id": "656-16-load-and-threshold",
+      "title": "Yuklama ×0.95 + qamrov 8% → ball kamayadi va toifa majburan qoniqarsiz",
+      "tags": [
+        "load_coef",
+        "threshold"
+      ],
+      "normRefs": [
+        "656 yuklama",
+        "656 chegaraviy"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-16",
+        "periodId": "p-2027-y",
+        "studentCount": 100,
+        "metrics": {
+          "visits.coverage_pct": 8,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 62,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 8,
+            "den": 100
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 6,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 5,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 7,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 100,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 120,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 434,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 1198
+          },
+          {
+            "code": "2",
+            "points": 1834
+          },
+          {
+            "code": "3",
+            "points": 1600
+          },
+          {
+            "code": "4",
+            "points": 1300
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 6892,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": true,
+            "before": 6892,
+            "after": 6547
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 6547,
+            "after": 6547
+          }
+        ],
+        "A": 6547,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": false,
+            "actual": 8
+          }
+        ],
+        "category": {
+          "code": "unsatisfactory",
+          "bonusCapPercent": null,
+          "forced": true
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 6547
+      },
+      "calc": "Hisob: 100 talaba, qamrov 8/100=8%: 1.1=12·8/80=1.20 → 1-blok 11.98; rawA=68.92. load_coef 68.92×0.95=65.474→65.47. min_visit_coverage 8 ≤ 10 → buzildi → majburan qoniqarsiz (A=65.47 ko'rsatiladi)."
+    },
+    {
+      "id": "656-17-survey-insufficient",
+      "title": "1.3 so'rov: 30/132 = 22.7% < 30% → missing (0), rawA 74.77",
+      "tags": [
+        "survey",
+        "missing"
+      ],
+      "normRefs": [
+        "656 1.3"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-17",
+        "periodId": "p-2027-y",
+        "studentCount": 132,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 91,
+          "academic.no_debt_pct": 88,
+          "social.activity_index": 62,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 6,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 5,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 7,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 30,
+            "eligible": 132,
+            "mean": 4.9
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 0,
+            "status": "missing"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 434,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 1783
+          },
+          {
+            "code": "2",
+            "points": 1834
+          },
+          {
+            "code": "3",
+            "points": 1600
+          },
+          {
+            "code": "4",
+            "points": 1300
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 7477,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 7477,
+            "after": 7477
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 7477,
+            "after": 7477
+          }
+        ],
+        "A": 7477,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "effective",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 7477
+      },
+      "calc": "Hisob: 656-01 kirishi, 1.3: 30/132=22.7% < 30% → missing, 0 (o'rtacha 4.9 e'tiborsiz). 1-blok 12+5.83+0=17.83; rawA=74.77 → samarali."
+    },
+    {
+      "id": "656-18-zero-not-evaluated",
+      "title": "Hech qanday ma'lumot yo'q → A 0 → baholanmagan (forced emas)",
+      "tags": [
+        "zero"
+      ],
+      "normRefs": [
+        "Q-06",
+        "D-19"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-18",
+        "periodId": "p-2027-y",
+        "studentCount": 132,
+        "metrics": {
+          "visits.coverage_pct": null,
+          "spirit.lessons_pct": null,
+          "attendance.avg_pct": null,
+          "academic.no_debt_pct": null,
+          "social.activity_index": null,
+          "training.hours": null,
+          "system.usage_score": null
+        },
+        "metricDetails": {},
+        "manual": {},
+        "evidence": {},
+        "survey": {},
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 0,
+            "status": "missing"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 0,
+            "status": "missing"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 0,
+            "status": "missing"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 0,
+            "status": "missing"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 0,
+            "status": "missing"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 0,
+            "status": "missing"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 0,
+            "status": "missing"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 0,
+            "status": "missing"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 0,
+            "status": "missing"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 0,
+            "status": "missing"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 0,
+            "status": "missing"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 0,
+            "status": "missing"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 0,
+            "status": "missing"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 0
+          },
+          {
+            "code": "2",
+            "points": 0
+          },
+          {
+            "code": "3",
+            "points": 0
+          },
+          {
+            "code": "4",
+            "points": 0
+          },
+          {
+            "code": "5",
+            "points": 0
+          }
+        ],
+        "rawA": 0,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 0,
+            "after": 0
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 0,
+            "after": 0
+          }
+        ],
+        "A": 0,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": false,
+            "actual": null
+          }
+        ],
+        "category": {
+          "code": "not_evaluated",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 0
+      },
+      "calc": "Hisob: Barcha metrika null, qo'lda ball/dalil/so'rovnoma yo'q → 13 mezon 0 (missing), rawA=A=0. min_visit_coverage: qiymat null → passed=false (actual=null). policy.zero='not_evaluated' ustun turadi (N1 talqini): toifa 'not_evaluated', forced=false, ustama yo'q."
+    },
+    {
+      "id": "656-19-range-edges",
+      "title": "Oraliq chegaralari: davomat 95.00 → 9, qarzsizlar 89.99 → 7",
+      "tags": [
+        "range",
+        "boundary"
+      ],
+      "normRefs": [
+        "656 2.1, 2.2",
+        "Q-07"
+      ],
+      "useBModel": false,
+      "policy": {
+        "cap": {
+          "mode": "clamp",
+          "limit": 100
+        },
+        "missing": "zero",
+        "zero": "not_evaluated",
+        "weights": {
+          "wA": 1,
+          "wB": 0,
+          "weightSetId": null
+        },
+        "locale": "uz"
+      },
+      "input": {
+        "tutorId": "t-656-19",
+        "periodId": "p-2027-y",
+        "studentCount": 132,
+        "metrics": {
+          "visits.coverage_pct": 84.09,
+          "spirit.lessons_pct": 83.33,
+          "attendance.avg_pct": 95,
+          "academic.no_debt_pct": 89.99,
+          "social.activity_index": 62,
+          "training.hours": 36,
+          "system.usage_score": 80
+        },
+        "metricDetails": {
+          "visits.coverage_pct": {
+            "num": 111,
+            "den": 132
+          },
+          "spirit.lessons_pct": {
+            "num": 5,
+            "den": 6
+          }
+        },
+        "manual": {
+          "3.1": {
+            "score": 6,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "3.2": {
+            "score": 5,
+            "reviewerId": "r-leadership-01",
+            "decidedAt": "2027-01-12"
+          },
+          "4.1": {
+            "score": 7,
+            "reviewerId": "r-prevention-01",
+            "decidedAt": "2027-01-12"
+          }
+        },
+        "evidence": {
+          "3.3": {
+            "approved": true
+          },
+          "4.2": {
+            "approved": true,
+            "quantity": 2
+          }
+        },
+        "survey": {
+          "1.3": {
+            "respondents": 41,
+            "eligible": 132,
+            "mean": 4.3
+          }
+        },
+        "flags": {
+          "falseData": false,
+          "seriousOffense": false,
+          "studentWinners": 0
+        }
+      },
+      "expected": {
+        "completeness": "complete",
+        "criteria": [
+          {
+            "code": "1.1",
+            "blockCode": "1",
+            "points": 1200,
+            "status": "ok"
+          },
+          {
+            "code": "1.2",
+            "blockCode": "1",
+            "points": 583,
+            "status": "ok"
+          },
+          {
+            "code": "1.3",
+            "blockCode": "1",
+            "points": 495,
+            "status": "ok"
+          },
+          {
+            "code": "2.1",
+            "blockCode": "2",
+            "points": 900,
+            "status": "ok"
+          },
+          {
+            "code": "2.2",
+            "blockCode": "2",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "2.3",
+            "blockCode": "2",
+            "points": 434,
+            "status": "ok"
+          },
+          {
+            "code": "3.1",
+            "blockCode": "3",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "3.2",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "3.3",
+            "blockCode": "3",
+            "points": 500,
+            "status": "ok"
+          },
+          {
+            "code": "4.1",
+            "blockCode": "4",
+            "points": 700,
+            "status": "ok"
+          },
+          {
+            "code": "4.2",
+            "blockCode": "4",
+            "points": 600,
+            "status": "ok"
+          },
+          {
+            "code": "5.1",
+            "blockCode": "5",
+            "points": 400,
+            "status": "ok"
+          },
+          {
+            "code": "5.2",
+            "blockCode": "5",
+            "points": 560,
+            "status": "ok"
+          }
+        ],
+        "blocks": [
+          {
+            "code": "1",
+            "points": 2278
+          },
+          {
+            "code": "2",
+            "points": 2034
+          },
+          {
+            "code": "3",
+            "points": 1600
+          },
+          {
+            "code": "4",
+            "points": 1300
+          },
+          {
+            "code": "5",
+            "points": 960
+          }
+        ],
+        "rawA": 8172,
+        "modifiers": [
+          {
+            "code": "load_coef",
+            "applied": false,
+            "before": 8172,
+            "after": 8172
+          },
+          {
+            "code": "cap",
+            "applied": false,
+            "before": 8172,
+            "after": 8172
+          }
+        ],
+        "A": 8172,
+        "overflow": 0,
+        "thresholds": [
+          {
+            "code": "no_serious_offense",
+            "passed": true,
+            "actual": false
+          },
+          {
+            "code": "min_visit_coverage",
+            "passed": true,
+            "actual": 84.09
+          }
+        ],
+        "category": {
+          "code": "effective",
+          "bonusCapPercent": null,
+          "forced": false
+        },
+        "B": null,
+        "weights": {
+          "wA": 1,
+          "wB": 0
+        },
+        "total": 8172
+      },
+      "calc": "Hisob: 656-01 kirishi, davomat 95.00 → [95;∞) fromIncl → 9 (7 emas); qarzsizlar 89.99 → [80;90) → 7. 2-blok 9+7+4.34=20.34; rawA=81.72 → samarali."
+    }
+  ]
+}

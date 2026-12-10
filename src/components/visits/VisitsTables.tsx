@@ -1,0 +1,178 @@
+"use client";
+
+import Link from "next/link";
+import { Badge, EmptyState, formatDateTime, formatNumber, StatusPill, Table, type Column, type SortState } from "@/components/ui";
+import type { VisitDto, VisitsByTutorRow } from "@/server/visits";
+import { Coverage } from "@/components/tutors/bits";
+import { useUrlUpdate } from "@/components/tutors/UrlControls";
+import { Meter } from "@/components/dashboard/charts";
+import { zoneOf, ZONE_DEFAULTS } from "@/components/ui/zone";
+import { KIND_LABEL } from "./StudentVisits";
+
+/*
+ * Tashriflar jadvallari (people-visits). Ma'lumot — B3 DTO'lari (`VisitDto`, `VisitsByTutorRow`), real ERP `visits`.
+ * Drawer holati URL'da: `?tutor=<id>&show=all|visited|not_visited` (UX §1.4) — "orqaga" ishlaydi. Qator → "Hammasi";
+ * "Tashrif etilgan" / "Etilmagan" katagi → aynan shu filtr (oldin har doim faqat etilmaganlar ro'yxati ochilardi). ID ustunlari ko'rsatilmaydi (D-66d).
+ */
+
+const PUSH_LABEL: Record<string, string> = { pending: "Navbatda", sent: "Yuborildi", failed: "Xato", skipped: "O'tkazildi" };
+
+const toSortState = (s: string | null): SortState => (s ? { id: s.replace(/^-/, ""), dir: s.startsWith("-") ? "desc" : "asc" } : null);
+const sortParam = (s: SortState) => (s ? `${s.dir === "desc" ? "-" : ""}${s.id}` : undefined);
+
+function zoneOrUndef(v: number): "good" | "warn" | "bad" | undefined {
+  const z = zoneOf(v, ZONE_DEFAULTS.visitCoverage);
+  return z === "none" ? undefined : z;
+}
+
+/** Jadval katagidagi tugma: qator bosilishidan ajratiladi (aniq filtr bilan drawer ochadi). */
+function CellLink({ children, onClick, label, className }: { children: React.ReactNode; onClick: () => void; label: string; className?: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      className={`te-num rounded px-1 underline-offset-2 hover:underline focus-visible:outline-2 ${className ?? "text-fg"}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function VisitsByTutorTable({ rows, sort, filtered, activeTutorId }: { rows: VisitsByTutorRow[]; sort: string | null; filtered: boolean; activeTutorId?: string }) {
+  const { update } = useUrlUpdate();
+  const open = (r: VisitsByTutorRow, show?: "visited" | "not_visited") => update({ tutor: r.tutorId, show }, { keepPage: true });
+  const columns: Column<VisitsByTutorRow>[] = [
+    {
+      id: "fullName",
+      header: "Tyutor",
+      sortable: true,
+      sticky: "start",
+      minWidth: 240,
+      cell: (r) => (
+        <span className="min-w-0">
+          <span className="block truncate font-medium text-fg">{r.fullName}</span>
+          <span className="block truncate text-xs text-muted">{r.facultyName ?? "—"}</span>
+        </span>
+      ),
+    },
+    { id: "students", header: "Biriktirilgan talabalar", sortable: true, align: "end", cell: (r) => (r.students ? formatNumber(r.students) : <span className="text-subtle" title="Tyutorga talaba biriktirilmagan">Biriktirilmagan</span>) },
+    { id: "visits", header: "Tashriflar", sortable: true, align: "end", cell: (r) => formatNumber(r.visits) },
+    {
+      id: "visitedStudents",
+      header: "Tashrif etilgan",
+      sortable: true,
+      align: "end",
+      cell: (r) => (r.students ? <CellLink label={`${r.fullName}: tashrif etilgan talabalar`} onClick={() => open(r, "visited")}>{formatNumber(r.visitedStudents)}</CellLink> : formatNumber(r.visitedStudents)),
+    },
+    {
+      id: "notVisited",
+      header: "Etilmagan",
+      sortable: true,
+      align: "end",
+      cell: (r) =>
+        r.notVisited ? (
+          <CellLink label={`${r.fullName}: tashrif etilmagan talabalar`} onClick={() => open(r, "not_visited")} className="font-medium text-danger-fg">
+            {`${formatNumber(r.notVisited)} ▸`}
+          </CellLink>
+        ) : (
+          "0"
+        ),
+    },
+    {
+      id: "coveragePct",
+      header: "Qamrov",
+      sortable: true,
+      minWidth: 150,
+      cell: (r) =>
+        r.coveragePct == null ? (
+          <span className="text-subtle" title="Sinxronlanmagan: tyutorga talaba biriktirilmagan">—</span>
+        ) : (
+          <span className="flex items-center gap-2">
+            <span className="w-14 shrink-0 text-right">
+              <Coverage value={r.coveragePct} />
+            </span>
+            <Meter value={r.coveragePct} label={`${r.fullName}: qamrov`} zone={zoneOrUndef(r.coveragePct)} />
+          </span>
+        ),
+    },
+  ];
+  return (
+    <Table
+      caption="Tashriflar tyutorlar kesimida"
+      columns={columns}
+      rows={rows}
+      getRowId={(r) => r.tutorId}
+      sort={toSortState(sort)}
+      activeRowId={activeTutorId}
+      onSortChange={(s) => update({ sort: sortParam(s) })}
+      onRowClick={(r) => (r.students ? open(r) : undefined)}
+      stickyHeader
+      empty={filtered ? <EmptyState variant="no-results" compact onClearFilters={() => update({ q: undefined, faculty: undefined, coverage: undefined, period: undefined })} /> : <EmptyState compact title="Tyutorlar topilmadi" />}
+    />
+  );
+}
+
+export function VisitsTable({ rows, sort, filtered, showTutor = true, caption = "Barcha tashriflar" }: { rows: VisitDto[]; sort: string | null; filtered: boolean; showTutor?: boolean; caption?: string }) {
+  const { update } = useUrlUpdate();
+  const columns: Column<VisitDto>[] = [
+    { id: "visitedAt", header: "Sana, vaqt", sortable: true, cell: (v) => <span className="te-num whitespace-nowrap">{formatDateTime(v.visitedAt)}</span> },
+    ...(showTutor ? [{ id: "tutorName", header: "Tyutor", sortable: true, truncate: true, cell: (v: VisitDto) => v.tutorName }] : []),
+    {
+      id: "studentName",
+      header: "Talaba",
+      sortable: true,
+      minWidth: 200,
+      cell: (v) => (
+        <Link href={`/students/${v.studentId}`} className="font-medium text-fg hover:underline">
+          {v.studentName}
+        </Link>
+      ),
+    },
+    { id: "kind", header: "Turi", cell: (v) => KIND_LABEL[v.kind] ?? v.kind },
+    { id: "result", header: "Natija / izoh", truncate: true, minWidth: 200, cell: (v) => [v.result, v.note].filter(Boolean).join(" · ") || "—" },
+    {
+      id: "geo",
+      header: "Joylashuv",
+      cell: (v) =>
+        v.geo ? (
+          <Badge tone="success" size="sm" icon="check">
+            Joylashuv bor
+          </Badge>
+        ) : (
+          <Badge tone="neutral" size="sm">
+            Joylashuvsiz
+          </Badge>
+        ),
+    },
+    { id: "source", header: "Manba", cell: (v) => (v.source === "hemis" ? "HEMIS" : "ERP") },
+    {
+      id: "push",
+      header: "HEMIS'ga yuborish",
+      cell: (v) =>
+        v.hemisPushStatus ? <StatusPill label={PUSH_LABEL[v.hemisPushStatus] ?? v.hemisPushStatus} tone={v.hemisPushStatus === "sent" ? "success" : v.hemisPushStatus === "failed" ? "danger" : "neutral"} size="sm" /> : "—",
+    },
+  ];
+  return (
+    <Table
+      caption={caption}
+      columns={columns}
+      rows={rows}
+      getRowId={(v) => v.id}
+      sort={toSortState(sort)}
+      onSortChange={(s) => update({ sort: sortParam(s) })}
+      stickyHeader
+      empty={
+        filtered ? (
+          <EmptyState variant="no-results" compact onClearFilters={() => update({ q: undefined, faculty: undefined, period: undefined })} />
+        ) : (
+          <EmptyState compact title="Tashriflar hali yo'q" description="Tyutorlar tashrifni ERP'da kiritgach shu yerda ko'rinadi." />
+        )
+      }
+    />
+  );
+}

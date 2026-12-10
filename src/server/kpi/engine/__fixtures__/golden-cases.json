@@ -1,0 +1,599 @@
+[
+ {
+  "name": "656: 132 talaba → rawA 79.72, samarali",
+  "model": "vm656",
+  "input": {
+   "tutorId": "t-656",
+   "periodId": "p-2026q4",
+   "studentCount": 132,
+   "metrics": {
+    "visits.coverage_pct": 84,
+    "spiritual.lessons_pct": 83.3,
+    "social.coverage_pct": 80,
+    "attendance.pct": 91,
+    "academic.pass_pct": 84,
+    "training.completion_pct": 79.25,
+    "system.activity_pct": 86
+   },
+   "metricDetails": {
+    "visits.coverage_pct": {
+     "num": 111,
+     "den": 132
+    }
+   },
+   "manual": {
+    "3.1": {
+     "score": 6,
+     "reviewerId": "r1"
+    },
+    "3.2": {
+     "score": 5,
+     "reviewerId": "r1"
+    },
+    "4.1": {
+     "score": 7,
+     "reviewerId": "r2"
+    }
+   },
+   "evidence": {
+    "3.3": {
+     "approved": true
+    },
+    "4.2": {
+     "approved": true,
+     "quantity": 2
+    }
+   },
+   "survey": {
+    "1.3": {
+     "respondents": 41,
+     "eligible": 132,
+     "mean": 4.3
+    }
+   },
+   "flags": {
+    "falseData": false,
+    "seriousOffense": false,
+    "studentWinners": 0
+   }
+  },
+  "expect": {
+   "rawA": 79.72,
+   "A": 79.72,
+   "overflow": 0,
+   "category": "effective",
+   "forced": false,
+   "total": 79.72
+  }
+ },
+ {
+  "name": "656: 110 talaba → ×0.95 = 75.73",
+  "model": "vm656",
+  "input": {
+   "tutorId": "t-656",
+   "periodId": "p-2026q4",
+   "studentCount": 110,
+   "metrics": {
+    "visits.coverage_pct": 84,
+    "spiritual.lessons_pct": 83.3,
+    "social.coverage_pct": 80,
+    "attendance.pct": 91,
+    "academic.pass_pct": 84,
+    "training.completion_pct": 79.25,
+    "system.activity_pct": 86
+   },
+   "metricDetails": {
+    "visits.coverage_pct": {
+     "num": 111,
+     "den": 132
+    }
+   },
+   "manual": {
+    "3.1": {
+     "score": 6,
+     "reviewerId": "r1"
+    },
+    "3.2": {
+     "score": 5,
+     "reviewerId": "r1"
+    },
+    "4.1": {
+     "score": 7,
+     "reviewerId": "r2"
+    }
+   },
+   "evidence": {
+    "3.3": {
+     "approved": true
+    },
+    "4.2": {
+     "approved": true,
+     "quantity": 2
+    }
+   },
+   "survey": {
+    "1.3": {
+     "respondents": 41,
+     "eligible": 132,
+     "mean": 4.3
+    }
+   },
+   "flags": {
+    "falseData": false,
+    "seriousOffense": false,
+    "studentWinners": 0
+   }
+  },
+  "expect": {
+   "rawA": 79.72,
+   "A": 75.73,
+   "overflow": 0,
+   "category": "effective",
+   "forced": false,
+   "total": 75.73
+  }
+ },
+ {
+  "name": "656: og'ir huquqbuzarlik → 79.72, qoniqarsiz (forced)",
+  "model": "vm656",
+  "input": {
+   "tutorId": "t-656",
+   "periodId": "p-2026q4",
+   "studentCount": 132,
+   "metrics": {
+    "visits.coverage_pct": 84,
+    "spiritual.lessons_pct": 83.3,
+    "social.coverage_pct": 80,
+    "attendance.pct": 91,
+    "academic.pass_pct": 84,
+    "training.completion_pct": 79.25,
+    "system.activity_pct": 86
+   },
+   "metricDetails": {
+    "visits.coverage_pct": {
+     "num": 111,
+     "den": 132
+    }
+   },
+   "manual": {
+    "3.1": {
+     "score": 6,
+     "reviewerId": "r1"
+    },
+    "3.2": {
+     "score": 5,
+     "reviewerId": "r1"
+    },
+    "4.1": {
+     "score": 7,
+     "reviewerId": "r2"
+    }
+   },
+   "evidence": {
+    "3.3": {
+     "approved": true
+    },
+    "4.2": {
+     "approved": true,
+     "quantity": 2
+    }
+   },
+   "survey": {
+    "1.3": {
+     "respondents": 41,
+     "eligible": 132,
+     "mean": 4.3
+    }
+   },
+   "flags": {
+    "falseData": false,
+    "seriousOffense": true,
+    "studentWinners": 0
+   }
+  },
+  "expect": {
+   "rawA": 79.72,
+   "A": 79.72,
+   "overflow": 0,
+   "category": "unsatisfactory",
+   "forced": true,
+   "total": 79.72
+  }
+ },
+ {
+  "name": "501: 160 talaba, 1 g'olib: 87 → 95.70 → 110.70 → cap 100 (overflow 10.70), a'lo",
+  "model": "otfiv501",
+  "input": {
+   "tutorId": "t-501",
+   "periodId": "p-2026q4",
+   "studentCount": 160,
+   "metrics": {
+    "visits.coverage_pct": 84
+   },
+   "manual": {
+    "I.a": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "I.b": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "II.a": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "II.b": {
+     "score": 4,
+     "reviewerId": "r"
+    },
+    "II.c": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "II.d": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "III.a": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "III.b": {
+     "score": 2,
+     "reviewerId": "r"
+    },
+    "III.c": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "IV.a": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "IV.b": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "IV.c": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "V.a": {
+     "score": 4,
+     "reviewerId": "r"
+    },
+    "V.b": {
+     "score": 4,
+     "reviewerId": "r"
+    },
+    "VI.a": {
+     "score": 1,
+     "reviewerId": "r"
+    },
+    "VI.b": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "VI.c": {
+     "score": 4,
+     "reviewerId": "r"
+    }
+   },
+   "evidence": {},
+   "survey": {
+    "VII": {
+     "respondents": 30,
+     "eligible": 60,
+     "mean": 5
+    }
+   },
+   "flags": {
+    "falseData": false,
+    "seriousOffense": false,
+    "studentWinners": 1
+   }
+  },
+  "expect": {
+   "rawA": 87,
+   "A": 100,
+   "overflow": 10.7,
+   "category": "excellent",
+   "forced": false,
+   "total": 100,
+   "bonusCapPercent": 100,
+   "modifierAfter": {
+    "over_norm": 95.7,
+    "student_winner": 110.7,
+    "cap": 100,
+    "false_data": 100
+   }
+  }
+ },
+ {
+  "name": "501: + soxta ma'lumot → 90.00",
+  "model": "otfiv501",
+  "input": {
+   "tutorId": "t-501",
+   "periodId": "p-2026q4",
+   "studentCount": 160,
+   "metrics": {
+    "visits.coverage_pct": 84
+   },
+   "manual": {
+    "I.a": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "I.b": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "II.a": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "II.b": {
+     "score": 4,
+     "reviewerId": "r"
+    },
+    "II.c": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "II.d": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "III.a": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "III.b": {
+     "score": 2,
+     "reviewerId": "r"
+    },
+    "III.c": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "IV.a": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "IV.b": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "IV.c": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "V.a": {
+     "score": 4,
+     "reviewerId": "r"
+    },
+    "V.b": {
+     "score": 4,
+     "reviewerId": "r"
+    },
+    "VI.a": {
+     "score": 1,
+     "reviewerId": "r"
+    },
+    "VI.b": {
+     "score": 5,
+     "reviewerId": "r"
+    },
+    "VI.c": {
+     "score": 4,
+     "reviewerId": "r"
+    }
+   },
+   "evidence": {},
+   "survey": {
+    "VII": {
+     "respondents": 30,
+     "eligible": 60,
+     "mean": 5
+    }
+   },
+   "flags": {
+    "falseData": true,
+    "seriousOffense": false,
+    "studentWinners": 1
+   }
+  },
+  "expect": {
+   "rawA": 87,
+   "A": 90,
+   "overflow": 10.7,
+   "category": "excellent",
+   "forced": false,
+   "total": 90
+  }
+ },
+ {
+  "name": "501: rawA 60 + soxta → 54.00, qoniqarsiz",
+  "model": "otfiv501",
+  "input": {
+   "tutorId": "t-501",
+   "periodId": "p-2026q4",
+   "studentCount": 140,
+   "metrics": {
+    "visits.coverage_pct": 84
+   },
+   "manual": {
+    "I.a": {
+     "score": 2,
+     "reviewerId": "r"
+    },
+    "I.b": {
+     "score": 2,
+     "reviewerId": "r"
+    },
+    "II.a": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "II.b": {
+     "score": 2,
+     "reviewerId": "r"
+    },
+    "II.c": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "II.d": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "III.a": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "III.b": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "III.c": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "IV.a": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "IV.b": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "IV.c": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "V.a": {
+     "score": 2,
+     "reviewerId": "r"
+    },
+    "V.b": {
+     "score": 2,
+     "reviewerId": "r"
+    },
+    "VI.a": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "VI.b": {
+     "score": 3,
+     "reviewerId": "r"
+    },
+    "VI.c": {
+     "score": 0,
+     "reviewerId": "r"
+    }
+   },
+   "evidence": {},
+   "survey": {
+    "VII": {
+     "respondents": 30,
+     "eligible": 60,
+     "mean": 5
+    }
+   },
+   "flags": {
+    "falseData": true,
+    "seriousOffense": false,
+    "studentWinners": 0
+   }
+  },
+  "expect": {
+   "rawA": 60,
+   "A": 54,
+   "overflow": 0,
+   "category": "unsatisfactory",
+   "forced": false,
+   "total": 54,
+   "bonusCapPercent": 0
+  }
+ },
+ {
+  "name": "Umumiy: A 79.72, B 68.00, wA 0.7 / wB 0.3 → 76.20",
+  "model": "vm656",
+  "bModel": "internal_b",
+  "input": {
+   "tutorId": "t-656",
+   "periodId": "p-2026q4",
+   "studentCount": 132,
+   "metrics": {
+    "visits.coverage_pct": 84,
+    "spiritual.lessons_pct": 83.3,
+    "social.coverage_pct": 80,
+    "attendance.pct": 91,
+    "academic.pass_pct": 84,
+    "training.completion_pct": 79.25,
+    "system.activity_pct": 86,
+    "visits.dorm_rent_pct": 60
+   },
+   "metricDetails": {
+    "visits.coverage_pct": {
+     "num": 111,
+     "den": 132
+    }
+   },
+   "manual": {
+    "3.1": {
+     "score": 6,
+     "reviewerId": "r1"
+    },
+    "3.2": {
+     "score": 5,
+     "reviewerId": "r1"
+    },
+    "4.1": {
+     "score": 7,
+     "reviewerId": "r2"
+    },
+    "B1.2": {
+     "score": 7.6,
+     "reviewerId": "r3"
+    }
+   },
+   "evidence": {
+    "3.3": {
+     "approved": true
+    },
+    "4.2": {
+     "approved": true,
+     "quantity": 2
+    }
+   },
+   "survey": {
+    "1.3": {
+     "respondents": 41,
+     "eligible": 132,
+     "mean": 4.3
+    }
+   },
+   "flags": {
+    "falseData": false,
+    "seriousOffense": false,
+    "studentWinners": 0
+   }
+  },
+  "policy": {
+   "weights": {
+    "wA": 0.7,
+    "wB": 0.3
+   }
+  },
+  "expect": {
+   "rawA": 79.72,
+   "A": 79.72,
+   "B": 68,
+   "category": "effective",
+   "forced": false,
+   "total": 76.2
+  }
+ }
+]

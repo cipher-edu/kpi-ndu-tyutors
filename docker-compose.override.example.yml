@@ -1,0 +1,58 @@
+# docker-compose.override.example.yml — serverga xos sozlamalar namunasi (O1).
+# Ishlatish: cp docker-compose.override.example.yml docker-compose.override.yml  → keraksiz bloklarni o'chiring.
+# `docker compose` override faylni avtomatik qo'shadi. override.yml repoga KIRITILMAYDI (serverga xos).
+# Sir YOZILMAYDI — faqat .env.production orqali.
+
+services:
+  # (A) Image'ni serverda build qilmasdan, CI registridan olish (ghcr.io misolida).
+  #     IMAGE_TAG — git commit SHA yoki relizi (rollback shu teg orqali, DEPLOY.md §6).
+  app:
+    image: ghcr.io/OWNER/tyutor-erp-app:${IMAGE_TAG:?IMAGE_TAG kerak}
+    pull_policy: always
+    # (B) Kichik server: limitlarni kamaytirish
+    # deploy:
+    #   resources:
+    #     limits: { cpus: "1.0", memory: 1g }
+
+  worker:
+    image: ghcr.io/OWNER/tyutor-erp-tools:${IMAGE_TAG:?IMAGE_TAG kerak}
+    pull_policy: always
+
+  migrate:
+    image: ghcr.io/OWNER/tyutor-erp-tools:${IMAGE_TAG:?IMAGE_TAG kerak}
+    pull_policy: always
+
+  # (C) Postgres'ga admin kirishi (faqat host'dan, SSH tunnel orqali: ssh -L 5432:127.0.0.1:5432 server).
+  #     Eslatma: postgres `backend` (internal) tarmog'ida — port ochish uchun qo'shimcha tarmoq kerak.
+  # postgres:
+  #   ports:
+  #     - "127.0.0.1:5432:5432"
+  #   networks:
+  #     - backend
+  #     - egress
+
+  # (D) Reverse proxy'ni ham compose ichida ishlatish (host'da nginx/Caddy bo'lmasa).
+  #     Caddy 80/443 ni oladi va sertifikatni o'zi oladi. app'ning host porti endi kerak emas —
+  #     yuqoridagi `app:` blokiga qo'shing:  ports: !reset []
+  # caddy:
+  #   image: caddy:2-alpine
+  #   restart: unless-stopped
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #     - "443:443/udp"
+  #   volumes:
+  #     - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+  #     - caddy_data:/data
+  #     - caddy_config:/config
+  #   environment:
+  #     ERP_DOMAIN: tyutor.nsuni.uz
+  #     APP_UPSTREAM: app:3200
+  #   networks:
+  #     - egress
+  #   depends_on:
+  #     - app
+
+# volumes:
+#   caddy_data: {}
+#   caddy_config: {}

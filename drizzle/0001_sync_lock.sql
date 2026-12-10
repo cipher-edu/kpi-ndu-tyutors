@@ -1,0 +1,2 @@
+ALTER TABLE "sync_runs" ADD COLUMN "heartbeat_at" timestamp with time zone;--> statement-breakpoint
+CREATE UNIQUE INDEX "sync_runs_single_running_uq" ON "sync_runs" USING btree ((true)) WHERE "sync_runs"."status" = 'running';

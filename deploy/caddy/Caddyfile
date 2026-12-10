@@ -1,0 +1,52 @@
+# Tyutor ERP — Caddy reverse proxy (nginx'ga muqobil). O1.
+# Host'da: ERP_DOMAIN=tyutor.nsuni.uz APP_UPSTREAM=127.0.0.1:3200 caddy run --config deploy/caddy/Caddyfile
+# Compose ichida: docker-compose.override.example.yml (D) — APP_UPSTREAM=app:3200.
+# Caddy sertifikatni Let's Encrypt'dan avtomatik oladi (80/443 internetdan ochiq bo'lishi kerak).
+#
+# X-Forwarded-For: Caddy mijoz IP'ni o'zi qo'shadi; `trusted_proxies` berilmagani uchun mijoz yuborgan XFF
+# e'tiborga olinmaydi va app (TRUST_PROXY_HOPS=1) eng o'ngdagi qiymatni — haqiqiy mijoz IP'ni oladi.
+
+{
+	servers {
+		protocols h1 h2 h3
+	}
+}
+
+{$ERP_DOMAIN:tyutor.nsuni.uz} {
+	encode zstd gzip
+
+	# Yuklash limiti: UPLOAD_MAX_BYTES (10 MB) + multipart zaxirasi
+	request_body {
+		max_size 12MB
+	}
+
+	header {
+		# App ham prod'da HSTS qo'yadi — bitta qiymat qoldiriladi
+		-Strict-Transport-Security
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+		-X-Powered-By
+	}
+
+	@static path /_next/static/*
+	header @static Cache-Control "public, max-age=31536000, immutable"
+
+	log {
+		output file /var/log/caddy/tyutor.access.log {
+			roll_size 50MiB
+			roll_keep 10
+		}
+		format json
+	}
+
+	reverse_proxy {$APP_UPSTREAM:127.0.0.1:3200} {
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Request-Id {http.request.uuid}
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 120s
+		}
+	}
+}

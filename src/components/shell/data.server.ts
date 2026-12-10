@@ -1,0 +1,48 @@
+import "server-only";
+import type { SessionContext } from "@/server/auth";
+import { getSyncStatus } from "@/server/monitoring";
+import { hasPermission } from "@/server/rbac";
+import { isFeatureEnabled } from "@/server/settings";
+import { countUnread } from "./notifications/api.server";
+import { syncIndicator, type ShellSync } from "./sync-indicator";
+
+/*
+ * Qobiq ma'lumotlari — YAGONA almashtiriladigan qatlam (server). Hammasi REAL (D-62d):
+ *  - flaglar — B2 `isFeatureEnabled`;
+ *  - bildirishnomalar — B3 `server/notify` (real hodisalar);
+ *  - oxirgi sinxron — B3 `getSyncStatus` xulosasi (`GET /api/v1/sync/status` bilan bir xil servis, lokal DB, HEMIS chaqirilmaydi).
+ * Badge'lar (`kpi/review-queue`) — servis chiqmaguncha bo'sh (soxta son ko'rsatilmaydi).
+ */
+
+type FlagKey = Parameters<typeof isFeatureEnabled>[0];
+
+/** Menyuga ta'sir qiluvchi flaglar (UX §1.2 ⚑). */
+const NAV_FLAGS = ["kpi.dean_precheck", "rating.visible_to_tutors", "contest.enabled"] as const satisfies readonly FlagKey[];
+
+export type ShellData = {
+  flags: Record<string, boolean>;
+  /** nav item id → son (Navbat: menga tegishli submitted+in_review; Dalillarim: returned) */
+  badges: Record<string, number>;
+  unreadNotifications: number;
+  /** Topbar sinxron indikatori (real holat); servis xatosida null — indikator "holat noma'lum" ko'rsatadi (soxta vaqt emas) */
+  sync: ShellSync | null;
+};
+
+export async function getShellData(session: SessionContext): Promise<ShellData> {
+  const [values, unread, sync] = await Promise.all([
+    Promise.all(NAV_FLAGS.map((k) => isFeatureEnabled(k).catch(() => false))),
+    countUnread(session).catch(() => 0),
+    shellSync(session).catch(() => null),
+  ]);
+  const flags = Object.fromEntries(NAV_FLAGS.map((k, i) => [k, values[i]]));
+  return { flags, badges: {}, unreadNotifications: unread, sync };
+}
+
+/**
+ * Sinxron xulosasi. Qobiq uchun faqat `scope: "summary"` qismi kerak — admin uchun ham to'liq javob (xatolar, HEMIS yuklamasi)
+ * har sahifa renderida hisoblanmasin deb servisga ruxsatsiz (grants: []) aktor beriladi: u faqat xulosani qaytaradi.
+ */
+async function shellSync(session: SessionContext): Promise<ShellSync> {
+  const summary = await getSyncStatus({ userId: session.userId, grants: [], tutorId: null });
+  return syncIndicator(summary, { canOpen: hasPermission(session, "sync.run") });
+}

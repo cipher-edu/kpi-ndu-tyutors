@@ -1,0 +1,486 @@
+{
+ "id": "00000000-0000-4000-8000-000000000501",
+ "modelCode": "otfiv501",
+ "part": "A",
+ "versionNo": 1,
+ "status": "published",
+ "totalMax": 100,
+ "loadNorm": {
+  "min": 120,
+  "max": 150
+ },
+ "blocks": [
+  {
+   "code": "I",
+   "name": {
+    "uz": "Normativ hujjatlardan xabardorlik"
+   },
+   "max": 10,
+   "evaluatorRole": "commission",
+   "sortOrder": 1,
+   "criteria": [
+    {
+     "code": "I.a",
+     "name": {
+      "uz": "Normativ hujjatlardan xabardorlik — I.a"
+     },
+     "max": 5,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 1,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    },
+    {
+     "code": "I.b",
+     "name": {
+      "uz": "Normativ hujjatlardan xabardorlik — I.b"
+     },
+     "max": 5,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 2,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "code": "II",
+   "name": {
+    "uz": "Darsdan tashqari vaqt"
+   },
+   "max": 20,
+   "evaluatorRole": "commission",
+   "sortOrder": 2,
+   "criteria": [
+    {
+     "code": "II.a",
+     "name": {
+      "uz": "Darsdan tashqari vaqt — II.a"
+     },
+     "max": 5,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 1,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    },
+    {
+     "code": "II.b",
+     "name": {
+      "uz": "Darsdan tashqari vaqt — II.b"
+     },
+     "max": 4,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 2,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    },
+    {
+     "code": "II.c",
+     "name": {
+      "uz": "Darsdan tashqari vaqt — II.c"
+     },
+     "max": 5,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 3,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    },
+    {
+     "code": "II.d",
+     "name": {
+      "uz": "Darsdan tashqari vaqt — II.d"
+     },
+     "max": 6,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 4,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "code": "III",
+   "name": {
+    "uz": "Ma'naviy-ma'rifiy tadbirlar"
+   },
+   "max": 16,
+   "evaluatorRole": "commission",
+   "sortOrder": 3,
+   "criteria": [
+    {
+     "code": "III.a",
+     "name": {
+      "uz": "Ma'naviy-ma'rifiy tadbirlar — III.a"
+     },
+     "max": 5,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 1,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    },
+    {
+     "code": "III.b",
+     "name": {
+      "uz": "Ma'naviy-ma'rifiy tadbirlar — III.b"
+     },
+     "max": 6,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 2,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    },
+    {
+     "code": "III.c",
+     "name": {
+      "uz": "Ma'naviy-ma'rifiy tadbirlar — III.c"
+     },
+     "max": 5,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 3,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "code": "IV",
+   "name": {
+    "uz": "Profilaktika"
+   },
+   "max": 15,
+   "evaluatorRole": "prevention_inspector",
+   "sortOrder": 4,
+   "criteria": [
+    {
+     "code": "IV.a",
+     "name": {
+      "uz": "Profilaktika — IV.a"
+     },
+     "max": 5,
+     "evaluatorRole": "prevention_inspector",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 1,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    },
+    {
+     "code": "IV.b",
+     "name": {
+      "uz": "Profilaktika — IV.b"
+     },
+     "max": 5,
+     "evaluatorRole": "prevention_inspector",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 2,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    },
+    {
+     "code": "IV.c",
+     "name": {
+      "uz": "Profilaktika — IV.c"
+     },
+     "max": 5,
+     "evaluatorRole": "prevention_inspector",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 3,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "code": "V",
+   "name": {
+    "uz": "Turar joy va holidan xabar"
+   },
+   "max": 20,
+   "evaluatorRole": "commission",
+   "sortOrder": 5,
+   "criteria": [
+    {
+     "code": "V.a",
+     "name": {
+      "uz": "Turar joy va holidan xabar — V.a"
+     },
+     "max": 4,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 1,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    },
+    {
+     "code": "V.b",
+     "name": {
+      "uz": "Turar joy va holidan xabar — V.b"
+     },
+     "max": 4,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 2,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    },
+    {
+     "code": "V.c",
+     "name": {
+      "uz": "Turar joy va holidan xabar — V.c"
+     },
+     "max": 12,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 3,
+     "kind": "auto_metric",
+     "config": {
+      "metric": "visits.coverage_pct",
+      "transform": "linear_to_threshold",
+      "threshold": 80,
+      "unit": "pct"
+     }
+    }
+   ]
+  },
+  {
+   "code": "VI",
+   "name": {
+    "uz": "Mahalla, ota-ona, ijtimoiy himoya"
+   },
+   "max": 14,
+   "evaluatorRole": "commission",
+   "sortOrder": 6,
+   "criteria": [
+    {
+     "code": "VI.a",
+     "name": {
+      "uz": "Mahalla, ota-ona, ijtimoiy himoya — VI.a"
+     },
+     "max": 5,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 1,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    },
+    {
+     "code": "VI.b",
+     "name": {
+      "uz": "Mahalla, ota-ona, ijtimoiy himoya — VI.b"
+     },
+     "max": 5,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 2,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    },
+    {
+     "code": "VI.c",
+     "name": {
+      "uz": "Mahalla, ota-ona, ijtimoiy himoya — VI.c"
+     },
+     "max": 4,
+     "evaluatorRole": "commission",
+     "evidenceRequired": true,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 3,
+     "kind": "manual_scale",
+     "config": {
+      "step": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "code": "VII",
+   "name": {
+    "uz": "Talabalar anonim so'rovnomasi"
+   },
+   "max": 5,
+   "evaluatorRole": null,
+   "sortOrder": 7,
+   "criteria": [
+    {
+     "code": "VII",
+     "name": {
+      "uz": "Talabalar anonim so'rovnomasi — VII"
+     },
+     "max": 5,
+     "evaluatorRole": null,
+     "evidenceRequired": false,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 1,
+     "kind": "survey",
+     "config": {
+      "scaleMin": 1,
+      "scaleMax": 5,
+      "minRespondents": 5,
+      "minShare": 0.3
+     }
+    }
+   ]
+  }
+ ],
+ "scales": [
+  {
+   "code": "excellent",
+   "name": {
+    "uz": "A'lo"
+   },
+   "minScore": 86,
+   "bonusCapPct": 100,
+   "sortOrder": 1
+  },
+  {
+   "code": "good",
+   "name": {
+    "uz": "Yaxshi"
+   },
+   "minScore": 71,
+   "bonusCapPct": 50,
+   "sortOrder": 2
+  },
+  {
+   "code": "satisfactory",
+   "name": {
+    "uz": "Qoniqarli"
+   },
+   "minScore": 56,
+   "bonusCapPct": 25,
+   "sortOrder": 3
+  },
+  {
+   "code": "unsatisfactory",
+   "name": {
+    "uz": "Qoniqarsiz"
+   },
+   "minScore": 0,
+   "bonusCapPct": 0,
+   "sortOrder": 4
+  }
+ ],
+ "thresholds": [],
+ "modifiers": [
+  {
+   "code": "over_norm",
+   "kind": "mul",
+   "value": 1.1,
+   "condition": {
+    "type": "student_count_above",
+    "value": 150
+   },
+   "orderNo": 1,
+   "requiresEvidence": false
+  },
+  {
+   "code": "student_winner",
+   "kind": "add",
+   "value": 15,
+   "condition": {
+    "type": "flag_count_at_least",
+    "flag": "studentWinners",
+    "value": 1
+   },
+   "orderNo": 2,
+   "requiresEvidence": true
+  },
+  {
+   "code": "cap",
+   "kind": "cap",
+   "value": 100,
+   "condition": {
+    "type": "always"
+   },
+   "orderNo": 3,
+   "requiresEvidence": false
+  },
+  {
+   "code": "false_data",
+   "kind": "mul",
+   "value": 0.9,
+   "condition": {
+    "type": "flag",
+    "flag": "falseData"
+   },
+   "orderNo": 4,
+   "requiresEvidence": true
+  }
+ ]
+}

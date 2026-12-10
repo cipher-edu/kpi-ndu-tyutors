@@ -1,0 +1,305 @@
+/*
+ * Tyutor ERP — design tokens v2 (TAKLIF). Spesifikatsiya: docs/design/DESIGN-V2.md, asos: docs/design/DESIGN-REVIEW.md
+ *
+ * QOIDALAR
+ *  - Bu fayl src/styles/tokens.css ni ALMASHTIRMAYDI va hech qayerda import qilinmaydi (taklif). Qabul qilingach D1 qiymatlarni
+ *    tokens.css ga ko'chiradi; globals.css @theme mapping'iga yangi nomlar qo'shiladi.
+ *  - Orqaga moslik: tokens.css dagi BARCHA mavjud --te-* nomlari saqlanadi. Bu yerda faqat:
+ *      (a) [CHANGED] — qiymati o'zgargan mavjud token (eski qiymat izohda),
+ *      (b) [NEW]     — yangi token,
+ *      (c) [ALIAS]   — eski nom yangi tokenga yo'naltirilgan.
+ *    Bu yerda yozilmagan mavjud tokenlar — o'zgarishsiz (tokens.css dagidek).
+ *  - Kontrast qiymatlari WCAG 2.x formula bilan hisoblangan (light: oq #ffffff / bg #f3f6fa; dark: surface #111a2b).
+ */
+
+:root {
+  /* ================= 1-qatlam: primitivlar ================= */
+  --te-navy-650: #3b4862; /* [NEW] */
+  --te-teal-450: #1ec4ad; /* [NEW] */
+  --te-brand-navy: #0b1f3a; /* [NEW] brend belgisi, auth fon, chop etish sarlavhasi */
+
+  /* Data-viz primitivlari [NEW] */
+  --te-dv-blue-600: #1f6fd1; /* oq 4.94 */
+  --te-dv-blue-400: #4c94ee; /* dark 5.62 */
+  --te-dv-orange-600: #d9581a; /* oq 3.92 */
+  --te-dv-teal-700: #0e8a79; /* oq 4.26 */
+  --te-dv-gold-700: #b27700; /* oq 3.80 */
+  --te-dv-magenta-600: #c93b74; /* oq 4.82 */
+  --te-dv-violet-600: #6a4ce2; /* oq 5.61 */
+  --te-dv-cyan-700: #0e7490; /* slot-4 zaxirasi (CVD validatsiyasi 2↔4 FAIL bo'lsa) */
+
+  /* ================= 2-qatlam: semantik (yorug') ================= */
+
+  /* --- Yuzalar va tonal elevation --- */
+  --te-overlay-surface: #ffffff; /* [NEW] e3: drawer, sheet, dialog */
+  --te-toast-surface: #131c2e; /* [NEW] e4: light'da inverse toast/tooltip (oq matn 17.0) */
+  --te-toast-fg: #ffffff; /* [NEW] */
+  --te-tooltip-bg: #131c2e; /* [NEW] */
+  --te-tooltip-fg: #ffffff; /* [NEW] */
+  --te-edge: transparent; /* [NEW] dark'da yuzaning 1px ichki chegarasi */
+  --te-topbar-solid: #ffffff; /* [NEW] badge ring uchun shaffof bo'lmagan topbar rangi */
+  --te-auth-bg: radial-gradient(1200px 600px at 50% -10%, rgb(20 184 166 / 0.08), transparent 60%), var(--te-bg); /* [NEW] */
+  --te-hero-bg: linear-gradient(180deg, rgb(20 184 166 / 0.035), transparent 70%), var(--te-surface); /* [NEW] hero karta */
+
+  /* --- Chiziqlar --- */
+  --te-line: #d5dce7; /* [CHANGED] was var(--te-navy-200) #dfe5ee (oqda 1.27 → 1.38; kartalar fonga erimaydi) */
+  --te-line-strong: #6b7a93; /* [CHANGED] was var(--te-navy-450) #7d8aa0 (oq 3.49 → 4.35; bg 3.22 → 4.01) */
+
+  /* --- Skeleton --- */
+  --te-skeleton: var(--te-navy-100); /* [NEW] */
+  --te-skeleton-highlight: rgb(255 255 255 / 0.6); /* [NEW] v1 da --te-hover (4.5% qora) — ko'rinmas edi */
+
+  /* --- Zone: "ma'lumot yo'q" naqsh bilan --- */
+  --te-zone-none-pattern: repeating-linear-gradient(135deg, var(--te-line-strong) 0 1.5px, transparent 1.5px 6px); /* [NEW] zone-none 1.59:1 edi */
+
+  /* --- Avatar initsial fonlari (deterministik xesh, matn ≥ 8:1) [NEW] --- */
+  --te-avatar-1-bg: #e3ecf7; --te-avatar-1-fg: #1e3a5f; /* 9.64 */
+  --te-avatar-2-bg: #e6f2ef; --te-avatar-2-fg: #134e4a; /* 8.26 */
+  --te-avatar-3-bg: #efe9f8; --te-avatar-3-fg: #4c1d95; /* 9.22 */
+  --te-avatar-4-bg: #f8ece4; --te-avatar-4-fg: #7c2d12; /* 8.08 */
+  --te-avatar-5-bg: #eef0f3; --te-avatar-5-fg: #2f3b52; /* 9.85 */
+  --te-avatar-6-bg: #f6eaf0; --te-avatar-6-fg: #831843; /* 8.24 */
+
+  /* --- Grafiklar: kategorik v2 (qat'iy tartib; barcha slot oq kartada ≥ 3:1) --- */
+  --te-chart-1: var(--te-dv-blue-600); /* [CHANGED] was #0f9d8a teal (3.38; brend/success bilan to'qnashardi) */
+  --te-chart-2: var(--te-dv-orange-600); /* [CHANGED] was #f47230 (2.88 FAIL) */
+  --te-chart-3: var(--te-dv-teal-700); /* [CHANGED] was #257de0 blue (ko'k slot 1 ga o'tdi) */
+  --te-chart-4: var(--te-dv-gold-700); /* [CHANGED] was #f2a600 (2.05 FAIL). CVD 2↔4 tekshiruvi FAIL bo'lsa → --te-dv-cyan-700 */
+  --te-chart-5: var(--te-dv-magenta-600); /* [CHANGED] was #ee7fac (2.54 FAIL) */
+  --te-chart-6: var(--te-dv-violet-600); /* o'zgarmadi #6a4ce2 */
+  --te-chart-other: var(--te-navy-450); /* [CHANGED] was navy-400 #9aa6b8 (2.46) → #7d8aa0 (3.49) */
+  --te-chart-female: var(--te-chart-5); /* o'zgarmadi (nom) */
+  --te-chart-male: var(--te-chart-1); /* [CHANGED] was var(--te-chart-3) — ko'k slot raqami o'zgardi, rang o'sha oila */
+  --te-chart-fill: rgb(31 111 209 / 0.12); /* [CHANGED] slot 1 ga moslandi */
+  --te-chart-hover-dim: 0.4; /* [NEW] hover'da boshqa belgilar opacity */
+  --te-chart-bar-radius: 4px; /* [NEW] */
+  --te-chart-bar-max: 48px; /* [NEW] */
+
+  /* ---- Tipografiya ---- */
+  --te-font-sans: var(--te-font-inter, "Inter"), "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; /* [CHANGED] next/font/local o'zgaruvchisi --te-font-inter birinchi */
+  --te-font-features: "cv11", "ss01", "ss03"; /* [NEW] */
+  --te-font-features-num: "tnum", "cv11", "ss01"; /* [NEW] .te-num */
+
+  /* Shkala: o'lcham / line-height (barcha lh 4 ga karrali) */
+  --te-text-2xs: 11px; --te-lh-2xs: 16px; /* [CHANGED lh] 14 → 16 */
+  --te-text-xs: 12px; --te-lh-xs: 16px;
+  --te-text-sm: 13px; --te-lh-sm: 20px; /* [CHANGED lh] 18 → 20 */
+  --te-text-base: 14px; --te-lh-base: 20px;
+  --te-text-lg: 16px; --te-lh-lg: 24px;
+  --te-text-xl: 18px; --te-lh-xl: 28px; /* [CHANGED lh] 26 → 28 */
+  --te-text-2xl: 24px; --te-lh-2xl: 32px; /* [CHANGED] 22/28 → 24/32, vazn 700 → 600 */
+  --te-text-3xl: 30px; --te-lh-3xl: 36px; /* [CHANGED] 28/34 → 30/36 */
+  --te-text-4xl: 40px; --te-lh-4xl: 48px; /* [CHANGED] 36/40 → 40/48 */
+
+  /* Rol tokenlari [NEW] (DESIGN-V2 §2) */
+  --te-type-display-md: 600 40px/48px var(--te-font-sans);
+  --te-type-display-sm: 600 30px/36px var(--te-font-sans);
+  --te-type-headline: 600 24px/32px var(--te-font-sans);
+  --te-type-title-lg: 600 18px/28px var(--te-font-sans);
+  --te-type-title-sm: 600 16px/24px var(--te-font-sans);
+  --te-type-body: 400 14px/20px var(--te-font-sans);
+  --te-type-body-sm: 400 13px/20px var(--te-font-sans);
+  --te-type-label: 500 13px/20px var(--te-font-sans);
+  --te-type-caption: 400 12px/16px var(--te-font-sans);
+  --te-type-overline: 600 11px/16px var(--te-font-sans);
+  --te-type-micro: 500 11px/16px var(--te-font-sans);
+  --te-tracking-display: -0.02em;
+  --te-tracking-headline: -0.015em;
+  --te-tracking-title: -0.01em;
+  --te-tracking-overline: 0.04em;
+
+  /* ---- Bo'shliq (4px grid) ---- */
+  --te-space-0_5: 2px; /* [NEW] */
+  --te-space-1_5: 6px; /* [NEW] */
+  --te-space-10: 40px; /* [NEW] */
+  --te-space-12: 48px; /* [NEW] */
+  --te-space-16: 64px; /* [NEW] */
+  --te-stack-gap: 16px; /* [NEW] karta ↔ karta */
+  --te-section-gap: 32px; /* [NEW] bo'lim ↔ bo'lim */
+  --te-inline-gap: 8px; /* [NEW] */
+  --te-field-gap: 16px; /* [NEW] */
+  --te-card-p: 20px; /* [NEW] desktop; mobil 16 (media pastda) */
+  --te-card-p-hero: 24px; /* [NEW] */
+  --te-page-px: 32px; /* [NEW] ≥1280; 24 (≥768), 16 (<768) */
+
+  /* ---- O'lchamlar ---- */
+  --te-h-xl: 48px; /* [NEW] auth CTA, mobil asosiy amal */
+  --te-nav-item-h: 32px; /* [NEW] v1 da 36px qattiq yozilgan */
+  --te-sidebar-w: 248px; /* [CHANGED] was 256 */
+  --te-drawer-w-sm: 480px; /* [NEW] */
+  --te-drawer-w: 640px; /* [CHANGED] was 560 (md) */
+  --te-drawer-w-lg: 880px; /* [CHANGED] was 720 — KPI tahlili 2 ustun */
+  --te-grid-cols: 12; /* [NEW] */
+  --te-gutter: 24px; /* [NEW] ≥1280; <1280 — 16 */
+  --te-stat-min: 240px; /* [NEW] StatGrid auto-fit minmax */
+  --te-search-w: 320px; /* [NEW] topbar ⌘K trigger */
+  --te-popover-w: 380px; /* [NEW] bildirishnomalar */
+  --te-palette-w: 640px; /* [NEW] CommandPalette */
+  --te-icon-sm: 14px; /* [NEW] faqat 14/16/20/24 */
+  --te-icon-md: 16px;
+  --te-icon-lg: 20px;
+  --te-icon-xl: 24px;
+  --te-avatar-xs: 20px; --te-avatar-sm: 24px; --te-avatar-md: 32px; --te-avatar-lg: 40px; --te-avatar-xl: 56px; --te-avatar-2xl: 72px; /* [NEW] sm/md 28/36 → 24/32 */
+
+  /* ---- Radius ---- */
+  --te-radius-lg: 10px; /* [CHANGED] was 12 — dropdown, popover, toast */
+  --te-radius-card: 12px; /* [CHANGED] was 14 — konsentrik: karta 12 − padding 4 = ichki 8 */
+  --te-radius-xl: 16px; /* o'zgarmadi; auth karta, hero */
+
+  /* ---- Elevation (light: soya) ---- */
+  --te-shadow-1: 0 1px 2px rgb(11 18 32 / 0.05), 0 1px 1px rgb(11 18 32 / 0.03); /* [NEW] */
+  --te-shadow-2: 0 4px 12px -2px rgb(11 18 32 / 0.1), 0 2px 4px -2px rgb(11 18 32 / 0.06); /* [NEW] */
+  --te-shadow-3: 0 16px 40px -8px rgb(11 18 32 / 0.18), 0 4px 12px -4px rgb(11 18 32 / 0.08); /* [NEW] */
+  --te-shadow-4: 0 24px 64px -12px rgb(11 18 32 / 0.28), 0 8px 16px -8px rgb(11 18 32 / 0.1); /* [NEW] */
+  --te-shadow-xs: var(--te-shadow-1); /* [ALIAS] */
+  --te-shadow-md: var(--te-shadow-2); /* [ALIAS] qiymat o'zgarmadi */
+  --te-shadow-lg: var(--te-shadow-3); /* [ALIAS] qiymat o'zgarmadi */
+  --te-shadow-card: none; /* [CHANGED] was 0 1px 2px /.04 — standart karta faqat chegara; hero → shadow-1 */
+  --te-topbar-shadow: 0 1px 0 var(--te-line), 0 4px 12px -8px rgb(11 18 32 / 0.12); /* [NEW] scroll > 0 */
+
+  /* ---- Fokus ---- */
+  --te-ring-width: 2px; /* [NEW] */
+  --te-ring-offset: 2px; /* [NEW] */
+  --te-ring-glow: 0 0 0 4px rgb(13 148 136 / 0.18); /* [NEW] input ichki fokus (Material 3) */
+  --te-ring-glow-danger: 0 0 0 4px rgb(198 40 40 / 0.16); /* [NEW] */
+
+  /* ---- Harakat (Material 3 asosida) ---- */
+  --te-dur-1: 80ms; /* [NEW] press */
+  --te-dur-2: 120ms; /* [NEW] = fast */
+  --te-dur-3: 180ms; /* [NEW] = base */
+  --te-dur-4: 240ms; /* [NEW] dialog, tab indikator */
+  --te-dur-5: 320ms; /* [NEW] drawer/sheet kirish */
+  --te-dur-6: 400ms; /* [NEW] grafik kirish, count-up */
+  --te-dur-fast: var(--te-dur-2); /* [ALIAS] */
+  --te-dur-base: var(--te-dur-3); /* [ALIAS] */
+  --te-dur-slow: var(--te-dur-5); /* [CHANGED] was 260ms */
+  --te-ease-standard: cubic-bezier(0.2, 0, 0, 1); /* [NEW] = --te-ease */
+  --te-ease-decel: cubic-bezier(0.05, 0.7, 0.1, 1); /* [NEW] kirish */
+  --te-ease-accel: cubic-bezier(0.3, 0, 0.8, 0.15); /* [NEW] chiqish */
+  --te-skeleton-delay: 300ms; /* [NEW] tez javobda skeleton ko'rsatilmaydi */
+  --te-tooltip-delay: 400ms; /* [NEW] */
+}
+
+/* Mobil spacing */
+@media (max-width: 767px) {
+  :root {
+    --te-card-p: 16px;
+    --te-page-px: 16px;
+    --te-section-gap: 24px;
+  }
+}
+@media (min-width: 768px) and (max-width: 1279px) {
+  :root {
+    --te-page-px: 24px;
+    --te-gutter: 16px;
+  }
+}
+
+/* Coarse pointer */
+@media (pointer: coarse) {
+  :root {
+    --te-h-xl: 52px; /* [NEW] */
+    --te-nav-item-h: 44px; /* [NEW] */
+  }
+}
+
+/* ================= Qorong'i mavzu (navy, tonal elevation) ================= */
+[data-theme="dark"] {
+  /* --- Tonal elevation: e0 bg → e1 surface → e2 raised → e3 overlay → e4 toast --- */
+  --te-surface: #111a2b; /* [CHANGED] was navy-850 #121b2d (fg 14.54, subtle 5.90) */
+  --te-surface-2: #0e1626; /* [CHANGED] was navy-800 #18233a — dark'da inset (fondan chuqurroq), sarlavha/ichki blok */
+  --te-raised: #162136; /* [CHANGED] was navy-800 #18233a (subtle 5.46) */
+  --te-overlay-surface: #1b2740; /* [NEW] e3 */
+  --te-toast-surface: #21304b; /* [NEW] e4 (fg 11.04) */
+  --te-toast-fg: #e6ebf3; /* [NEW] */
+  --te-tooltip-bg: #21304b; /* [NEW] */
+  --te-tooltip-fg: #e6ebf3; /* [NEW] */
+  --te-edge: rgb(255 255 255 / 0.06); /* [NEW] har elevated yuzada 1px ichki chegara */
+  --te-topbar-solid: var(--te-navy-900); /* [NEW] */
+  --te-auth-bg: radial-gradient(1200px 600px at 50% -10%, rgb(45 212 191 / 0.1), transparent 60%), var(--te-bg); /* [NEW] */
+  --te-hero-bg: linear-gradient(180deg, rgb(45 212 191 / 0.05), transparent 70%), var(--te-surface); /* [NEW] */
+
+  --te-line: rgb(255 255 255 / 0.1); /* [CHANGED] was 0.08 (1.25 → 1.34) */
+  --te-line-subtle: rgb(255 255 255 / 0.05); /* [CHANGED] was 0.045 */
+
+  /* Brend: katta solid yuzalar uchun yorqinlik pasaytirildi */
+  --te-primary: var(--te-teal-500); /* [CHANGED] was teal-400 #2dd4bf (L-3: juda yorqin); matn #042f2c 5.83, surface'da 6.99 */
+  --te-primary-hover: var(--te-teal-400); /* [CHANGED] was teal-300 */
+  --te-primary-active: var(--te-teal-300); /* [CHANGED] was teal-200 */
+  --te-primary-soft: rgb(45 212 191 / 0.16); /* [CHANGED] was 0.14 */
+  --te-ring: var(--te-teal-300); /* o'zgarmadi */
+  --te-ring-glow: 0 0 0 4px rgb(94 234 212 / 0.2); /* [NEW] */
+  --te-ring-glow-danger: 0 0 0 4px rgb(248 113 113 / 0.2); /* [NEW] */
+
+  /* Status soft: 12% → 16% (navy ustida loyqa edi); pill'larda *-line chegara majburiy */
+  --te-success-soft: rgb(34 197 94 / 0.16); /* [CHANGED] */
+  --te-warning-soft: rgb(245 158 11 / 0.16); /* [CHANGED] */
+  --te-danger-soft: rgb(239 68 68 / 0.16); /* [CHANGED] */
+  --te-info-soft: rgb(59 130 246 / 0.16); /* [CHANGED] */
+  --te-violet-soft: rgb(139 92 246 / 0.18); /* [CHANGED] was 0.14 */
+
+  --te-skeleton: rgb(255 255 255 / 0.05); /* [NEW] */
+  --te-skeleton-highlight: rgb(255 255 255 / 0.06); /* [NEW] */
+  --te-zone-none-pattern: repeating-linear-gradient(135deg, var(--te-line-strong) 0 1.5px, transparent 1.5px 6px); /* [NEW] zone-none 1.84 edi */
+
+  --te-avatar-1-bg: rgb(76 148 238 / 0.2); --te-avatar-1-fg: #bcd6f7; /* [NEW] */
+  --te-avatar-2-bg: rgb(45 212 191 / 0.18); --te-avatar-2-fg: #99f6e4;
+  --te-avatar-3-bg: rgb(152 135 239 / 0.2); --te-avatar-3-fg: #d4ccfa;
+  --te-avatar-4-bg: rgb(231 102 36 / 0.2); --te-avatar-4-fg: #f7c3a5;
+  --te-avatar-5-bg: rgb(255 255 255 / 0.08); --te-avatar-5-fg: #c3ccda;
+  --te-avatar-6-bg: rgb(226 77 139 / 0.2); --te-avatar-6-fg: #f5bcd3;
+  --te-image-dim: brightness(0.92); /* [NEW] HEMIS rasmlari */
+
+  /* Grafiklar: kategorik v2 (dark surface #111a2b ustida) */
+  --te-chart-1: var(--te-dv-blue-400); /* [CHANGED] was #1fae98 teal → ko'k #4c94ee (5.62) */
+  --te-chart-2: #e76624; /* o'zgarmadi (5.24) */
+  --te-chart-3: #1fae98; /* [CHANGED] was #338ced — teal bu slotga o'tdi (6.27) */
+  --te-chart-4: #d28e05; /* o'zgarmadi (6.31) */
+  --te-chart-5: #e24d8b; /* o'zgarmadi (4.70) */
+  --te-chart-6: #9887ef; /* o'zgarmadi (5.84) */
+  --te-chart-other: #6b7891; /* o'zgarmadi (3.91) */
+  --te-chart-fill: rgb(76 148 238 / 0.18); /* [CHANGED] */
+
+  /* Elevation (dark): soya faqat e2+, asosan edge + ton */
+  --te-shadow-1: inset 0 1px 0 rgb(255 255 255 / 0.04); /* [NEW] */
+  --te-shadow-2: 0 8px 24px -6px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.06); /* [NEW] */
+  --te-shadow-3: 0 24px 56px -8px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.06); /* [NEW] */
+  --te-shadow-4: 0 32px 72px -12px rgb(0 0 0 / 0.75), 0 0 0 1px rgb(255 255 255 / 0.08); /* [NEW] */
+  --te-shadow-card: none; /* [CHANGED] was 0 0 0 1px /.02 */
+  --te-topbar-shadow: 0 1px 0 var(--te-line), 0 6px 16px -10px rgb(0 0 0 / 0.6); /* [NEW] */
+}
+
+/* Harakatni kamaytirish: barcha davomiylik 0, faqat opacity 120ms (komponent darajasida) */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --te-dur-1: 0ms;
+    --te-dur-2: 0ms;
+    --te-dur-3: 0ms;
+    --te-dur-4: 0ms;
+    --te-dur-5: 0ms;
+    --te-dur-6: 0ms;
+    --te-skeleton-highlight: transparent;
+  }
+}
+
+/* forced-colors: naqshlar tizim ranglarida */
+@media (forced-colors: active) {
+  :root {
+    --te-zone-none-pattern: repeating-linear-gradient(135deg, CanvasText 0 1.5px, transparent 1.5px 6px);
+    --te-edge: CanvasText;
+  }
+}
+
+/*
+ * globals.css @theme ga qo'shiladigan mapping (taklif, F1/D1):
+ *   --text-2xs--line-height: var(--te-lh-2xs);  … (barcha --te-lh-*)
+ *   --color-overlay-surface: var(--te-overlay-surface);  --color-toast: var(--te-toast-surface);
+ *   --color-tooltip: var(--te-tooltip-bg);  --color-edge: var(--te-edge);  --color-skeleton: var(--te-skeleton);
+ *   --shadow-1..4: var(--te-shadow-1..4);
+ *   --ease-decel: var(--te-ease-decel);  --ease-accel: var(--te-ease-accel);
+ * base qatlam:
+ *   html { font-feature-settings: var(--te-font-features); }
+ *   .te-num { font-feature-settings: var(--te-font-features-num); font-variant-numeric: tabular-nums; }
+ *   .te-skeleton { background: var(--te-skeleton); }  .te-skeleton::after { background: linear-gradient(90deg, transparent, var(--te-skeleton-highlight), transparent); }
+ *   :lang(uz-Cyrl) .te-overline { text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 500; }
+ */

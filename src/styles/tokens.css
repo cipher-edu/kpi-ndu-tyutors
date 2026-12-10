@@ -1,0 +1,477 @@
+/*
+ * Tyutor ERP — design tokens (D1). Spesifikatsiya: docs/DESIGN.md
+ *
+ * 1-qatlam: primitiv shkalalar (--te-<scale>-<step>). Komponentlarda TO'G'RIDAN-TO'G'RI ISHLATILMAYDI.
+ * 2-qatlam: semantik tokenlar (--te-*) — komponentlar va Tailwind theme faqat shularni o'qiydi.
+ * Mavzu: yorug' (standart) · qorong'i <html data-theme="dark"> (tyutor.hemis.uz uslubidagi navy).
+ * Zichlik: [data-density="compact"] (32px qator), standart comfortable (40px).
+ * Kontrast qiymatlari (WCAG 2.2) docs/DESIGN.md §9 da hisoblangan.
+ */
+
+:root {
+  /* ================= 1-qatlam: primitivlar ================= */
+
+  /* ---- Navy (sovuq neytral, qobiq va matn) ---- */
+  --te-navy-0: #ffffff;
+  --te-navy-25: #f8fafc;
+  --te-navy-50: #f3f6fa;
+  --te-navy-100: #eef2f7;
+  --te-navy-150: #e5eaf2;
+  --te-navy-200: #dfe5ee;
+  --te-navy-300: #c4cedb;
+  --te-navy-400: #9aa6b8;
+  --te-navy-450: #7d8aa0;
+  --te-navy-500: #5c6a82;
+  --te-navy-600: #4a5871;
+  --te-navy-700: #2f3b52;
+  --te-navy-750: #243049;
+  --te-navy-800: #18233a;
+  --te-navy-850: #121b2d;
+  --te-navy-900: #0b1220;
+  --te-navy-950: #070c17;
+
+  /* ---- Teal (brend aksenti) ---- */
+  --te-teal-50: #e6f7f4;
+  --te-teal-100: #ccfbf1;
+  --te-teal-200: #99f6e4;
+  --te-teal-300: #5eead4;
+  --te-teal-400: #2dd4bf;
+  --te-teal-500: #14b8a6;
+  --te-teal-600: #0d9488;
+  --te-teal-700: #0f766e;
+  --te-teal-800: #115e59;
+  --te-teal-900: #134e4a;
+  --te-teal-950: #042f2c;
+
+  /* ---- Holat ranglari ---- */
+  --te-green-50: #ecfdf3;
+  --te-green-200: #a6f4c5;
+  --te-green-300: #86efac;
+  --te-green-500: #22c55e;
+  --te-green-600: #16a34a;
+  --te-green-700: #15803d;
+  --te-green-800: #166534;
+  --te-amber-50: #fffaeb;
+  --te-amber-200: #fedf89;
+  --te-amber-300: #fcd34d;
+  --te-amber-500: #f59e0b;
+  --te-amber-600: #d97706;
+  --te-amber-700: #b45309;
+  --te-amber-800: #92400e;
+  --te-red-50: #fef3f2;
+  --te-red-200: #fecdca;
+  --te-red-300: #fca5a5;
+  --te-red-500: #ef4444;
+  --te-red-600: #dc2626;
+  --te-red-700: #c62828;
+  --te-red-800: #991b1b;
+  --te-blue-50: #eff6ff;
+  --te-blue-200: #bfdbfe;
+  --te-blue-300: #93c5fd;
+  --te-blue-500: #3b82f6;
+  --te-blue-600: #2563eb;
+  --te-blue-700: #1d4ed8;
+  --te-blue-800: #1e40af;
+  --te-violet-50: #f5f3ff;
+  --te-violet-200: #ddd6fe;
+  --te-violet-300: #c4b5fd;
+  --te-violet-500: #8b5cf6;
+  --te-violet-700: #6d28d9;
+  --te-violet-800: #5b21b6;
+
+  /* ================= 2-qatlam: semantik (yorug') ================= */
+  color-scheme: light;
+
+  /* Yuzalar */
+  --te-bg: var(--te-navy-50);
+  --te-surface: var(--te-navy-0);
+  --te-surface-2: var(--te-navy-25);
+  --te-sunken: var(--te-navy-100);
+  --te-raised: var(--te-navy-0);
+  --te-hover: rgb(11 18 32 / 0.045);
+  --te-active: rgb(11 18 32 / 0.08);
+  --te-selected: var(--te-teal-50);
+  --te-overlay: rgb(7 12 23 / 0.48);
+
+  /* Matn */
+  --te-fg: #131c2e;
+  --te-fg-muted: var(--te-navy-600);
+  --te-fg-subtle: var(--te-navy-500);
+  --te-fg-disabled: var(--te-navy-400);
+  --te-fg-inverse: #ffffff;
+  --te-link: var(--te-teal-700);
+
+  /* Chiziqlar */
+  --te-line: var(--te-navy-200);
+  --te-line-strong: var(--te-navy-450); /* input chegarasi: >= 3:1 (bg va surface) */
+  --te-line-subtle: var(--te-navy-100);
+
+  /* Asosiy (teal) */
+  --te-primary: var(--te-teal-700);
+  --te-primary-hover: var(--te-teal-800);
+  --te-primary-active: var(--te-teal-900);
+  --te-primary-fg: #ffffff;
+  --te-primary-soft: var(--te-teal-50);
+  --te-primary-soft-fg: #0f5f58;
+  --te-primary-line: rgb(15 118 110 / 0.3);
+
+  /* Aksent (yashil-mint): faqat urg'u (indikator, gradient, AI kartasi chizig'i) */
+  --te-accent: var(--te-teal-500);
+  --te-accent-soft: rgb(20 184 166 / 0.1);
+  --te-accent-fg: #047857;
+
+  /* Holat tonlari: solid / soft fon / fg matn / line chegara */
+  --te-success: var(--te-green-700);
+  --te-success-soft: var(--te-green-50);
+  --te-success-fg: var(--te-green-800);
+  --te-success-line: var(--te-green-200);
+  --te-warning: var(--te-amber-700);
+  --te-warning-soft: var(--te-amber-50);
+  --te-warning-fg: var(--te-amber-800);
+  --te-warning-line: var(--te-amber-200);
+  --te-danger: var(--te-red-700);
+  --te-danger-hover: var(--te-red-800);
+  --te-danger-soft: var(--te-red-50);
+  --te-danger-fg: var(--te-red-800);
+  --te-danger-line: var(--te-red-200);
+  --te-info: var(--te-blue-700);
+  --te-info-soft: var(--te-blue-50);
+  --te-info-fg: var(--te-blue-800);
+  --te-info-line: var(--te-blue-200);
+  --te-violet: var(--te-violet-700);
+  --te-violet-soft: var(--te-violet-50);
+  --te-violet-fg: var(--te-violet-800);
+  --te-violet-line: var(--te-violet-200);
+  --te-neutral-soft: var(--te-navy-100);
+  --te-neutral-fg: var(--te-navy-700);
+  --te-neutral-line: var(--te-navy-200);
+
+  /* Hudud (zone) ranglari — yashil/sariq/qizil: qamrov, risk, davomat, yashash holati.
+     solid = grafik belgi (>= 3:1 surface'da), soft = katak/qator foni. Matn uchun *-fg tonlardan. */
+  --te-zone-good: var(--te-green-600);
+  --te-zone-good-soft: var(--te-green-50);
+  --te-zone-warn: var(--te-amber-600);
+  --te-zone-warn-soft: var(--te-amber-50);
+  --te-zone-bad: var(--te-red-600);
+  --te-zone-bad-soft: var(--te-red-50);
+  --te-zone-none: var(--te-navy-300);
+
+  /* KPI toifa ranglari (yagona manba; xarita DESIGN.md §5).
+     low = qoniqarsiz · mid = qoniqarli · good = yaxshi (501) / samarali (656) · top = a'lo (501) / yuqori (656) · none = baholanmagan */
+  --te-kpi-low: var(--te-red-600);
+  --te-kpi-low-soft: var(--te-red-50);
+  --te-kpi-low-fg: var(--te-red-800);
+  --te-kpi-mid: var(--te-amber-600);
+  --te-kpi-mid-soft: var(--te-amber-50);
+  --te-kpi-mid-fg: var(--te-amber-800);
+  --te-kpi-good: var(--te-blue-600);
+  --te-kpi-good-soft: var(--te-blue-50);
+  --te-kpi-good-fg: var(--te-blue-800);
+  --te-kpi-top: var(--te-green-600);
+  --te-kpi-top-soft: var(--te-green-50);
+  --te-kpi-top-fg: var(--te-green-800);
+  --te-kpi-none: var(--te-navy-400);
+  --te-kpi-none-soft: var(--te-navy-100);
+  --te-kpi-none-fg: var(--te-navy-700);
+  /* "Majburiy qoniqarsiz" (chegaraviy talab buzilgan) — low rangi + diagonal shtrix */
+  --te-kpi-forced-pattern: repeating-linear-gradient(135deg, rgb(220 38 38 / 0.22) 0 4px, transparent 4px 8px);
+  --te-kpi-track: var(--te-navy-150);
+
+  /* Fokus halqasi (oq/bg ustida >= 3:1) */
+  --te-ring: var(--te-teal-600);
+  --te-ring-danger: var(--te-red-700);
+
+  /* Qobiq: sidebar + topbar. Yorug': oq; qorong'i: chuqur navy */
+  --te-nav-bg: #ffffff;
+  --te-nav-fg: var(--te-navy-700);
+  --te-nav-fg-muted: var(--te-navy-500);
+  --te-nav-hover: rgb(11 18 32 / 0.05);
+  --te-nav-active-bg: var(--te-teal-50);
+  --te-nav-active-fg: var(--te-teal-800);
+  --te-nav-active-bar: var(--te-teal-600);
+  --te-nav-line: var(--te-navy-200);
+  --te-nav-ring: var(--te-teal-600);
+  --te-topbar-bg: rgb(255 255 255 / 0.85);
+  --te-banner-bg: var(--te-info-soft);
+  --te-banner-fg: var(--te-info-fg);
+
+  /* AI xulosa kartasi */
+  --te-ai-bg: linear-gradient(135deg, rgb(20 184 166 / 0.08), rgb(37 99 235 / 0.06));
+  --te-ai-line: rgb(13 148 136 / 0.35);
+  --te-ai-icon: var(--te-teal-700);
+
+  /* ---- Grafiklar ----
+     Kategorik: QAT'IY TARTIB, aylantirilmaydi (validatsiya DESIGN.md §6). 7+ seriya → "Boshqa" (--te-chart-other). */
+  --te-chart-1: #0f9d8a; /* teal */
+  --te-chart-2: #f47230; /* orange */
+  --te-chart-3: #257de0; /* blue */
+  --te-chart-4: #f2a600; /* yellow */
+  --te-chart-5: #ee7fac; /* magenta */
+  --te-chart-6: #6a4ce2; /* violet */
+  --te-chart-other: var(--te-navy-400);
+  /* Jins juftligi (qiz / o'g'il) — har doim legend + matn bilan */
+  --te-chart-female: var(--te-chart-5);
+  --te-chart-male: var(--te-chart-3);
+  /* Ketma-ket (sequential) teal: heatmap, hududlar xaritasi (100 → 700) */
+  --te-seq-100: #d5f5ef;
+  --te-seq-200: #a7e9dd;
+  --te-seq-300: #6fd5c4;
+  --te-seq-400: #2fb8a5;
+  --te-seq-500: #149888;
+  --te-seq-600: #0f7a6f;
+  --te-seq-700: #0c5c55;
+  /* Diverging (ko'k ↔ qizil, o'rta kulrang): o'sish/kamayish, grant↔kontrakt o'tishlari */
+  --te-div-neg-2: #c62828;
+  --te-div-neg-1: #ef8a80;
+  --te-div-mid: #e5e8ee;
+  --te-div-pos-1: #84b9f3;
+  --te-div-pos-2: #1d64c4;
+  --te-chart-grid: var(--te-navy-150);
+  --te-chart-axis: var(--te-navy-300);
+  --te-chart-gap: var(--te-surface); /* segmentlar orasidagi 2px oraliq */
+  --te-chart-fill: rgb(15 157 138 / 0.14);
+
+  /* ---- Tipografiya ---- */
+  --te-font-sans: "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --te-font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --te-text-2xs: 11px;
+  --te-text-xs: 12px;
+  --te-text-sm: 13px;
+  --te-text-base: 14px;
+  --te-text-lg: 16px;
+  --te-text-xl: 18px;
+  --te-text-2xl: 22px;
+  --te-text-3xl: 28px;
+  --te-text-4xl: 36px;
+
+  /* ---- O'lchamlar (4px grid) ---- */
+  --te-space-1: 4px;
+  --te-space-2: 8px;
+  --te-space-3: 12px;
+  --te-space-4: 16px;
+  --te-space-5: 20px;
+  --te-space-6: 24px;
+  --te-space-8: 32px;
+  --te-h-xs: 24px;
+  --te-h-sm: 28px;
+  --te-h-md: 32px;
+  --te-h-lg: 40px;
+  --te-row-h: 40px;
+  --te-cell-px: 12px;
+  --te-topbar-h: 56px;
+  --te-sidebar-w: 256px;
+  --te-sidebar-w-collapsed: 64px;
+  --te-drawer-w: 560px;
+  --te-drawer-w-lg: 720px;
+  --te-content-max: 1600px;
+
+  /* ---- Radius ---- */
+  --te-radius-xs: 4px;
+  --te-radius-sm: 6px;
+  --te-radius-md: 8px;
+  --te-radius-lg: 12px;
+  --te-radius-xl: 16px;
+  --te-radius-card: 14px;
+  --te-radius-full: 9999px;
+
+  /* ---- Soya (sovuq, past) ---- */
+  --te-shadow-xs: 0 1px 2px rgb(11 18 32 / 0.06);
+  --te-shadow-sm: 0 1px 3px rgb(11 18 32 / 0.08), 0 1px 2px rgb(11 18 32 / 0.04);
+  --te-shadow-md: 0 4px 12px -2px rgb(11 18 32 / 0.1), 0 2px 4px -2px rgb(11 18 32 / 0.06);
+  --te-shadow-lg: 0 16px 40px -8px rgb(11 18 32 / 0.18), 0 4px 12px -4px rgb(11 18 32 / 0.08);
+  --te-shadow-card: 0 1px 2px rgb(11 18 32 / 0.04);
+
+  /* ---- Z-index ---- */
+  --te-z-sticky: 10;
+  --te-z-topbar: 20;
+  --te-z-sidebar: 30;
+  --te-z-dropdown: 40;
+  --te-z-overlay: 50;
+  --te-z-drawer: 60;
+  --te-z-modal: 70;
+  --te-z-popover: 80;
+  --te-z-toast: 90;
+  --te-z-tooltip: 100;
+
+  /* ---- Harakat ---- */
+  --te-dur-fast: 120ms;
+  --te-dur-base: 180ms;
+  --te-dur-slow: 260ms;
+  --te-ease: cubic-bezier(0.2, 0, 0, 1);
+  --te-ease-out: cubic-bezier(0, 0, 0.2, 1);
+}
+
+/* Zichlik */
+[data-density="compact"] {
+  --te-row-h: 32px;
+  --te-cell-px: 10px;
+}
+
+/* Sensorli ekran: >= 44px maqsad */
+@media (pointer: coarse) {
+  :root {
+    --te-h-xs: 32px;
+    --te-h-sm: 40px;
+    --te-h-md: 44px;
+    --te-h-lg: 48px;
+    --te-row-h: 48px;
+  }
+  [data-density="compact"] {
+    --te-row-h: 44px;
+  }
+}
+
+/* ================= Qorong'i mavzu (navy) ================= */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --te-bg: var(--te-navy-900);
+  --te-surface: var(--te-navy-850);
+  --te-surface-2: var(--te-navy-800);
+  --te-sunken: #0e1626;
+  --te-raised: var(--te-navy-800);
+  --te-hover: rgb(255 255 255 / 0.05);
+  --te-active: rgb(255 255 255 / 0.09);
+  --te-selected: rgb(45 212 191 / 0.14);
+  --te-overlay: rgb(3 6 12 / 0.66);
+
+  --te-fg: #e6ebf3;
+  --te-fg-muted: #a9b4c6;
+  --te-fg-subtle: #8b97ac;
+  --te-fg-disabled: #56627a;
+  --te-fg-inverse: var(--te-navy-900);
+  --te-link: var(--te-teal-300);
+
+  --te-line: rgb(255 255 255 / 0.08);
+  --te-line-strong: #62718c;
+  --te-line-subtle: rgb(255 255 255 / 0.045);
+
+  --te-primary: var(--te-teal-400);
+  --te-primary-hover: var(--te-teal-300);
+  --te-primary-active: var(--te-teal-200);
+  --te-primary-fg: var(--te-teal-950);
+  --te-primary-soft: rgb(45 212 191 / 0.14);
+  --te-primary-soft-fg: var(--te-teal-200);
+  --te-primary-line: rgb(45 212 191 / 0.35);
+
+  --te-accent: var(--te-teal-400);
+  --te-accent-soft: rgb(45 212 191 / 0.12);
+  --te-accent-fg: var(--te-teal-300);
+
+  --te-success: var(--te-green-500);
+  --te-success-soft: rgb(34 197 94 / 0.12);
+  --te-success-fg: var(--te-green-300);
+  --te-success-line: rgb(34 197 94 / 0.3);
+  --te-warning: var(--te-amber-500);
+  --te-warning-soft: rgb(245 158 11 / 0.12);
+  --te-warning-fg: var(--te-amber-300);
+  --te-warning-line: rgb(245 158 11 / 0.3);
+  --te-danger: var(--te-red-500);
+  --te-danger-hover: #f87171;
+  --te-danger-soft: rgb(239 68 68 / 0.12);
+  --te-danger-fg: var(--te-red-300);
+  --te-danger-line: rgb(239 68 68 / 0.32);
+  --te-info: var(--te-blue-500);
+  --te-info-soft: rgb(59 130 246 / 0.12);
+  --te-info-fg: var(--te-blue-300);
+  --te-info-line: rgb(59 130 246 / 0.3);
+  --te-violet: var(--te-violet-500);
+  --te-violet-soft: rgb(139 92 246 / 0.14);
+  --te-violet-fg: var(--te-violet-300);
+  --te-violet-line: rgb(139 92 246 / 0.3);
+  --te-neutral-soft: rgb(255 255 255 / 0.06);
+  --te-neutral-fg: #c3ccda;
+  --te-neutral-line: rgb(255 255 255 / 0.1);
+
+  --te-zone-good: var(--te-green-500);
+  --te-zone-good-soft: rgb(34 197 94 / 0.12);
+  --te-zone-warn: var(--te-amber-500);
+  --te-zone-warn-soft: rgb(245 158 11 / 0.12);
+  --te-zone-bad: var(--te-red-500);
+  --te-zone-bad-soft: rgb(239 68 68 / 0.12);
+  --te-zone-none: #3a4760;
+
+  --te-kpi-low: var(--te-red-500);
+  --te-kpi-low-soft: rgb(239 68 68 / 0.14);
+  --te-kpi-low-fg: var(--te-red-300);
+  --te-kpi-mid: var(--te-amber-500);
+  --te-kpi-mid-soft: rgb(245 158 11 / 0.14);
+  --te-kpi-mid-fg: var(--te-amber-300);
+  --te-kpi-good: var(--te-blue-500);
+  --te-kpi-good-soft: rgb(59 130 246 / 0.14);
+  --te-kpi-good-fg: var(--te-blue-300);
+  --te-kpi-top: var(--te-green-500);
+  --te-kpi-top-soft: rgb(34 197 94 / 0.14);
+  --te-kpi-top-fg: var(--te-green-300);
+  --te-kpi-none: #6b7891;
+  --te-kpi-none-soft: rgb(255 255 255 / 0.06);
+  --te-kpi-none-fg: #c3ccda;
+  --te-kpi-forced-pattern: repeating-linear-gradient(135deg, rgb(239 68 68 / 0.3) 0 4px, transparent 4px 8px);
+  --te-kpi-track: var(--te-navy-750);
+
+  --te-ring: var(--te-teal-300);
+  --te-ring-danger: #f87171;
+
+  --te-nav-bg: var(--te-navy-950);
+  --te-nav-fg: #dbe3ef;
+  --te-nav-fg-muted: #8f9bb1;
+  --te-nav-hover: rgb(255 255 255 / 0.06);
+  --te-nav-active-bg: rgb(45 212 191 / 0.14);
+  --te-nav-active-fg: var(--te-teal-200);
+  --te-nav-active-bar: var(--te-teal-400);
+  --te-nav-line: rgb(255 255 255 / 0.07);
+  --te-nav-ring: var(--te-teal-300);
+  --te-topbar-bg: rgb(11 18 32 / 0.82);
+  --te-banner-bg: rgb(59 130 246 / 0.14);
+  --te-banner-fg: var(--te-blue-300);
+
+  --te-ai-bg: linear-gradient(135deg, rgb(45 212 191 / 0.12), rgb(59 130 246 / 0.08));
+  --te-ai-line: rgb(45 212 191 / 0.35);
+  --te-ai-icon: var(--te-teal-300);
+
+  --te-chart-1: #1fae98;
+  --te-chart-2: #e76624;
+  --te-chart-3: #338ced;
+  --te-chart-4: #d28e05;
+  --te-chart-5: #e24d8b;
+  --te-chart-6: #9887ef;
+  --te-chart-other: #6b7891;
+  --te-seq-100: #10302f;
+  --te-seq-200: #0f4743;
+  --te-seq-300: #0f6560;
+  --te-seq-400: #13867d;
+  --te-seq-500: #1fae98;
+  --te-seq-600: #4fd1bd;
+  --te-seq-700: #99f0e0;
+  --te-div-neg-2: #eb6263;
+  --te-div-neg-1: #8f3b3f;
+  --te-div-mid: #2c3850;
+  --te-div-pos-1: #2a5a96;
+  --te-div-pos-2: #6aabf1;
+  --te-chart-grid: rgb(255 255 255 / 0.07);
+  --te-chart-axis: rgb(255 255 255 / 0.18);
+  --te-chart-fill: rgb(31 174 152 / 0.2);
+
+  --te-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.4);
+  --te-shadow-sm: 0 1px 3px rgb(0 0 0 / 0.45);
+  --te-shadow-md: 0 6px 16px -4px rgb(0 0 0 / 0.55);
+  --te-shadow-lg: 0 18px 48px -8px rgb(0 0 0 / 0.7);
+  --te-shadow-card: 0 0 0 1px rgb(255 255 255 / 0.02);
+}
+
+/* Harakatni kamaytirish */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --te-dur-fast: 0ms;
+    --te-dur-base: 0ms;
+    --te-dur-slow: 0ms;
+  }
+}
+
+/* Windows High Contrast / forced-colors: grafik belgilar tizim ranglariga o'tadi */
+@media (forced-colors: active) {
+  :root {
+    --te-ring: Highlight;
+    --te-kpi-forced-pattern: repeating-linear-gradient(135deg, CanvasText 0 2px, transparent 2px 6px);
+  }
+}

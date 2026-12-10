@@ -1,0 +1,24 @@
+import type { Metadata } from "next";
+import { requirePageUser } from "@/server/auth";
+import { isTutorOnly } from "@/components/tutors/data.server";
+import { one, oneOf, type SearchParams } from "@/components/tutors/list";
+import { fetchTutorStudentVisits, fetchVisits, type VisitView } from "@/components/visits/data.server";
+import { VisitsView } from "@/components/visits/VisitsView";
+
+export const metadata: Metadata = { title: "Tashriflar" };
+export const dynamic = "force-dynamic";
+
+/**
+ * `/visits` (people-visits): `?view=by-tutor|all`, drawer `?tutor=<id>&show=all|visited|not_visited`. Manba — ERP `visits` + tyutor biriktirishi (B3 servislari).
+ * Tyutor — faqat o'z tashriflari (scope `self`), bitta ko'rinish.
+ */
+export default async function VisitsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+  const ctx = await requirePageUser("visits.read", "/visits");
+  const sp = await searchParams;
+  const tutorMode = isTutorOnly(ctx);
+  // Tyutor: "Tashriflarim" (all) | "Talabalarim" (students, o'z talabalari). Boshqalar: by-tutor | all; drawer `?tutor=<id>&show=`.
+  const view: VisitView = tutorMode ? (oneOf(sp, "view", ["all", "students"] as const) ?? "all") : (oneOf(sp, "view", ["by-tutor", "all"] as const) ?? "by-tutor");
+  const studentsOf = tutorMode ? (view === "students" ? ctx.tutorId : null) : (one(sp, "tutor") ?? null);
+  const [res, st] = await Promise.all([fetchVisits(ctx, sp, { view }), studentsOf ? fetchTutorStudentVisits(ctx, studentsOf, sp) : null]);
+  return <VisitsView res={res} students={st && st.ok ? st.data : null} sp={sp} path="/visits" tutorMode={tutorMode} />;
+}

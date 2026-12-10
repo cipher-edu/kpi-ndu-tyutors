@@ -1,0 +1,63 @@
+{
+ "id": "00000000-0000-4000-8000-00000000000b",
+ "modelCode": "internal_b",
+ "part": "B",
+ "versionNo": 1,
+ "status": "published",
+ "totalMax": 100,
+ "loadNorm": {
+  "min": 120,
+  "max": 150
+ },
+ "scales": [],
+ "thresholds": [],
+ "modifiers": [],
+ "blocks": [
+  {
+   "code": "B1",
+   "name": {
+    "uz": "Ichki mezonlar"
+   },
+   "max": 20,
+   "evaluatorRole": null,
+   "sortOrder": 1,
+   "criteria": [
+    {
+     "code": "B1.1",
+     "name": {
+      "uz": "TTJ/ijara talabalariga tashrif"
+     },
+     "kind": "auto_metric",
+     "max": 10,
+     "weight": 1,
+     "evidenceRequired": false,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 1,
+     "config": {
+      "metric": "visits.dorm_rent_pct",
+      "transform": "linear_to_threshold",
+      "threshold": 100,
+      "unit": "pct"
+     }
+    },
+    {
+     "code": "B1.2",
+     "name": {
+      "uz": "Ota-ona bilan aloqa"
+     },
+     "kind": "manual_scale",
+     "max": 10,
+     "weight": 1,
+     "evidenceRequired": false,
+     "frequency": "quarter",
+     "visibleToTutor": true,
+     "sortOrder": 2,
+     "config": {
+      "step": 0.5
+     }
+    }
+   ]
+  }
+ ]
+}

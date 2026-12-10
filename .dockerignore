@@ -1,0 +1,41 @@
+# O1 — build konteksti minimal va sirsiz bo'lishi shart.
+
+# Sirlar — HECH QACHON image'ga kirmaydi (.env.example ham: runtime env orqali beriladi)
+.env
+.env.*
+**/.env
+**/.env.*
+*.pem
+*.key
+secrets/
+
+# Bog'liqliklar va build artefaktlari (image ichida qayta yig'iladi)
+node_modules
+**/node_modules
+.next
+.next-qa
+out
+coverage
+test-results
+playwright-report
+tsconfig.tsbuildinfo
+*.log
+
+# Lokal ma'lumot (PGlite, yuklangan fayllar, backup)
+.data
+uploads
+backups
+
+# Image'ga kerak emas
+.git
+.github
+.vscode
+.idea
+.DS_Store
+docs
+tests
+deploy
+Dockerfile
+.dockerignore
+docker-compose*.yml
+README*.md

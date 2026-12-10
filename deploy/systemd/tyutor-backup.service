@@ -1,0 +1,19 @@
+# Tyutor ERP — kunlik backup (O1). O'rnatish: docs/DEPLOY.md §8.
+#   sudo cp deploy/systemd/tyutor-backup.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now tyutor-backup.timer
+# WorkingDirectory — loyiha joylashgan papka (DEPLOY.md: /opt/tyutor-erp).
+[Unit]
+Description=Tyutor ERP backup (pg_dump + uploads)
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/tyutor-erp
+Environment=BACKUP_DIR=/var/backups/tyutor
+Environment=KEEP_DAILY=14
+Environment=KEEP_MONTHLY=12
+# Environment=BACKUP_REMOTE=backup@10.0.0.5:/srv/backups/tyutor
+ExecStart=/opt/tyutor-erp/deploy/backup.sh
+Nice=10
+IOSchedulingClass=idle
