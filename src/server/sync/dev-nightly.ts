@@ -1,12 +1,13 @@
 /**
  * D-74 — LOCAL (PGlite, bitta jarayon, alohida worker yo'q): dev server ichida tungi sinxron. Har 30 s tekshiradi:
- * Toshkent vaqti 00:00–00:59 va bugun hali `cron` tungi run bo'lmagan bo'lsa → `runNightly()`. Prod'da ishlamaydi
- * (u yerda worker + scheduler `sync:all` 00:00). Qo'lda dev sinxroni bilan bir vaqtda ishlamaydi (`__devSync.running`).
+ * Toshkent vaqti FULL_WINDOW (00:00–05:59) ichida va bugun hali `cron` tungi run bo'lmagan bo'lsa → `runNightly()`. Prod'da ishlamaydi
+ * (u yerda worker + scheduler `sync:all` 00:00). 00:00 da band bo'lsa (qo'lda sinxron) — oyna ichida keyinroq yetib oladi. Qo'lda dev sinxroni bilan bir vaqtda ishlamaydi (`__devSync.running`).
  */
 import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "../../db/client";
 import { runNightly } from "./nightly";
+import { FULL_WINDOW } from "./types";
 
 type DevState = { running: boolean; resource?: string; startedAt?: string; finishedAt?: string; lastError?: string | null };
 const g = globalThis as unknown as { __devSync?: DevState; __devNightlyTimer?: ReturnType<typeof setInterval> };
@@ -31,7 +32,7 @@ export function startDevNightly(): void {
     void (async () => {
       const { day, hour } = tashkent();
       const st = g.__devSync!;
-      if (hour !== 0 || st.running) return;
+      if (hour < FULL_WINDOW.fromHour || hour >= FULL_WINDOW.toHour || st.running) return;
       if (await ranTonight(day).catch(() => true)) return;
       st.running = true;
       st.resource = "nightly";

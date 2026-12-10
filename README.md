@@ -62,11 +62,11 @@ sequenceDiagram
   C->>N: sync:all (full)
   loop classifiers → departments → groups → employees → students → student_status → tutor_links → status_events → student_gpa → attendance → contracts
     N->>L: resurs so'rovlari (sahifalab)
-    L->>H: ≤ 2 so'rov/s, 429 → pauza
+    L->>H: ko'pi bilan 2 so'rov/s, 429 bo'lsa pauza
     H-->>L: JSON
     N->>D: upsert + sync_runs jurnali
   end
-  Note over N: bitta resurs xatosi qolganini to'xtatmaydi;<br/>401/403/429 → zanjir to'xtaydi (ban xavfi yo'q)
+  Note over N: bitta resurs xatosi qolganini to'xtatmaydi<br/>401/403/429 bo'lsa zanjir to'xtaydi (ban xavfi yo'q)
 ```
 
 Asosiy manbalar: `student-list`, `group-list`, `employee-list?type=tutor` (`tutorGroups` → tyutor↔guruh↔talaba),
