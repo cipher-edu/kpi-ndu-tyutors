@@ -171,7 +171,8 @@ export async function getRealOverview(ctx: RbacContext, f: OverviewFilters) {
 
   const [core, [tot], [inactive], gender, accommodation, livingStatus, social, payment, province, faculty, courseRows, links, tutorApi, synced, [risk], load] =
     await Promise.all([
-      getDashboardOverview(ctx),
+      // I-QX01: fakultet/kurs filtri tashrif qamrovi va tyutor agregatlariga ham uzatiladi.
+      getDashboardOverview(ctx, new Date(), f),
       // I-QW03: yagona GPA manbasi (`effectiveGpaSql`: student-gpa-list > student-list.avg_gpa) — /students, /me, monitoring bilan bir xil.
       db
         .execute(

@@ -180,6 +180,11 @@ describe("monitoring va dashboard (faqat snapshot)", () => {
     expect(d.students.total).toBe(3);
     expect(d.students.byFaculty).toEqual([{ facultyId: ID.F1, name: "Fizika fakulteti", count: 3 }]);
     expect(d.tutors.total).toBe(1);
+    // I-QX01: fakultet filtri admin uchun ham talaba/tashrif/tyutor agregatlarini toraytiradi (dekan scope'i bilan bir xil).
+    const af = await getDashboardOverview(actors.admin, new Date(), { facultyId: ID.F1 });
+    expect(af.students.total).toBe(3);
+    expect(af.tutors.total).toBe(1);
+    expect(af.visits).toEqual(d.visits);
     await expect(getDashboardOverview(actors.tutor)).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
   it("risk-rules: zones hammaga, rules faqat admin", async () => {

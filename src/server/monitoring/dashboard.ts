@@ -26,10 +26,18 @@ async function groupBy(col: AnyPgColumn, where: SQL | undefined): Promise<Bucket
   return rows.map((r) => ({ code: r.code, count: Number(r.count) }));
 }
 
-export async function getDashboardOverview(actor: Actor, now = new Date()) {
+/** I-QX01: "Umumiy" sahifa filtrlari (fakultet/kurs) — talaba agregatlari va tashrif qamroviga qo'llanadi. */
+export type DashboardOverviewFilters = { facultyId?: string; course?: string };
+
+export async function getDashboardOverview(actor: Actor, now = new Date(), f: DashboardOverviewFilters = {}) {
   requirePermission(actor, "dashboard.read");
   const scope = studentScopeWhere(actor, "dashboard.read");
-  const where = and(scope, eq(students.hemisActive, true));
+  const where = and(
+    scope,
+    eq(students.hemisActive, true),
+    f.facultyId ? eq(students.facultyId, f.facultyId) : undefined,
+    f.course ? eq(students.levelCode, f.course) : undefined,
+  );
   const since = academicYearStart(now);
 
   const [[totals], byGender, byLiving, bySocial, byPayment, byLevel, byStatus, byFacultyRaw, [risk], [tutorAgg], [visitAgg]] = await Promise.all([
@@ -75,7 +83,8 @@ export async function getDashboardOverview(actor: Actor, now = new Date()) {
       })
       .from(
         sql`(select tutors.id, tutors.norm_min, tutors.norm_max, (select count(*) from tutor_students ts where ts.tutor_id = tutors.id and ts.valid_to is null) as n
-             from tutors where tutors.active and ${tutorScopeWhere(actor, "dashboard.read") ?? sql`true`}) x`,
+             from tutors where tutors.active and ${tutorScopeWhere(actor, "dashboard.read") ?? sql`true`}
+             and ${f.facultyId ? sql`tutors.faculty_id = ${f.facultyId}` : sql`true`}) x`,
       ),
     db
       .select({

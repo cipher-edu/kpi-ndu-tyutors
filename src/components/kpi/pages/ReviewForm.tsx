@@ -1,0 +1,220 @@
+"use client";
+
+import { useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Badge, Button, Input, Modal, Textarea, cn, formatDateTime, formatNumber } from "@/components/ui";
+import type { ActionState } from "@/app/(app)/kpi/my/actions";
+import type { SubmissionDto } from "@/server/kpi/submissions";
+
+/*
+ * K1 · Baholash paneli (KP §P6): olish → tasdiqlash (ball/miqdor) / qaytarish (izoh*) / rad (modal, izoh*) / qo'yib yuborish.
+ * Dekan (`kpi.dean_precheck`) — faqat izoh va qaytarish. Avtomatik tasdiqlash yo'q.
+ */
+type Act = (prev: ActionState, form: FormData) => Promise<ActionState>;
+type Crit = { code: string; name: string; kind: string; maxScore: number; config: Record<string, unknown>; description: string | null };
+
+const DECISION: Record<string, string> = { approve: "Tasdiqladi", reject: "Rad etdi", return: "Qaytardi", precheck_note: "Dekan izohi" };
+
+export function ReviewForm({ submission: s, criterion, access, mine, closed, action }: { submission: SubmissionDto; criterion: Crit; access: "full" | "precheck"; mine: boolean; closed: boolean; action: Act }) {
+  const router = useRouter();
+  const [state, run, pending] = useActionState(action, null);
+  const [comment, setComment] = useState("");
+  const [score, setScore] = useState(s.approvedScore !== null ? String(s.approvedScore) : "");
+  const [qty, setQty] = useState(s.quantity !== null ? String(s.quantity) : "");
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const cfg = criterion.config as { step?: number; perUnit?: number; cap?: number; levels?: { score: number; label: { uz: string } }[] };
+  const step = cfg.step ?? 0.5;
+  const needScore = criterion.kind === "manual_scale" || criterion.kind === "range";
+  const needQty = criterion.kind === "quantity_capped";
+  const status = s.status;
+  const active = status === "submitted" || status === "in_review";
+  const canDecide = access === "full" && status === "in_review" && mine && !closed;
+  const scoreOk = !needScore || (score !== "" && Number(score.replace(",", ".")) >= 0 && Number(score.replace(",", ".")) <= criterion.maxScore);
+  const qtyOk = !needQty || (qty !== "" && Number(qty) >= 0);
+
+  useEffect(() => {
+    if (state?.ok) {
+      setRejectOpen(false);
+      router.refresh();
+    }
+  }, [state, router]);
+
+  const hidden = (a?: string) => (
+    <>
+      <input type="hidden" name="id" value={s.id} />
+      <input type="hidden" name="version" value={s.version} />
+      {a ? <input type="hidden" name="action" value={a} /> : null}
+    </>
+  );
+
+  return (
+    <div className="flex flex-col gap-5">
+      <section aria-label="Dalil" className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <Badge size="sm" tone={status === "approved" ? "success" : status === "rejected" ? "danger" : status === "returned" ? "warning" : status === "in_review" ? "violet" : "info"}>
+            {s.statusLabel}
+          </Badge>
+          {s.attempt > 1 ? <span>{s.attempt}-urinish</span> : null}
+          {s.submittedAt ? <span>Yuborilgan: {formatDateTime(s.submittedAt)}</span> : null}
+          {s.dueAt && active ? <span>Muddat: {formatDateTime(s.dueAt)}</span> : null}
+          {s.reviewerName ? <span>Baholovchi: {s.reviewerName}</span> : null}
+        </div>
+        <p className="m-0 text-xs text-muted">{criterion.description}</p>
+        <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
+          <dt className="text-muted">Max ball</dt>
+          <dd className="m-0 te-num">{formatNumber(criterion.maxScore)}</dd>
+          {s.quantity !== null ? (
+            <>
+              <dt className="text-muted">Taklif (soni)</dt>
+              <dd className="m-0 te-num">{s.quantity}</dd>
+            </>
+          ) : null}
+          {s.claimedValue !== null ? (
+            <>
+              <dt className="text-muted">Taklif (qiymat)</dt>
+              <dd className="m-0 te-num">{formatNumber(s.claimedValue)}</dd>
+            </>
+          ) : null}
+        </dl>
+        {s.note ? <p className="m-0 whitespace-pre-wrap rounded-md border border-line bg-sunken p-3 text-sm text-fg">{s.note}</p> : <p className="m-0 text-sm text-muted">Izoh yo&apos;q.</p>}
+        <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+          {s.items.map((i) => (
+            <li key={i.id} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm">
+              {i.kind === "file" ? (
+                <a href={`/api/v1/files/${i.fileId}`} className="min-w-0 truncate text-link hover:underline">
+                  📎 {i.fileName}
+                </a>
+              ) : i.kind === "url" && i.url ? (
+                <a href={i.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 truncate text-link hover:underline">
+                  🔗 {(() => {
+                    try {
+                      return new URL(i.url).host;
+                    } catch {
+                      return i.url;
+                    }
+                  })()}
+                  <span className="text-muted"> — {i.url}</span>
+                </a>
+              ) : (
+                <span>{i.text ?? i.number}</span>
+              )}
+              {i.eventDate ? <span className="shrink-0 text-xs text-muted">{i.eventDate}</span> : null}
+            </li>
+          ))}
+          {s.items.length === 0 ? <li className="text-sm text-muted">Fayl yoki havola biriktirilmagan.</li> : null}
+        </ul>
+      </section>
+
+      {closed ? <p className="m-0 text-sm text-muted">Davr yopilgan — faqat o&apos;qish.</p> : null}
+
+      {access === "full" && !closed && status === "submitted" ? (
+        <form action={run} className="flex flex-wrap items-center gap-2">
+          {hidden("take")}
+          <Button type="submit" variant="primary" iconLeft="userCheck" loading={pending}>
+            Olish
+          </Button>
+          <span className="text-xs text-muted">Olingan dalil boshqa a&apos;zolarga &quot;olingan&quot; bo&apos;lib ko&apos;rinadi.</span>
+        </form>
+      ) : null}
+
+      {access === "full" && status === "in_review" && !mine ? <p className="m-0 text-sm text-muted">Bu dalilni {s.reviewerName ?? "boshqa a'zo"} ko&apos;rib chiqmoqda.</p> : null}
+
+      {canDecide ? (
+        <form action={run} className="flex flex-col gap-3 rounded-card border border-line p-4">
+          {hidden()}
+          {needScore ? (
+            <label className="flex flex-col gap-1 text-sm text-fg">
+              Ball (0 – {formatNumber(criterion.maxScore)}, qadam {step})*
+              <Input name="score" type="number" min={0} max={criterion.maxScore} step={step} value={score} onChange={(e) => setScore(e.target.value)} invalid={!!state?.fields?.score} data-autofocus />
+              {cfg.levels?.length ? <span className="text-xs text-muted">{cfg.levels.map((l) => `${l.score} — ${l.label.uz}`).join(" · ")}</span> : null}
+              {state?.fields?.score ? <span className="text-xs text-danger-fg">{state.fields.score}</span> : null}
+            </label>
+          ) : null}
+          {needQty ? (
+            <label className="flex flex-col gap-1 text-sm text-fg">
+              Tasdiqlangan soni*{cfg.perUnit ? ` (har biri ${cfg.perUnit} ball, ko'pi bilan ${cfg.cap ?? criterion.maxScore})` : ""}
+              <Input name="approvedQuantity" type="number" min={0} step={1} value={qty} onChange={(e) => setQty(e.target.value)} invalid={!!state?.fields?.approvedQuantity} />
+            </label>
+          ) : null}
+          <label className="flex flex-col gap-1 text-sm text-fg">
+            Izoh (tasdiqlashda ixtiyoriy)
+            <Textarea name="comment" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={4000} />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" variant="primary" iconLeft="check" name="action" value="approve" disabled={!scoreOk || !qtyOk} loading={pending}>
+              Tasdiqlash{needScore && score ? ` · ${score}` : ""}
+            </Button>
+            <Button type="submit" variant="secondary" iconLeft="arrowDown" name="action" value="return" disabled={!comment.trim()}>
+              Qaytarish
+            </Button>
+            <Button type="button" variant="danger-ghost" iconLeft="xCircle" onClick={() => setRejectOpen(true)}>
+              Rad etish
+            </Button>
+            <Button type="submit" variant="ghost" name="action" value="release">
+              Qo&apos;yib yuborish
+            </Button>
+          </div>
+          <p className="m-0 text-xs text-muted">Qaytarish uchun izoh majburiy: tyutor nimani tuzatishi kerak.</p>
+        </form>
+      ) : null}
+
+      {access === "precheck" && active && !closed ? (
+        <form action={run} className="flex flex-col gap-3 rounded-card border border-line p-4">
+          {hidden()}
+          <p className="m-0 text-xs text-muted">Dekan oldindan tekshiruvi: faqat izoh yoki qaytarish (ball qo&apos;yilmaydi).</p>
+          <Textarea name="comment" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Xulosa (majburiy)" maxLength={4000} />
+          <div className="flex gap-2">
+            <Button type="submit" variant="secondary" name="action" value="precheck_note" disabled={!comment.trim()} loading={pending}>
+              Izoh qoldirish
+            </Button>
+            <Button type="submit" variant="secondary" name="action" value="return" disabled={!comment.trim()}>
+              Qaytarish
+            </Button>
+          </div>
+        </form>
+      ) : null}
+
+      {state ? (
+        <p role="status" className={cn("m-0 text-sm", state.ok ? "text-success-fg" : "text-danger-fg")}>
+          {state.message}
+        </p>
+      ) : null}
+
+      <Modal
+        open={rejectOpen}
+        onClose={() => setRejectOpen(false)}
+        title="Dalilni rad etish"
+        description="Rad etilgan dalil qayta topshirilmaydi va mezon 0 ball oladi. Tyutor faqat komissiya raisiga e'tiroz bildira oladi."
+      >
+        <form action={run} className="flex flex-col gap-3">
+          {hidden("reject")}
+          <Textarea name="comment" rows={3} required placeholder="Rad etish sababi (majburiy)" value={comment} onChange={(e) => setComment(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="secondary" onClick={() => setRejectOpen(false)}>
+              Bekor qilish
+            </Button>
+            <Button type="submit" variant="danger" disabled={!comment.trim()} loading={pending}>
+              Rad etish
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {s.reviews.length ? (
+        <section aria-label="Baholash tarixi" className="flex flex-col gap-2">
+          <h3 className="m-0 text-sm font-semibold text-fg">Tarix</h3>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            {s.reviews.map((r, i) => (
+              <li key={i} className="rounded-md border border-line px-3 py-2 text-sm">
+                <span className="font-medium text-fg">{DECISION[r.decision] ?? r.decision}</span>
+                <span className="text-muted"> · {r.actorName ?? "—"} · {formatDateTime(r.decidedAt)}</span>
+                {r.score !== null ? <span className="te-num"> · {formatNumber(r.score)} ball</span> : null}
+                {r.comment ? <p className="m-0 mt-1 text-muted">{r.comment}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}

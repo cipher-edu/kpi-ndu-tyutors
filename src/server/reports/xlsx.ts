@@ -22,9 +22,7 @@ export type XlsxSheet = {
 
 const enc = new TextEncoder();
 
-/* eslint-disable no-control-regex */
 const INVALID_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g;
-/* eslint-enable no-control-regex */
 
 export function xmlEscape(s: string): string {
   return s.replace(INVALID_XML, "").replace(/[&<>"]/g, (c) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : "&quot;"));

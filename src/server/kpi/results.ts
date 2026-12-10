@@ -547,3 +547,27 @@ export async function getPanelData(actor: Actor, periodId: string, tutorId: stri
     },
   };
 }
+
+/** Tyutorning barcha davrlardagi natijalari (Tarix tabi). */
+export async function myHistory(actor: Actor): Promise<{ periodId: string; periodName: string; startsOn: string; A: number; B: number | null; total: number; categoryCode: string | null; categoryForced: boolean; status: string; modelCode: string }[]> {
+  requirePermission(actor, "kpi.read");
+  if (!actor.tutorId) return [];
+  const rows = await db
+    .select({ r: kpiResults, name: kpiPeriods.name, startsOn: kpiPeriods.startsOn })
+    .from(kpiResults)
+    .innerJoin(kpiPeriods, eq(kpiPeriods.id, kpiResults.periodId))
+    .where(eq(kpiResults.tutorId, actor.tutorId))
+    .orderBy(sql`${kpiPeriods.startsOn} desc`);
+  return rows.map(({ r, name, startsOn }) => ({
+    periodId: r.periodId,
+    periodName: name,
+    startsOn,
+    A: Number(r.scoreA),
+    B: r.scoreB === null ? null : Number(r.scoreB),
+    total: Number(r.total),
+    categoryCode: r.categoryCode,
+    categoryForced: r.categoryForced,
+    status: r.status,
+    modelCode: String((r.result as { modelCode?: string }).modelCode ?? ""),
+  }));
+}

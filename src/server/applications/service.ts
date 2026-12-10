@@ -46,7 +46,9 @@ const statusSql = sql<AppStatus>`(case
 const waitDaysSql = sql<number | null>`(case when ${socialApplications.submittedAt} is null then null
   else floor(extract(epoch from (coalesce(${socialApplications.evaluatedAt}, now()) - ${socialApplications.submittedAt})) / 86400)::int end)`;
 
-const hasTokenSql = sql<boolean>`exists (select 1 from hemis_tutor_tokens tk where tk.user_id = ${tutors.userId})`;
+// Diqqat: bitta jadvalli select'da drizzle ustunni jadvalsiz ("id") chiqaradi — ichki so'rovda noto'g'ri bog'lanadi. Shuning uchun aniq nom.
+const T_ID = sql.raw(`"tutors"."id"`);
+const hasTokenSql = sql<boolean>`exists (select 1 from hemis_tutor_tokens tk where tk.user_id = "tutors"."user_id")`;
 
 export type AppFilters = { facultyId?: string; tutorId?: string; status?: AppStatus; direction?: string; q?: string; waitGt?: number };
 
@@ -98,7 +100,7 @@ export async function applicationsSummary(actor: Actor, f: AppFilters = {}): Pro
   const where = appWhere(actor, base);
   const [[tc], statusRows, dirRows, [agg]] = await Promise.all([
     db
-      .select({ total: sql<number>`count(*)::int`, withToken: sql<number>`count(*) filter (where ${hasTokenSql})::int`, assigned: sql<number>`coalesce(sum(case when ${hasTokenSql} then (select count(*) from tutor_students ts where ts.tutor_id = ${tutors.id} and ts.valid_to is null) else 0 end), 0)::int` })
+      .select({ total: sql<number>`count(*)::int`, withToken: sql<number>`count(*) filter (where ${hasTokenSql})::int`, assigned: sql<number>`coalesce(sum(case when ${hasTokenSql} then (select count(*) from tutor_students ts where ts.tutor_id = ${T_ID} and ts.valid_to is null) else 0 end), 0)::int` })
       .from(tutors)
       .where(tutorWhere(actor, base)),
     db

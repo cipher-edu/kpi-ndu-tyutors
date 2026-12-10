@@ -1,0 +1,266 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Alert, Badge, Card, EmptyState, LinkTabs, PageHeader, Progress, StatCard, Table, formatDate, formatDateTime, formatScore, type Column } from "@/components/ui";
+import { KpiAnalysisPanel } from "@/components/kpi/KpiAnalysisPanel";
+import { EvidenceForm } from "@/components/kpi/pages/EvidenceForm";
+import { UrlDrawer } from "@/components/kpi/pages/UrlDrawer";
+import { CategoryBadge, Forbidden, KIND_LABEL, KpiNotConfigured, PeriodMeta, SUB_STATUS_TONE, href, one, type SP } from "@/components/kpi/pages/common";
+import { hasPermission, requirePageUser } from "@/server/auth";
+import { getMyKpi, getPanelData, myHistory, type MyCriterionDto } from "@/server/kpi";
+import { saveDraftAction, tutorTransitionAction } from "./actions";
+
+export const metadata: Metadata = { title: "Mening KPI" };
+export const dynamic = "force-dynamic";
+
+const TABS = ["evidence", "result", "history"] as const;
+type Tab = (typeof TABS)[number];
+
+/**
+ * `/kpi/my` (KP §P5) — tyutorning o'z KPI'si: A-blok (vazirlik nizomi, 100 ball) va B-blok (ish beruvchi) mezonlari,
+ * dalil yuklash va holati, natija (dvigatel), tarix. Faqat real ma'lumot (D-62): davr/model yo'q → "Sozlanmagan".
+ */
+export default async function MyKpiPage({ searchParams }: { searchParams: Promise<SP> }) {
+  const ctx = await requirePageUser(undefined, "/kpi/my");
+  if (!hasPermission(ctx, "kpi.evidence.manage_own")) {
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader title="Mening KPI" description="Tyutorning o'z KPI dalillari va natijasi." />
+        <Forbidden text="Bu sahifa faqat tyutorlar uchun. Tyutorlar natijalarini ko'rish — “KPI natijalari” bo'limida." />
+      </div>
+    );
+  }
+  const sp = await searchParams;
+  const tab: Tab = (TABS as readonly string[]).includes(one(sp, "tab") ?? "") ? (one(sp, "tab") as Tab) : "evidence";
+  const filter = one(sp, "filter") === "action" ? "action" : null;
+  const critParam = one(sp, "criterion");
+  const data = await getMyKpi(ctx, one(sp, "periodId"));
+
+  if (data.state === "not_tutor") {
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader title="Mening KPI" />
+        <EmptyState title="Tyutor profili bog'lanmagan" description="Hisobingiz HEMIS'dagi tyutor yozuviga bog'lanmagan. HEMIS orqali bir marta kiring yoki administratorga murojaat qiling." />
+      </div>
+    );
+  }
+  if (data.state === "not_configured") {
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader title="Mening KPI" meta={<PeriodMeta periods={data.periods} period={data.period} basePath="/kpi/my" />} />
+        <KpiNotConfigured reason={data.reason} message={data.message} canManage={{ models: hasPermission(ctx, "kpi.models.manage"), periods: hasPermission(ctx, "kpi.periods.manage") }} />
+      </div>
+    );
+  }
+
+  const { period, criteria, counts } = data;
+  const base = { periodId: period.id, tab: tab === "evidence" ? undefined : tab };
+  const panel = await getPanelData(ctx, period.id, data.tutorId).catch(() => null);
+  const scoreOf = new Map((panel?.result.criteria ?? []).map((c) => [c.code, c]));
+  const editableBase = data.uploadEnabled && (period.status === "open" || period.status === "review");
+  const actionNeeded = (c: MyCriterionDto) => c.needsEvidence && (!c.submission || c.submission.status === "draft" || c.submission.status === "returned");
+  const rows = filter === "action" ? criteria.filter(actionNeeded) : criteria;
+  const deadline = period.submitDeadline ? new Date(period.submitDeadline) : null;
+  const daysLeft = deadline ? Math.ceil((deadline.getTime() - Date.now()) / 86_400_000) : null;
+
+  const cols: Column<MyCriterionDto>[] = [
+    { id: "code", header: "Kod", cell: (c) => <span className="font-mono text-xs">{c.code}</span> },
+    {
+      id: "name",
+      header: "Mezon",
+      minWidth: 280,
+      cell: (c) => (
+        <div className="flex min-w-0 flex-col">
+          <span className="font-medium text-fg">{c.name}</span>
+          {c.description ? <span className="truncate text-2xs text-muted" title={c.description}>{c.description}</span> : null}
+        </div>
+      ),
+    },
+    { id: "max", header: "Max", align: "end", cell: (c) => <span className="te-num">{formatScore(c.maxScore)}</span> },
+    { id: "kind", header: "Turi", cell: (c) => <span className="text-xs text-muted">{KIND_LABEL[c.kind] ?? c.kind}</span> },
+    {
+      id: "status",
+      header: "Holat",
+      cell: (c) => {
+        if (!c.needsEvidence) {
+          const r = scoreOf.get(c.code);
+          return <span className="text-xs text-muted" title={r?.explanation}>{r ? (r.status === "missing" ? "∅ Ma'lumot yo'q" : "Hisoblangan") : "Avtomatik hisoblanadi"}</span>;
+        }
+        if (!c.submission) return <Badge tone="neutral" size="sm">To&apos;ldirilmagan</Badge>;
+        return (
+          <Badge tone={SUB_STATUS_TONE[c.submission.status] ?? "neutral"} size="sm" dot>
+            {c.submission.statusLabel}
+            {c.submission.attempt > 1 ? ` · ${c.submission.attempt}-urinish` : ""}
+          </Badge>
+        );
+      },
+    },
+    {
+      id: "score",
+      header: "Ball",
+      align: "end",
+      cell: (c) => {
+        const r = scoreOf.get(c.code);
+        if (r && r.points !== null && r.status === "ok") return <span className="te-num font-semibold">{formatScore(r.points)}</span>;
+        return <span className="text-subtle">—</span>;
+      },
+    },
+    {
+      id: "due",
+      header: "Muddat",
+      cell: (c) => (c.submission?.dueAt && (c.submission.status === "submitted" || c.submission.status === "in_review") ? <span className="te-num text-xs">{formatDateTime(c.submission.dueAt)} gacha</span> : <span className="text-subtle">—</span>),
+    },
+    {
+      id: "act",
+      header: "Amal",
+      cell: (c) =>
+        c.needsEvidence ? (
+          <Link href={href("/kpi/my", { ...base, filter, criterion: c.id })} scroll={false} className="text-sm font-medium text-link hover:underline">
+            {!c.submission ? "To'ldirish" : c.submission.status === "returned" ? "Tuzatish" : c.submission.status === "draft" ? "Davom ettirish" : "Ko'rish"}
+          </Link>
+        ) : (
+          <span className="text-subtle">—</span>
+        ),
+    },
+  ];
+
+  const blocks = [...new Set(rows.map((c) => `${c.part}|${c.blockCode}|${c.blockName}`))];
+  const drawerCrit = critParam ? criteria.find((c) => c.id === critParam) : undefined;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Mening KPI"
+        description="Har chorak yakunida har bir mezon bo'yicha dalil topshiring; komissiya 3 ish kuni ichida ko'rib chiqadi."
+        meta={<PeriodMeta periods={data.periods} period={period} basePath="/kpi/my" keep={{ tab: base.tab }} />}
+        tabs={
+          <LinkTabs
+            aria-label="Mening KPI bo'limlari"
+            value={tab}
+            items={[
+              { id: "evidence", label: "Dalillar", href: href("/kpi/my", { periodId: period.id }), count: counts.returned || undefined },
+              { id: "result", label: "Natijam", href: href("/kpi/my", { periodId: period.id, tab: "result" }) },
+              { id: "history", label: "Tarix", href: href("/kpi/my", { periodId: period.id, tab: "history" }) },
+            ]}
+          />
+        }
+      />
+
+      {counts.returned > 0 ? (
+        <Alert tone="warning" title={`${counts.returned} ta dalil qaytarildi`} action={<Link href={href("/kpi/my", { periodId: period.id, filter: "action" })} className="text-sm font-medium underline">Ko&apos;rish</Link>}>
+          Baholovchi izohini o&apos;qib, tuzatib qayta topshiring.
+        </Alert>
+      ) : period.status === "review" ? (
+        <Alert tone="warning">Topshirish muddati tugadi{deadline ? ` (${formatDate(deadline)})` : ""}. Faqat qaytarilgan dalillarni tuzatish mumkin.</Alert>
+      ) : period.status === "closed" || period.status === "archived" ? (
+        <Alert tone="neutral">Davr yopilgan{period.closedAt ? ` (${formatDate(period.closedAt)})` : ""}. Natijalar yakuniy — o&apos;zgartirish mumkin emas.</Alert>
+      ) : !data.uploadEnabled ? (
+        <Alert tone="neutral">Dalil yuklash vaqtincha o&apos;chirilgan.</Alert>
+      ) : data.participant && !data.participant.included ? (
+        <Alert tone="warning">Siz {period.name} KPI qatnashuvchilari ro&apos;yxatida emassiz. Sabab: {data.participant.reason ?? "ko'rsatilmagan"}. Savol bo&apos;lsa — Yoshlar bilan ishlash bo&apos;limi.</Alert>
+      ) : null}
+
+      {tab === "evidence" ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard label="Dalil topshirilgan mezonlar" value={`${counts.done} / ${counts.evidence}`} icon="clipboardCheck" tone={counts.evidence && counts.done === counts.evidence ? "success" : "primary"} />
+            <StatCard label="Baholash kutilmoqda" value={String(counts.submitted)} icon="inbox" tone="info" />
+            <StatCard label="Qaytarilgan" value={String(counts.returned)} icon="alert" tone={counts.returned ? "warning" : "neutral"} href={href("/kpi/my", { periodId: period.id, filter: "action" })} />
+            <StatCard
+              label={panel ? (panel.context.resultStatus === "final" ? "A-blok (yakuniy)" : "A-blok (oraliq)") : "A-blok"}
+              value={panel ? formatScore(panel.result.A) : "—"}
+              unit={panel ? "/ 100" : undefined}
+              icon="star"
+              tone="violet"
+            />
+          </div>
+          <Card padding="sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-[220px] flex-1">
+                <Progress value={counts.evidence ? (counts.done / counts.evidence) * 100 : 0} label={`${counts.done}/${counts.evidence} mezon`} />
+              </div>
+              {daysLeft !== null && period.status === "open" ? (
+                <Badge tone={daysLeft <= 1 ? "danger" : daysLeft <= 3 ? "warning" : "neutral"}>
+                  {daysLeft > 0 ? `Topshirishga ${daysLeft} kun (${formatDateTime(deadline)})` : "Topshirish muddati bugun"}
+                </Badge>
+              ) : null}
+              <span className="flex gap-2 text-sm">
+                <Link href={href("/kpi/my", { periodId: period.id })} className={filter ? "text-link hover:underline" : "font-semibold text-fg"} aria-current={!filter ? "true" : undefined}>
+                  Hammasi
+                </Link>
+                <span className="text-subtle">·</span>
+                <Link href={href("/kpi/my", { periodId: period.id, filter: "action" })} className={filter ? "font-semibold text-fg" : "text-link hover:underline"} aria-current={filter ? "true" : undefined}>
+                  Harakat kerak ({criteria.filter(actionNeeded).length})
+                </Link>
+              </span>
+            </div>
+          </Card>
+          {rows.length === 0 ? (
+            <EmptyState variant="no-results" title="Harakat talab qiladigan mezon yo'q" description="Barcha dalillar topshirilgan yoki baholanmoqda." />
+          ) : (
+            blocks.map((b) => {
+              const [part, code, name] = b.split("|");
+              const list = rows.filter((c) => c.part === part && c.blockCode === code);
+              return (
+                <Card key={b} title={`${part === "B" ? "B-blok (ish beruvchi)" : "A-blok"} · ${code}. ${name}`} padding="none">
+                  <Table columns={cols} rows={list} getRowId={(c) => c.id} caption={`${code} bloki mezonlari`} />
+                </Card>
+              );
+            })
+          )}
+          {drawerCrit ? (
+            <UrlDrawer title={`${drawerCrit.code} · ${drawerCrit.name}`} closeHref={href("/kpi/my", { ...base, filter })}>
+              {drawerCrit.needsEvidence ? (
+                <EvidenceForm
+                  periodId={period.id}
+                  periodRange={{ from: period.startsOn, to: period.endsOn }}
+                  criterion={{ id: drawerCrit.id, code: drawerCrit.code, name: drawerCrit.name, description: drawerCrit.description, kind: drawerCrit.kind, maxScore: drawerCrit.maxScore, config: drawerCrit.config, blockName: drawerCrit.blockName }}
+                  submission={drawerCrit.submission}
+                  editable={editableBase && !(data.participant && !data.participant.included)}
+                  readOnlyReason={!editableBase ? "Hozir dalilni o'zgartirib bo'lmaydi (davr holati yoki yuklash o'chirilgan)." : null}
+                  saveAction={saveDraftAction}
+                  transitionAction={tutorTransitionAction}
+                />
+              ) : (
+                <p className="text-sm text-muted">Bu mezon avtomatik hisoblanadi — dalil talab qilinmaydi.</p>
+              )}
+            </UrlDrawer>
+          ) : critParam ? (
+            <UrlDrawer title="Topilmadi" closeHref={href("/kpi/my", { ...base, filter })}>
+              <EmptyState variant="error" title="Sahifa topilmadi yoki sizda ko'rish huquqi yo'q." />
+            </UrlDrawer>
+          ) : null}
+        </>
+      ) : tab === "result" ? (
+        panel ? (
+          <Card padding="md">
+            <KpiAnalysisPanel result={panel.result} context={panel.context} viewer="tutor" />
+          </Card>
+        ) : (
+          <EmptyState title="Natija hali hisoblanmagan" description="Natija komissiya dalilni tasdiqlagach yoki administrator qayta hisoblagach paydo bo'ladi. Avtomatik mezonlar HEMIS sinxronidan keyin hisoblanadi." />
+        )
+      ) : (
+        <HistoryTab ctxPromise={myHistory(ctx)} />
+      )}
+    </div>
+  );
+}
+
+async function HistoryTab({ ctxPromise }: { ctxPromise: ReturnType<typeof myHistory> }) {
+  const rows = await ctxPromise;
+  if (!rows.length) return <EmptyState title="Tarix yo'q" description="Oldingi davrlarda hisoblangan natijalaringiz shu yerda ko'rinadi." />;
+  type R = (typeof rows)[number];
+  const cols: Column<R>[] = [
+    { id: "p", header: "Davr", cell: (r) => <Link href={href("/kpi/my", { periodId: r.periodId, tab: "result" })} className="font-medium text-link hover:underline">{r.periodName}</Link> },
+    { id: "m", header: "Model", cell: (r) => <span className="font-mono text-xs">{r.modelCode}</span> },
+    { id: "a", header: "A", align: "end", cell: (r) => <span className="te-num font-semibold">{formatScore(r.A)}</span> },
+    { id: "b", header: "B", align: "end", cell: (r) => <span className="te-num">{formatScore(r.B)}</span> },
+    { id: "t", header: "Jami", align: "end", cell: (r) => <span className="te-num">{formatScore(r.total)}</span> },
+    { id: "c", header: "Toifa", cell: (r) => <CategoryBadge code={r.categoryCode} forced={r.categoryForced} /> },
+    { id: "s", header: "Holat", cell: (r) => <Badge size="sm" tone={r.status === "final" ? "success" : "warning"}>{r.status === "final" ? "Yakuniy" : "Oraliq"}</Badge> },
+  ];
+  return (
+    <Card padding="none">
+      <Table columns={cols} rows={rows} getRowId={(r) => r.periodId} caption="KPI tarixi" />
+    </Card>
+  );
+}
