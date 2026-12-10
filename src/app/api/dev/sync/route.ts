@@ -105,6 +105,10 @@ export async function GET(req: Request) {
     const first = (pg.items[0] ?? {}) as Record<string, unknown>;
     return NextResponse.json({ total: pg.totalCount, keys: Object.fromEntries(Object.entries(first).map(([k, v]) => [k, shape(v)])) });
   }
+  if (new URL(req.url).searchParams.get("kpidiag")) {
+    const r = (await db.execute(sql`select p.name, p.status, count(kp.*)::int participants from kpi_periods p left join kpi_participants kp on kp.period_id = p.id where p.deleted_at is null group by p.name, p.status, p.starts_on order by p.starts_on`)) as unknown as { rows: unknown[] };
+    return NextResponse.json(r.rows);
+  }
   if (new URL(req.url).searchParams.get("tutordiag")) {
     // DEV: tyutor qamrovi diagnostikasi — faqat sonlar.
     const q = async (text: ReturnType<typeof sql>) => ((await db.execute(text)) as unknown as { rows?: unknown[] }).rows;
@@ -233,6 +237,62 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   if (!allowed(req)) return new NextResponse(null, { status: 404 });
+  const kpiTpl = new URL(req.url).searchParams.get("kpiactivate");
+  if (kpiTpl === "otfiv501") {
+    // DEV (egasi so'rovi): 501-son buyruq (10.12.2025) 2-ilova A-modeli — yaratish → nashr → faollashtirish, egasi (superadmin) nomidan, audit bilan.
+    if (req.headers.get("origin") !== "http://127.0.0.1:3200") return new NextResponse(null, { status: 403 });
+    const r = (await db.execute(sql`select ur.user_id from user_roles ur join users u on u.id = ur.user_id where ur.role = 'superadmin' and u.login not like 'dev:%' and u.status = 'active' order by ur.created_at limit 1`)) as unknown as { rows: { user_id: string }[] };
+    const uid = r.rows[0]?.user_id;
+    if (!uid) return NextResponse.json({ error: "superadmin yo'q" }, { status: 409 });
+    const m = await import("@/server/kpi/manage/models");
+    const ctx = { userId: uid, tutorId: null, grants: [{ role: "superadmin", scopeKind: "global", facultyId: null }] } as unknown as Parameters<typeof m.createAModel>[0];
+    const existing = (await db.execute(sql`select m.id model_id, v.id version_id, v.status from kpi_models m join kpi_model_versions v on v.model_id = m.id where m.code = 'otfiv501' order by v.version_no desc limit 1`)) as unknown as { rows: { model_id: string; version_id: string; status: string }[] };
+    let ids = existing.rows[0] ? { modelId: existing.rows[0].model_id, versionId: existing.rows[0].version_id } : await m.createAModel(ctx, "otfiv501");
+    if (!existing.rows[0] || existing.rows[0].status === "draft") await m.publishVersion(ctx, ids.versionId, { docNumber: "501", docDate: "2025-12-10" });
+    await m.activateModel(ctx, ids.modelId);
+    const chk = (await db.execute(sql`select m.is_active, v.status, v.approval_doc_number, v.approval_doc_date, v.total_max, (select count(*)::int from kpi_criteria c join kpi_blocks b on b.id = c.block_id where b.version_id = v.id) criteria, (select sum(b.max_score) from kpi_blocks b where b.version_id = v.id) blocks_sum from kpi_models m join kpi_model_versions v on v.model_id = m.id where m.id = ${ids.modelId} order by v.version_no desc limit 1`)) as unknown as { rows: unknown[] };
+    return NextResponse.json(chk.rows[0]);
+  }
+  if (new URL(req.url).searchParams.get("kpiperiods") === "2026") {
+    // DEV (egasi so'rovi): 2026/2027 o'quv yili davrlari — yil + 4 chorak, A = faol 501 versiyasi. Joriy va o'tgan chorak ochiladi.
+    if (req.headers.get("origin") !== "http://127.0.0.1:3200") return new NextResponse(null, { status: 403 });
+    const r = (await db.execute(sql`select ur.user_id from user_roles ur join users u on u.id = ur.user_id where ur.role = 'superadmin' and u.login not like 'dev:%' and u.status = 'active' order by ur.created_at limit 1`)) as unknown as { rows: { user_id: string }[] };
+    const uid = r.rows[0]?.user_id;
+    if (!uid) return NextResponse.json({ error: "superadmin yo'q" }, { status: 409 });
+    const v = (await db.execute(sql`select v.id from kpi_models m join kpi_model_versions v on v.model_id = m.id where m.part = 'A' and m.is_active and v.status = 'published' limit 1`)) as unknown as { rows: { id: string }[] };
+    const aVersionId = v.rows[0]?.id;
+    if (!aVersionId) return NextResponse.json({ error: "faol A model yo'q" }, { status: 409 });
+    const P = await import("@/server/kpi/manage/periods");
+    const ctx = { userId: uid, tutorId: null, grants: [{ role: "superadmin", scopeKind: "global", facultyId: null }] } as unknown as Parameters<typeof P.createPeriod>[0];
+    const out: unknown[] = [];
+    const ensure = async (name: string, kind: "year" | "quarter", startsOn: string, endsOn: string, submitDeadline: string, parentId?: string) => {
+      const ex = (await db.execute(sql`select id, status from kpi_periods where name = ${name} and deleted_at is null limit 1`)) as unknown as { rows: { id: string; status: string }[] };
+      if (ex.rows[0]) return ex.rows[0];
+      const { id } = await P.createPeriod(ctx, { name, kind, startsOn, endsOn, submitDeadline, aVersionId, parentId });
+      return { id, status: "draft" };
+    };
+    const year = await ensure("2026/2027 o'quv yili", "year", "2026-09-01", "2027-08-31", "2027-09-05");
+    out.push({ name: "year", ...year });
+    const Q: [string, string, string, string, boolean][] = [
+      ["2026/2027 · 1-chorak (sentabr–noyabr)", "2026-09-01", "2026-11-30", "2026-12-20", true],
+      ["2026/2027 · 2-chorak (dekabr–fevral)", "2026-12-01", "2027-02-28", "2027-03-05", true],
+      ["2026/2027 · 3-chorak (mart–may)", "2027-03-01", "2027-05-31", "2027-06-05", false],
+      ["2026/2027 · 4-chorak (iyun–avgust)", "2027-06-01", "2027-08-31", "2027-09-05", false],
+    ];
+    for (const [name, a, b, d, open] of Q) {
+      const q = await ensure(name, "quarter", a, b, d, year.id);
+      let status = q.status;
+      if (open && status === "draft") {
+        try {
+          status = (await P.transitionPeriod(ctx, q.id, "open", { confirm: true, comment: "2026/2027 o'quv yili — egasi so'rovi" })).status;
+        } catch (e) {
+          status = `draft (ochilmadi: ${(e as Error).message})`;
+        }
+      }
+      out.push({ name, status });
+    }
+    return NextResponse.json(out);
+  }
   const grantName = new URL(req.url).searchParams.get("grantsuper");
   if (grantName) {
     // DEV (egasi so'rovi, D-71): nomi bo'yicha AYNAN BITTA faol foydalanuvchiga superadmin (global). Bir nechta/0 → rad.
