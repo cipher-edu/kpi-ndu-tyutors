@@ -9,11 +9,11 @@ import type { TutorRow } from "@/server/leadership/service";
  */
 
 const BINS = [
-  { bg: "var(--te-div-neg-2)", fg: "text-fg-inverse", label: "Juda zaif" },
+  { bg: "var(--te-div-neg-2)", fg: "text-inverse", label: "Juda zaif" },
   { bg: "var(--te-div-neg-1)", fg: "text-fg", label: "Zaif" },
   { bg: "var(--te-div-mid)", fg: "text-fg", label: "O'rta" },
   { bg: "var(--te-div-pos-1)", fg: "text-fg", label: "Yaxshi" },
-  { bg: "var(--te-div-pos-2)", fg: "text-fg-inverse", label: "A'lo" },
+  { bg: "var(--te-div-pos-2)", fg: "text-inverse", label: "A'lo" },
 ] as const;
 
 export const binOf = (level: number) => BINS[Math.min(4, Math.floor(level * 5))]!;
@@ -61,10 +61,10 @@ export function Heatmap({ rows, hidden = [] }: { rows: TutorRow[]; hidden?: Heat
           {rows.map((r) => (
             <tr key={r.id}>
               <th scope="row" className="sticky left-0 z-10 max-w-[260px] border-b border-line-subtle bg-surface px-3 py-1.5 text-left font-normal">
-                <Link href={`/tutors/${r.id}`} className="block truncate font-medium text-fg hover:text-primary hover:underline">
+                <Link href={`/tutors/${r.id}`} className="block truncate font-medium text-fg hover:text-primary hover:underline" title={r.name}>
                   {r.name}
                 </Link>
-                <span className="block truncate text-2xs text-subtle">{r.facultyName ?? "Fakultet ko'rsatilmagan"}</span>
+                <span className="block truncate text-2xs text-subtle" title={r.facultyName ?? undefined}>{r.facultyName ?? "Fakultet ko'rsatilmagan"}</span>
               </th>
               <td className="te-num border-b border-line-subtle px-2 py-1.5 text-right text-muted">{formatNumber(r.students)}</td>
               {metrics.map((m) => {

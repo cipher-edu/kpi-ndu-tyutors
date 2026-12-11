@@ -172,9 +172,14 @@ export function Table<T>({
                         isActive ? "bg-selected" : "hover:bg-hover",
                       )}
                     >
-                      {columns.map((c, ci) => (
+                      {columns.map((c, ci) => {
+                        const content = c.cell(row);
+                        // D-131: kesilgan sodda matnli katak — to'liq qiymat `title`da.
+                        const full = c.truncate && (typeof content === "string" || typeof content === "number") ? String(content) : undefined;
+                        return (
                         <td
                           key={c.id}
+                          title={full}
                           className={cn(
                             "border-b border-line-subtle py-1.5 text-fg group-last:border-b-0",
                             cellPx,
@@ -184,9 +189,10 @@ export function Table<T>({
                             ci === 0 && tone && (tone === "danger" ? "shadow-[inset_3px_0_0_var(--te-danger)]" : "shadow-[inset_3px_0_0_var(--te-warning)]"),
                           )}
                         >
-                          {c.cell(row)}
+                          {content}
                         </td>
-                      ))}
+                        );
+                      })}
                     </tr>
                   );
                 })

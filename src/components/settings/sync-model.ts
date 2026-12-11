@@ -39,9 +39,38 @@ const NOTE_TEXT: Record<string, string> = {
   no_status_classifier: "Talaba holati klassifikatori yo'q — avval klassifikatorlar",
 };
 
+/** Texnik izoh qismlari (`days:102,group_days:36283`) → o'zbekcha nom + bo'shliqli son (D-131). */
+const NOTE_PART: Record<string, string> = {
+  days: "kunlar",
+  group_days: "guruh-kunlar",
+  year: "o'quv yili",
+  years: "o'quv yillari",
+  keys: "kalitlar",
+  unmatched_students: "mos kelmagan talabalar",
+  employee_tutor_groups: "xodim-tyutor guruhlari",
+  tutors: "tyutorlar",
+  added: "qo'shildi",
+  closed: "yopildi",
+  created_tutors: "yangi tyutorlar",
+  unmatched_tutors: "mos kelmagan tyutorlar",
+  unmatched_groups: "mos kelmagan guruhlar",
+};
+
+const groupDigits = (v: string) => (/^\d{4,}$/.test(v) && !/^(19|20)\d{2}$/.test(v) ? v.replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0") : v);
+
 export function noteText(code: string | null | undefined): string | null {
   if (!code) return null;
-  return NOTE_TEXT[code] ?? code;
+  if (NOTE_TEXT[code]) return NOTE_TEXT[code];
+  if (!/[:=]/.test(code)) return code;
+  return code
+    .split(",")
+    .map((part) => {
+      if (NOTE_TEXT[part]) return NOTE_TEXT[part];
+      const m = part.match(/^(?:[a-z_]+:)?([a-z_]+)[:=](.+)$/);
+      if (!m || !NOTE_PART[m[1]!]) return part;
+      return `${NOTE_PART[m[1]!]}: ${groupDigits(m[2]!)}`;
+    })
+    .join(" · ");
 }
 
 export function formatDuration(ms: number | null | undefined): string {

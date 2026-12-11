@@ -36,7 +36,7 @@ export async function TutorRiskPanel({ tutorId, filterByTutor = true }: { tutorI
                   {r.fullName}
                 </Link>
                 <span className="text-xs text-muted">{r.groupName ?? ""}</span>
-                {r.top ? <span className="w-full truncate text-xs text-muted sm:ml-auto sm:w-auto sm:max-w-[50%]">{r.top}</span> : null}
+                {r.top ? <span className="w-full truncate text-xs text-muted sm:ml-auto sm:w-auto sm:max-w-[50%]" title={r.top}>{r.top}</span> : null}
               </li>
             ))}
           </ul>

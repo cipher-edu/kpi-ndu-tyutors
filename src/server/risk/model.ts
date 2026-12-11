@@ -111,6 +111,8 @@ export type RiskLevel = "stable" | "medium" | "high";
 export type RiskResult = { score: number; level: RiskLevel; critical: boolean; factors: RiskFactor[]; reasons: string[] };
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
+/** Izoh matnida o'nlik vergul bilan (uz: 11,8; 3,20) — D-131. Faqat ko'rinish; `value` raqam bo'lib qoladi. */
+const dec = (x: number, d: number) => x.toFixed(d).replace(".", ",");
 
 export function zoneOfScore(score: number, m: RiskModel): RiskLevel {
   return score >= m.zones.red ? "high" : score >= m.zones.yellow ? "medium" : "stable";
@@ -123,7 +125,7 @@ export function computeRisk(i: RiskInput, m: RiskModel): RiskResult {
   if (i.unexcused30 === null) parts.push({ key: "attendance", share: 0, value: null, note: "ma'lumot yo'q (davomat sinxronlanmagan)" });
   else {
     const basis = i.attendanceBasis === "delta30" ? "oxirgi 30 kun" : i.attendanceBasis === "partial" ? `oxirgi ${i.attendanceDays ?? "?"} kun farqi 30 kunga keltirilgan (tarix yig'ilmoqda)` : "taxmin: semestr o'rtachasi 30 kunga";
-    parts.push({ key: "attendance", share: ramp(i.unexcused30, t.attendanceHours.low, t.attendanceHours.high), value: r1(i.unexcused30), note: `sababsiz ${r1(i.unexcused30)} soat — ${basis}` });
+    parts.push({ key: "attendance", share: ramp(i.unexcused30, t.attendanceHours.low, t.attendanceHours.high), value: r1(i.unexcused30), note: `sababsiz ${dec(r1(i.unexcused30), Number.isInteger(r1(i.unexcused30)) ? 0 : 1)} soat — ${basis}` });
   }
 
   if (i.debtSubjects === null) parts.push({ key: "debts", share: 0, value: null, note: "ma'lumot yo'q (yopilgan o'quv yili topilmadi)" });
@@ -132,7 +134,7 @@ export function computeRisk(i: RiskInput, m: RiskModel): RiskResult {
   if (i.gpaPrev === null || i.gpaLast === null) parts.push({ key: "gpaDrop", share: 0, value: null, note: "ma'lumot yo'q (ikki o'quv yili GPA'si kerak)" });
   else {
     const drop = Math.round((i.gpaPrev - i.gpaLast) * 100) / 100;
-    parts.push({ key: "gpaDrop", share: ramp(drop, t.gpaDrop.low, t.gpaDrop.high), value: drop, note: drop > 0 ? `GPA ${i.gpaPrev.toFixed(2)} → ${i.gpaLast.toFixed(2)} (−${drop.toFixed(2)})` : `GPA pasaymagan (${i.gpaPrev.toFixed(2)} → ${i.gpaLast.toFixed(2)})` });
+    parts.push({ key: "gpaDrop", share: ramp(drop, t.gpaDrop.low, t.gpaDrop.high), value: drop, note: drop > 0 ? `GPA ${dec(i.gpaPrev, 2)} → ${dec(i.gpaLast, 2)} (−${dec(drop, 2)})` : `GPA pasaymagan (${dec(i.gpaPrev, 2)} → ${dec(i.gpaLast, 2)})` });
   }
 
   if (!i.contract || !(i.contract.amount > 0)) parts.push({ key: "contract", share: 0, value: null, note: "kontrakt yo'q (grant yoki shartnoma topilmadi)" });

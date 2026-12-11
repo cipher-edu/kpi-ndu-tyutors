@@ -38,7 +38,7 @@ export function Card({ title, subtitle, eyebrow, actions, footer, padding = "md"
         <header className={cn("flex items-start justify-between gap-3", padding === "none" ? "px-4 pt-4 md:px-5" : "px-4 pt-4 md:px-5 md:pt-5")}>
           <div className="min-w-0">
             {eyebrow ? <p className="text-2xs font-medium uppercase tracking-wide text-subtle">{eyebrow}</p> : null}
-            {title ? <H className="truncate text-lg font-semibold">{title}</H> : null}
+            {title ? <H className="truncate text-lg font-semibold" title={typeof title === "string" ? title : undefined}>{title}</H> : null}
             {subtitle ? <p className="mt-0.5 text-sm text-muted">{subtitle}</p> : null}
           </div>
           {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}

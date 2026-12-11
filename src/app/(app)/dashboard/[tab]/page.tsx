@@ -5,6 +5,7 @@ import { courseOptions, dashboardFrame, DASHBOARD_TABS, fetchOverview, fetchRati
 import { DashboardView, TAB_LABEL } from "@/components/dashboard/DashboardView";
 import { RatingTab, RiskTab, SocialTab, TutorKpiTab } from "@/components/dashboard/DashboardTabs";
 import { OverviewTab } from "@/components/dashboard/Overview";
+import { ContractDebtSection } from "@/components/dashboard/ContractDebtSection";
 import { LivingCompletionCard } from "@/components/students/LivingCompletionCard";
 import type { SearchParams } from "@/components/tutors/list";
 
@@ -52,6 +53,8 @@ export default async function DashboardPage({ params, searchParams }: Props) {
           render={(d) => (
             <>
               <OverviewTab o={d} canSync={canSync} />
+              {/* D-130: kontrakt qarzdorligi — jami, fakultet / kurs kesimi, matritsa */}
+              <ContractDebtSection ctx={ctx} sp={sp} facultyId={frame.filters.faculty} course={frame.filters.course} canSync={canSync} />
               {/* D-125: yashash ma'lumoti to'ldirilganligi (fakultet bo'yicha) */}
               <LivingCompletionCard actor={ctx} facultyId={typeof sp.faculty === "string" ? sp.faculty : null} />
             </>

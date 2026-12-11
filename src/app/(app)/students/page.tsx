@@ -53,6 +53,16 @@ function attTone(p: number | null): string {
 }
 const dash = <span className="text-subtle">—</span>;
 const som = (n: number) => `${formatNumber(Math.round(n))} so'm`;
+/** D-130: kontrakt filtri (`contract=debt` — qarzdorlar; qolganlari DQ-01 to'lov bucketlari). */
+const CONTRACT_OPTS: [string, string][] = [
+  ["debt", "Kontrakt qarzdorlari"],
+  ["p0", "0% to'langan"],
+  ["lt25", "0–25% to'langan"],
+  ["p25", "25–50% to'langan"],
+  ["p50", "50–75% to'langan"],
+  ["p75", "75–99% to'langan"],
+  ["p100", "To'liq to'langan"],
+];
 const shortPay = (p: string | null) => (!p ? "—" : /shartnoma|kontrakt/i.test(p) ? "Kontrakt" : /grant/i.test(p) ? "Grant" : p);
 
 const COLUMNS: Column<RegistryRow>[] = [
@@ -160,6 +170,8 @@ export default async function StudentsRegistryPage({ searchParams }: { searchPar
     facultyId: one(sp, "faculty"),
     groupId: one(sp, "group"),
     contract: one(sp, "contract"),
+    contractYear: one(sp, "cyear"),
+    etype: one(sp, "etype"),
     tutor: one(sp, "tutor"),
     att: one(sp, "att"),
     course: one(sp, "course"),
@@ -302,7 +314,17 @@ export default async function StudentsRegistryPage({ searchParams }: { searchPar
             <option value="missing">Yo&apos;q</option>
           </select>
         </label>
-        {filter.contract ? <input type="hidden" name="contract" value={filter.contract} /> : null}
+        <label className="flex flex-col gap-1 text-xs text-muted">
+          Kontrakt{filter.contractYear ? ` (${filter.contractYear}-${Number(filter.contractYear) + 1})` : ""}
+          <select name="contract" defaultValue={filter.contract ?? ""} className={sel}>
+            <option value="">Hammasi</option>
+            {CONTRACT_OPTS.map(([v, l]) => (
+              <option key={v} value={v}>{l}</option>
+            ))}
+          </select>
+        </label>
+        {filter.contractYear && /^\d{4}$/.test(filter.contractYear) ? <input type="hidden" name="cyear" value={filter.contractYear} /> : null}
+        {filter.etype ? <input type="hidden" name="etype" value={filter.etype} /> : null}
         {filter.tutorId ? <input type="hidden" name="tutorId" value={filter.tutorId} /> : null}
         <label className="flex flex-col gap-1 text-xs text-muted">
           Saralash

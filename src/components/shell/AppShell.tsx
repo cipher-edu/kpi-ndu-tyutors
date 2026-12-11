@@ -234,12 +234,18 @@ export function AppShell({ nav, user, locale, theme, sidebarCollapsed = false, u
               type="button"
               onClick={toggleCollapsed}
               aria-label={collapsed ? s.expandSidebar : s.collapseSidebar}
-              title={collapsed ? s.expandSidebar : s.collapseSidebar}
+              title={`${collapsed ? s.expandSidebar : s.collapseSidebar} ( [ )`}
+              aria-keyshortcuts="["
               aria-expanded={!collapsed}
               className={cn("flex h-9 items-center gap-3 rounded-md text-sm text-nav-muted hover:bg-nav-hover hover:text-nav-fg", collapsed ? "justify-center" : "px-3")}
             >
               <Icon name="panelLeft" size={18} />
-              {!collapsed ? <span className="truncate">{s.collapseSidebar}</span> : null}
+              {!collapsed ? (
+                <>
+                  <span className="min-w-0 flex-1 truncate text-left">{s.collapseSidebar}</span>
+                  <kbd aria-hidden className="rounded border border-nav-line px-1.5 font-sans text-2xs text-nav-muted">[</kbd>
+                </>
+              ) : null}
             </button>
           </div>
         </aside>

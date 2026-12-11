@@ -324,6 +324,26 @@ export async function GET(req: Request) {
       tutorLinks: await q(sql`select (select count(*)::int from tutor_groups where valid_to is null) groups, (select count(*)::int from tutor_students where valid_to is null) students`),
     });
   }
+  if (new URL(req.url).searchParams.get("finprobe")) {
+    // DEV (D-130): kontrakt qarzdorligi — faqat agregatlar (PII yo'q).
+    const q = async (text: ReturnType<typeof sql>) => ((await db.execute(text)) as unknown as { rows?: unknown[] }).rows;
+    return NextResponse.json({
+      years: await q(sql`select education_year y, count(*)::int n, count(student_id)::int linked, sum(amount)::bigint amount, sum(paid)::bigint paid, sum(debt)::bigint debt, sum(greatest(amount - coalesce(paid,0),0))::bigint calc, count(*) filter (where debt <> greatest(amount - coalesce(paid,0),0))::int mismatch, count(*) filter (where paid > amount)::int overpaid from student_contracts group by 1 order by 1`),
+      levels: await q(sql`select s.level_code, s.education_type_code, (select name->>'uz' from classifiers c where c.classifier='h_course' and c.code=s.level_code) lvl, (select name->>'uz' from classifiers c where c.classifier='h_education_type' and c.code=s.education_type_code) et, count(*)::int n from students s where s.hemis_active group by 1,2 order by 1,2`),
+      inactive: await q(sql`select s.hemis_active a, count(*)::int n from student_contracts c join students s on s.id = c.student_id where c.education_year = (select max(education_year) from student_contracts) group by 1`),
+      service: await (async () => {
+        const m = await import("@/server/finance/contract-debt");
+        m.clearContractDebtCache();
+        const actor = { userId: "00000000-0000-0000-0000-000000000000", grants: [{ role: "superadmin", scopeKind: "global", facultyId: null }], tutorId: null } as never;
+        const t0 = performance.now();
+        const d = await m.getContractDebt(actor, "dashboard.read", {});
+        const ms = Math.round(performance.now() - t0);
+        const t1 = performance.now();
+        await m.getContractDebt(actor, "dashboard.read", {});
+        return { ms, cachedMs: Math.round(performance.now() - t1), year: d?.yearLabel, total: d?.total, top: d?.faculties.slice(0, 3).map((f) => ({ id: f.facultyId, name: f.name, debt: f.debt, debtors: f.debtors, share: f.share })), faculties: d?.faculties.length, courses: d?.courses.map((c) => ({ name: c.name, debt: c.debt, debtors: c.debtors })), matrix: d?.matrix.length };
+      })(),
+    });
+  }
   if (new URL(req.url).searchParams.get("classifiers")) {
     const rows = await db.select({ c: classifiers.classifier, n: count() }).from(classifiers).groupBy(classifiers.classifier);
     return NextResponse.json(rows);

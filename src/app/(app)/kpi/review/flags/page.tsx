@@ -5,6 +5,8 @@ import { FlagDecisionForm, ProposeFlagForm } from "@/components/kpi/pages/FlagFo
 import { UrlDrawer } from "@/components/kpi/pages/UrlDrawer";
 import { Forbidden, KpiNotConfigured, PeriodMeta, href, one, type SP } from "@/components/kpi/pages/common";
 import { hasPermission, requirePageUser } from "@/server/auth";
+import { PERIOD_STATUS } from "@/components/kpi-admin/period-status";
+import type { KpiPeriodStatus } from "@/db/schema/kpi";
 import { FLAG_LABELS, WINNER_LEVELS, listFlags, tutorStudentsForFlag, type FlagDto, type FlagUiKind } from "@/server/kpi";
 import { decideFlagAction, proposeFlagAction } from "./actions";
 
@@ -142,7 +144,7 @@ export default async function FlagsPage({ searchParams }: { searchParams: Promis
           </span>
         }
       />
-      {!data.editable ? <Alert tone="neutral">Davr holati “{period.status}” — flaglarni faqat ochiq yoki ko&apos;rib chiqish bosqichida o&apos;zgartirish mumkin.</Alert> : null}
+      {!data.editable ? <Alert tone="neutral">Davr holati “{PERIOD_STATUS[period.status as KpiPeriodStatus]?.label ?? period.status}” — flaglarni faqat ochiq yoki ko&apos;rib chiqish bosqichida o&apos;zgartirish mumkin.</Alert> : null}
       {!data.canConfirm ? <Alert tone="info">Siz flag taklif qilasiz; tasdiqlash yoki bekor qilish — komissiya raisi vakolati.</Alert> : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

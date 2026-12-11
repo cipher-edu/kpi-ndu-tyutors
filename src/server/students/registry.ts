@@ -22,8 +22,12 @@ export type RegistryFilter = {
   facultyId?: string;
   groupId?: string;
   tutorId?: string;
-  /** Kontrakt to'lov bucketi (DQ-01): p0, lt25, p25, p50, p75, p100 — oxirgi o'quv yili */
+  /** Kontrakt to'lov bucketi (DQ-01): p0, lt25, p25, p50, p75, p100; D-130: `debt` — qarzdor (to'langan < summa) */
   contract?: string;
+  /** D-130: kontrakt o'quv yili (`education_year`, "2026"); berilmasa — eng so'nggisi */
+  contractYear?: string;
+  /** D-130: ta'lim turi (`h_education_type` kodi: bakalavr / magistr) */
+  etype?: string;
   /** "yes" — tyutori bor, "none" — tyutorsiz */
   tutor?: string;
   /** Davomat hududi: good (≥85), warn (75–85), bad (<75) */
@@ -117,10 +121,14 @@ export async function getStudentRegistry(ctx: RbacContext, f: RegistryFilter) {
     p50: sql`paid >= amount * 0.5 and paid < amount * 0.75`,
     p75: sql`paid >= amount * 0.75 and paid < amount`,
     p100: sql`paid >= amount`,
+    debt: sql`round(paid) < round(amount)`,
   };
+  // D-130: kontrakt yili — tanlangan (to'g'ri format) yoki eng so'nggisi.
+  const cYear = f.contractYear && /^\d{4}$/.test(f.contractYear) ? sql`${f.contractYear}` : sql`(select max(education_year) from student_contracts)`;
   if (f.contract && CB[f.contract] && (await tableExists("student_contracts")))
     where.push(sql`exists (select 1 from (select sum(c.amount) as amount, sum(coalesce(c.paid, 0)) as paid from student_contracts c
-      where c.student_id = students.id and c.education_year = (select max(education_year) from student_contracts)) k where k.amount > 0 and ${CB[f.contract]})`);
+      where c.student_id = students.id and c.education_year = ${cYear}) k where k.amount > 0 and ${CB[f.contract]})`);
+  if (f.etype && /^[A-Za-z0-9_-]{1,20}$/.test(f.etype)) where.push(sql`students.education_type_code = ${f.etype}`);
   if (f.tutor === "none" || f.tutor === "yes")
     where.push(sql`${f.tutor === "none" ? sql`not ` : sql``}exists (select 1 from tutor_students ts where ts.student_id = students.id and ts.valid_to is null)`);
   if (isUuid(f.tutorId)) where.push(sql`exists (select 1 from tutor_students ts where ts.student_id = students.id and ts.valid_to is null and ts.tutor_id = ${f.tutorId})`);
@@ -176,8 +184,8 @@ export async function getStudentRegistry(ctx: RbacContext, f: RegistryFilter) {
     ctes.push(sql`at as (select d.group_hemis_id, round((sum(d.total_percent * greatest(coalesce(d.lessons, 1), 1)) / nullif(sum(greatest(coalesce(d.lessons, 1), 1)), 0))::numeric, 1) as pct
       from attendance_group_daily d where d.day >= make_date(extract(year from current_date - interval '8 months')::int, 9, 1) and d.total_percent is not null group by 1)`);
   if (hasContracts)
-    ctes.push(sql`ct as (select c.student_id, sum(c.amount) as amount, sum(coalesce(c.paid, 0)) as paid, greatest(sum(c.amount) - sum(coalesce(c.paid, 0)), 0) as debt
-      from student_contracts c where c.student_id is not null and c.education_year = (select max(education_year) from student_contracts) group by 1)`);
+    ctes.push(sql`ct as (select c.student_id, sum(c.amount) as amount, sum(coalesce(c.paid, 0)) as paid, greatest(round(sum(c.amount)) - round(sum(coalesce(c.paid, 0))), 0) as debt
+      from student_contracts c where c.student_id is not null and c.education_year = ${cYear} group by 1)`);
   ctes.push(sql`vs as (select v.student_id, count(*)::int as n, max(v.visited_at) as last from visits v group by 1)`);
   const withSql = sql`with ${sql.join(ctes, sql`, `)} `;
   const absenceJoin = hasAbsence ? sql`left join ab on ab.student_id = students.id` : sql``;

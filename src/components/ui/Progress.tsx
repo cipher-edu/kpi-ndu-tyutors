@@ -65,7 +65,7 @@ export function Progress({
     <div className={cn("min-w-0", className)}>
       {label || showValue ? (
         <div className="mb-1 flex items-baseline justify-between gap-3 text-xs">
-          {label ? <span className="min-w-0 truncate text-muted">{label}</span> : <span />}
+          {label ? <span className="min-w-0 truncate text-muted" title={typeof label === "string" ? label : undefined}>{label}</span> : <span />}
           {showValue ? <span className="te-num shrink-0 font-medium text-fg">{text}</span> : null}
         </div>
       ) : null}

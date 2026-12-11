@@ -98,7 +98,7 @@ export function Donut({
             key: d.key,
             color: d.color,
             label: onSliceClick ? (
-              <button type="button" className="truncate text-left hover:text-fg hover:underline" onClick={() => onSliceClick(d.key)}>
+              <button type="button" className="max-w-full truncate text-left hover:text-fg hover:underline" title={d.label} onClick={() => onSliceClick(d.key)}>
                 {d.label}
               </button>
             ) : (

@@ -37,6 +37,10 @@ describe("sync-model (sof)", () => {
     expect(noteText("UNAUTHORIZED")).toMatch(/token/i);
     expect(noteText("SOMETHING_NEW")).toBe("SOMETHING_NEW");
     expect(noteText(null)).toBeNull();
+    // D-131: texnik izoh qismlari — o'zbekcha nom, son bo'shliq bilan; yil guruhlanmaydi
+    expect(noteText("days:102,group_days:36283")).toBe("kunlar: 102 · guruh-kunlar: 36\u00a0283");
+    expect(noteText("year:2025,keys:12")).toBe("o'quv yili: 2025 · kalitlar: 12");
+    expect(noteText("x:1")).toBe("x:1");
   });
 
   it("estimateText — faqat yakunlangan, sahifali run bo'lsa", () => {

@@ -29,6 +29,7 @@ import { EXPORT_MAX_ROWS, REPORTS, ZONE_LABEL, isOfficialReport, type Attendance
 import { officialReport, unassignedRows, type OfficialPeriod } from "./official";
 import { getOfficialSettings } from "./official-settings";
 import { XLSX_MIME, xlsxStream, type XlsxCellKind } from "./xlsx";
+import { getContractDebt, sumRows, type DebtAgg } from "../finance/contract-debt";
 
 const PERM = "reports.export" as const;
 
@@ -44,6 +45,8 @@ export type ReportParams = {
   quarterId?: string;
   /** D-122: o'quv yili kaliti (`listNormYears`: yillik davr id yoki `ey:YYYY`) — yillik KPI hisoboti */
   yearKey?: string;
+  /** D-130: kontrakt o'quv yili (`education_year`, "2026"); berilmasa — eng so'nggisi */
+  contractYear?: string;
 };
 
 export type ReportValue = string | number | null;
@@ -120,6 +123,8 @@ export function parseReportParams(sp: SP, now: Date = new Date()): ReportParams 
   if (!validDate(from)) errors.from = "Sana formati: YYYY-MM-DD";
   if (!validDate(to)) errors.to = "Sana formati: YYYY-MM-DD";
   if (!errors.from && !errors.to && from > to) errors.from = "Boshlanish sanasi tugash sanasidan keyin bo'lmasin";
+  const cyear = pick(sp, "cyear");
+  if (cyear && !/^\d{4}$/.test(cyear)) errors.cyear = "O'quv yili formati: YYYY";
   const year = pick(sp, "year");
   if (year && !YEAR_KEY.test(year)) errors.year = "O'quv yili kaliti noto'g'ri";
   const p: ReportParams = {
@@ -131,6 +136,7 @@ export function parseReportParams(sp: SP, now: Date = new Date()): ReportParams 
     to,
     quarterId: id("quarter"),
     yearKey: year && YEAR_KEY.test(year) ? year.toLowerCase() : undefined,
+    contractYear: cyear && /^\d{4}$/.test(cyear) ? cyear : undefined,
   };
   if (Object.keys(errors).length) throw new ValidationError("So'rov parametri noto'g'ri", errors);
   return p;
@@ -144,7 +150,7 @@ function effective(actor: Actor, p: ReportParams): ReportParams {
 /** Hisobot turi aktorga ochiqmi (tyutor — fakultet kesimisiz). */
 export function reportAllowed(actor: Actor, type: ReportType): boolean {
   if (!hasPermission(actor, PERM)) return false;
-  if ((type === "faculties" || isOfficialReport(type)) && isTutorOnly(actor)) return false;
+  if ((type === "faculties" || type === "contract_debt" || isOfficialReport(type)) && isTutorOnly(actor)) return false;
   return true;
 }
 
@@ -179,6 +185,7 @@ export async function reportAvailability(type: ReportType): Promise<ReportAvaila
       if (!(await anyRows("tutors"))) return { reason: "Sinxronlanmagan: tyutorlar (HEMIS xodimlar va tyutor biriktirishlari)", hint: SYNC_HINT };
       return null;
     case "contract_debtors":
+    case "contract_debt":
       return (await tableHasRows("student_contracts")) ? null : { reason: "Sinxronlanmagan: kontraktlar (HEMIS contract-list)", hint: SYNC_HINT };
     case "academic_debtors":
       return (await tableHasRows("student_academic")) ? null : { reason: "Sinxronlanmagan: akademik ko'rsatkichlar (HEMIS student-gpa-list)", hint: SYNC_HINT };
@@ -496,6 +503,42 @@ function attendanceStats(rows: ReportRow[]): ReportStat[] {
   ];
 }
 
+/* ───────── D-130: kontrakt qarzdorligi jamlanmasi ───────── */
+
+async function contractDebtReport(actor: Actor, p: ReportParams): Promise<{ rows: ReportRow[]; stats: ReportStat[]; notes: string[] }> {
+  const d = await getContractDebt(actor, PERM, { facultyId: p.facultyId, course: p.course, year: p.contractYear });
+  if (!d) return { rows: [], stats: [], notes: [] };
+  const row = (section: string, name: string, a: DebtAgg): ReportRow => ({
+    section,
+    name,
+    students: a.students,
+    debtors: a.debtors,
+    debtorPct: a.debtorPct,
+    amount: a.amount,
+    paid: a.paid,
+    debt: a.debt,
+    paidPct: a.paidPct,
+    share: a.share,
+  });
+  const rows: ReportRow[] = [
+    ...d.faculties.map((f) => row("Fakultet", f.name, f)),
+    row("Fakultet", "JAMI", sumRows(d.faculties, d.total.debt)),
+    ...d.courses.map((c) => row("Kurs", c.name, c)),
+    row("Kurs", "JAMI", sumRows(d.courses, d.total.debt)),
+  ];
+  const t = d.total;
+  return {
+    rows,
+    notes: [`O'quv yili: ${d.yearLabel}. Qarz = kontrakt summasi − to'langan (HEMIS contract-list, faol talabalar).`],
+    stats: [
+      { label: "Jami kontrakt summasi", value: `${fmtInt(t.amount)} so'm`, tone: "primary", split: [{ label: "Kontraktli talabalar", value: fmtInt(t.students) }] },
+      { label: "Jami to'langan", value: `${fmtInt(t.paid)} so'm`, tone: "success", split: [{ label: "To'lov", value: t.paidPct == null ? "—" : `${fmtDec(t.paidPct, 1)}%` }] },
+      { label: "Jami qarz", value: `${fmtInt(t.debt)} so'm`, tone: "danger" },
+      { label: "Qarzdor talabalar", value: fmtInt(t.debtors), tone: "warning", split: [{ label: "Ulushi", value: t.debtorPct == null ? "—" : `${fmtDec(t.debtorPct, 1)}%` }] },
+    ],
+  };
+}
+
 /* ───────── umumiy API ───────── */
 
 /** Sahifa uchun: oldindan ko'rish (≤ `limit` qator) + jami + qisqa statistikalar. */
@@ -506,6 +549,10 @@ export async function previewReport(actor: Actor, type: ReportType, params: Repo
   const availability = await reportAvailability(type);
   if (availability) return { def, availability, rows: [], total: 0, stats: [], notes: [] };
   if (REG_MODE[type]) return { def, availability, ...(await registryPreview(actor, type, p, limit)) };
+  if (type === "contract_debt") {
+    const r = await contractDebtReport(actor, p);
+    return { def, availability, rows: r.rows.slice(0, limit), total: r.rows.length, stats: r.stats, notes: r.notes };
+  }
   if (isOfficialReport(type)) {
     const r = await officialReport(actor, type, p, studentWhere(actor, p), limit);
     if (r.unavailable) return { def, availability: { reason: r.unavailable, hint: "KPI → Davrlar bo'limida o'quv yili choraklarini yarating." }, rows: [], total: 0, stats: [], notes: [], period: r.period };
@@ -523,6 +570,10 @@ export async function* reportChunks(actor: Actor, type: ReportType, params: Repo
   const p = effective(actor, params);
   if (REG_MODE[type]) {
     yield* registryChunks(actor, type, p, EXPORT_MAX_ROWS);
+    return;
+  }
+  if (type === "contract_debt") {
+    yield (await contractDebtReport(actor, p)).rows;
     return;
   }
   if (type === "unassigned") {
@@ -687,6 +738,7 @@ export async function exportReport(actor: Actor, type: ReportType, params: Repor
     ["Guruh", labels.group ?? "Hammasi"],
     ["Tyutor", labels.tutor ?? "Hammasi"],
     ...(def.filters.includes("period") ? [["Davr", `${dmy(p.from)} — ${dmy(p.to)}`] as ReportValue[]] : []),
+    ...(def.filters.includes("contractYear") ? [["O'quv yili (kontrakt)", pre.notes[0]?.match(/\d{4}-\d{4}/)?.[0] ?? (p.contractYear ? eduYear(p.contractYear) : "Eng so'nggi")] as ReportValue[]] : []),
     ["Qatorlar soni", pre.total],
     ["Ma'lumot holati", asOf ? `${fmtTs(new Date(asOf))} (HEMIS sinxroni)` : "HEMIS sinxroni hali bajarilmagan"],
     ["Manba", "Lokal baza (HEMIS sinxroni natijasi); HEMIS'ga to'g'ridan-to'g'ri so'rov yo'q"],

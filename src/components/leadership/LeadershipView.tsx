@@ -102,10 +102,10 @@ function TutorList({ rows, basis, tone }: { rows: TutorRow[]; basis: "kpi" | "in
           <li key={t.id} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-2 py-2 text-sm">
             <span className={tone === "good" ? "te-num font-semibold text-success" : "te-num font-semibold text-danger"}>{i + 1}</span>
             <span className="min-w-0">
-              <Link href={`/tutors/${t.id}`} className="block truncate font-medium text-fg hover:text-primary hover:underline">
+              <Link href={`/tutors/${t.id}`} className="block truncate font-medium text-fg hover:text-primary hover:underline" title={t.name}>
                 {t.name}
               </Link>
-              <span className="block truncate text-2xs text-subtle">
+              <span className="block truncate text-2xs text-subtle" title={t.facultyName ?? undefined}>
                 {t.facultyName ?? "Fakultet ko'rsatilmagan"}
                 {basis === "kpi" && t.category ? ` · ${t.category}` : ""}
               </span>

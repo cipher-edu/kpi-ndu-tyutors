@@ -5,6 +5,7 @@ import { isFeatureEnabled } from "@/server/settings";
 import { EXPORT_MAX_ROWS, REPORT_TYPES, REPORTS, isOfficialReport, isReportType, isTutorOnly, parseReportParams, periodChoices, previewReport, reportAllowed, reportOptions, type ReportColumn, type ReportParams, type ReportRow, type ReportType } from "@/server/reports";
 import { Alert, ButtonLink, EmptyState, Icon, LinkTabs, PageHeader, StatCard, Table, buttonClasses, cn, controlClasses, formatNumber, formatPercent, formatScore, type Column } from "@/components/ui";
 import { DataMeta } from "@/components/dashboard/PageBits";
+import { contractYears, eduYearLabel } from "@/server/finance/contract-debt";
 import { lastSync, PAGE_SOURCES } from "@/components/dashboard/freshness.server";
 
 export const metadata: Metadata = { title: "Hisobotlar" };
@@ -55,6 +56,7 @@ function query(type: ReportType, p: ReportParams, extra: Record<string, string> 
   }
   if (REPORTS[type].filters.includes("quarter") && p.quarterId) q.set("quarter", p.quarterId);
   if (REPORTS[type].filters.includes("year") && p.yearKey) q.set("year", p.yearKey);
+  if (REPORTS[type].filters.includes("contractYear") && p.contractYear) q.set("cyear", p.contractYear);
   for (const [k, v] of Object.entries(extra)) q.set(k, v);
   return q.toString();
 }
@@ -79,13 +81,14 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   }
 
   const official = isOfficialReport(type);
-  const [preview, opts, exportOn, syncedAt, pdfOn, periods] = await Promise.all([
+  const [preview, opts, exportOn, syncedAt, pdfOn, periods, cYears] = await Promise.all([
     previewReport(ctx, type, params, PREVIEW),
     reportOptions(ctx, params.facultyId),
     isFeatureEnabled("export.excel"),
     lastSync(PAGE_SOURCES.students),
     official ? isFeatureEnabled("export.pdf") : Promise.resolve(false),
     official ? periodChoices().catch(() => []) : Promise.resolve([]),
+    def.filters.includes("contractYear") ? contractYears().catch(() => [] as string[]) : Promise.resolve([] as string[]),
   ]);
   // Rasmiy hisobotda tanlangan davr — serverda aniqlangani (URL bo'sh bo'lsa ham), havolalar shu bilan.
   if (preview.period?.quarter) params = { ...params, quarterId: preview.period.quarter.id };
@@ -230,6 +233,18 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                 {opts.tutors.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {has("contractYear") && cYears.length ? (
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              O&apos;quv yili (kontrakt)
+              <select name="cyear" defaultValue={params.contractYear ?? cYears[0]} className={sel}>
+                {cYears.map((y) => (
+                  <option key={y} value={y}>
+                    {eduYearLabel(y)}
                   </option>
                 ))}
               </select>

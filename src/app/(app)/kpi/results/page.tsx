@@ -8,6 +8,8 @@ import { tutorNormProgressForPeriod } from "@/server/visits";
 import { NormProgress } from "@/components/visits/NormProgress";
 import { CategoryBadge, Forbidden, KpiNotConfigured, PeriodMeta, href, one, type SP } from "@/components/kpi/pages/common";
 import { hasPermission, requirePageUser } from "@/server/auth";
+import { PERIOD_STATUS } from "@/components/kpi-admin/period-status";
+import type { KpiPeriodStatus } from "@/db/schema/kpi";
 import { cellView, getPanelData, listResults, matrixCriteria, type MatrixCriterion, type ResultRowDto } from "@/server/kpi";
 import { recalcAction } from "./actions";
 
@@ -190,7 +192,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
       {computed === 0 && !q && !faculty && !category && !forced ? (
         <EmptyState
           title="Bu davr uchun KPI hisoblanmagan"
-          description={`Davr holati: ${period.status}. ${data.canRecalc ? "“Qayta hisoblash” tugmasi bilan natijalarni real ma'lumotdan hisoblang." : "Natijalar administrator hisoblagach paydo bo'ladi."}`}
+          description={`Davr holati: ${(PERIOD_STATUS[period.status as KpiPeriodStatus]?.label ?? period.status).toLowerCase()}. ${data.canRecalc ? "“Qayta hisoblash” tugmasi bilan natijalarni real ma'lumotdan hisoblang." : "Natijalar administrator hisoblagach paydo bo'ladi."}`}
         />
       ) : (
         <>

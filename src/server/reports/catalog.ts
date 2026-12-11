@@ -8,6 +8,8 @@ export const REPORT_TYPES = [
   "tutors",
   "faculties",
   "contract_debtors",
+  // D-130: kontrakt qarzdorligi jamlanmasi (fakultet va kurs kesimi)
+  "contract_debt",
   "attendance_zones",
   "academic_debtors",
   // D-122: vazirlik shaklidagi rasmiy hisobotlar (XLSX + chop etish/PDF, imzo joylari bilan)
@@ -24,7 +26,7 @@ export const isReportType = (v: unknown): v is ReportType => typeof v === "strin
 export type ReportColumnKind = "text" | "int" | "num1" | "num2" | "pct" | "money";
 export type ReportColumn = { key: string; header: string; kind: ReportColumnKind; width?: number };
 
-export type ReportFilterKey = "faculty" | "course" | "group" | "tutor" | "period" | "quarter" | "year";
+export type ReportFilterKey = "faculty" | "course" | "group" | "tutor" | "period" | "quarter" | "year" | "contractYear";
 
 export type ReportDef = {
   type: ReportType;
@@ -140,6 +142,27 @@ const BASE: Record<Exclude<ReportType, OfficialReportType>, ReportDef> = {
       { key: "paidPct", header: "To'langan, %", kind: "pct", width: 10 },
       { key: "contractDebt", header: "Qarz, so'm", kind: "money", width: 14 },
       { key: "tutor", header: "Tyutor", kind: "text", width: 30 },
+    ],
+  },
+  contract_debt: {
+    type: "contract_debt",
+    title: "Kontrakt qarzdorligi",
+    description: "Kontrakt summasi, to'langan va qarz — jami, fakultetlar va kurslar (bakalavr / magistratura) kesimida, JAMI qatorlari bilan.",
+    filters: ["faculty", "course", "contractYear"],
+    periodNote: "O'quv yili — HEMIS contract-list yili; qarz = summa − to'langan (faol talabalar).",
+    icon: "fileText",
+    fileBase: "kontrakt_qarzdorligi",
+    columns: [
+      { key: "section", header: "Kesim", kind: "text", width: 12 },
+      { key: "name", header: "Nomi", kind: "text", width: 36 },
+      { key: "students", header: "Talabalar (kontraktli)", kind: "int", width: 12 },
+      { key: "debtors", header: "Qarzdorlar", kind: "int", width: 11 },
+      { key: "debtorPct", header: "Qarzdorlar, %", kind: "pct", width: 10 },
+      { key: "amount", header: "Kontrakt summasi, so'm", kind: "money", width: 18 },
+      { key: "paid", header: "To'langan, so'm", kind: "money", width: 18 },
+      { key: "debt", header: "Qarz, so'm", kind: "money", width: 18 },
+      { key: "paidPct", header: "To'lov, %", kind: "pct", width: 9 },
+      { key: "share", header: "Ulush (jami qarzdan), %", kind: "pct", width: 11 },
     ],
   },
   attendance_zones: {
