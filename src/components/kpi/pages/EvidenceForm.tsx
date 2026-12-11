@@ -15,7 +15,8 @@ type Crit = { id: string; code: string; name: string; description: string | null
 type Act = (prev: ActionState, form: FormData) => Promise<ActionState>;
 
 const DECISION: Record<string, string> = { approve: "Tasdiqladi", reject: "Rad etdi", return: "Qaytardi", precheck_note: "Dekan izohi" };
-const MAX_BYTES = 10 * 1024 * 1024;
+const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_FILES = 4;
 
 export function EvidenceForm({
   periodId,
@@ -42,6 +43,8 @@ export function EvidenceForm({
   const [uploading, setUploading] = useState(false);
   const [fileMsg, setFileMsg] = useState<{ tone: "danger" | "warning" | "success"; text: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [note, setNote] = useState("");
+  const [picked, setPicked] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const s = submission;
   const status = s?.status ?? null;
@@ -58,17 +61,21 @@ export function EvidenceForm({
 
   async function upload(f: File) {
     if (!s) return;
-    if (f.size > MAX_BYTES) return setFileMsg({ tone: "danger", text: "Fayl 10 MB dan katta" });
+    if (f.size > MAX_BYTES) return setFileMsg({ tone: "danger", text: "Fayl 5 MB dan katta" });
+    if (note.trim().length < 3) return setFileMsg({ tone: "danger", text: "Avval fayl tavsifini yozing (kamida 3 belgi)" });
     setUploading(true);
     setFileMsg(null);
     try {
       const fd = new FormData();
       fd.set("file", f);
+      fd.set("description", note.trim());
       const res = await fetch(`/api/v1/kpi/submissions/${s.id}/files`, { method: "POST", body: fd, headers: { "x-requested-with": "fetch" } });
       const body = (await res.json().catch(() => null)) as { data?: { duplicate?: boolean }; error?: { message?: string } } | null;
       if (!res.ok) setFileMsg({ tone: "danger", text: body?.error?.message ?? "Faylni yuklab bo'lmadi" });
       else {
         setFileMsg(body?.data?.duplicate ? { tone: "warning", text: "Yuklandi. Diqqat: xuddi shu fayl tizimda boshqa dalilda ham bor." } : { tone: "success", text: "Fayl yuklandi" });
+        setNote("");
+        setPicked(null);
         router.refresh();
       }
     } catch {
@@ -170,14 +177,17 @@ export function EvidenceForm({
       </form>
 
       <section aria-label="Fayllar" className="flex flex-col gap-2">
-        <h3 className="m-0 text-sm font-semibold text-fg">Fayllar ({files.length}/10)</h3>
+        <h3 className="m-0 text-sm font-semibold text-fg">Fayllar ({files.length}/{MAX_FILES})</h3>
         {files.length ? (
           <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
             {files.map((f) => (
               <li key={f.id} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm">
-                <a href={`/api/v1/files/${f.fileId}`} className="min-w-0 truncate text-link hover:underline">
-                  {f.fileName}
-                </a>
+                <span className="flex min-w-0 flex-col">
+                  <a href={`/api/v1/files/${f.fileId}`} className="min-w-0 truncate text-link hover:underline">
+                    {f.fileName}
+                  </a>
+                  {f.text ? <span className="text-xs text-muted">{f.text}</span> : null}
+                </span>
                 <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
                   {f.fileSize ? formatFileSize(f.fileSize) : null}
                   {f.scan === "infected" ? <Badge tone="danger" size="sm">Xavfli</Badge> : null}
@@ -195,21 +205,39 @@ export function EvidenceForm({
         )}
         {canEdit ? (
           s ? (
-            <label className="flex flex-col gap-1 text-sm text-fg">
-              Fayl qo&apos;shish (PDF, JPG, PNG, WebP, DOCX, XLSX; ≤ 10 MB)
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,application/pdf,image/*"
-                disabled={uploading || files.length >= 10}
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void upload(f);
-                }}
-                className="text-sm"
-              />
-              <span className="text-xs text-muted">Rasm metama&apos;lumotlari (joylashuv) saqlanmaydi.</span>
-            </label>
+            <div className="flex flex-col gap-2 rounded-md border border-dashed border-line p-3">
+              <label className="flex flex-col gap-1 text-sm text-fg">
+                Fayl tavsifi <span className="text-xs text-muted">(majburiy: nima ekanligi, sana, tadbir nomi)</span>
+                <input
+                  type="text"
+                  value={note}
+                  maxLength={300}
+                  disabled={uploading || files.length >= MAX_FILES}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Masalan: 12.12.2026 ota-onalar yig'ilishi bayonnomasi"
+                  className="rounded-md border border-line bg-surface px-3 py-2 text-sm"
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm text-fg">
+                Fayl (PDF, JPG, PNG, WebP, DOCX, XLSX; har biri ≤ 5 MB; {MAX_FILES} tagacha)
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,application/pdf,image/*"
+                  disabled={uploading || files.length >= MAX_FILES}
+                  onChange={(e) => setPicked(e.target.files?.[0] ?? null)}
+                  className="text-sm"
+                />
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="button" size="sm" variant="secondary" iconLeft="upload" loading={uploading} disabled={!picked || note.trim().length < 3 || files.length >= MAX_FILES} onClick={() => picked && void upload(picked)}>
+                  Yuklash
+                </Button>
+                <span className="text-xs text-muted">
+                  {files.length >= MAX_FILES ? `Limit: ${MAX_FILES} ta fayl yuklangan.` : "Rasm metama'lumotlari (joylashuv) saqlanmaydi."}
+                </span>
+              </div>
+            </div>
           ) : (
             <p className="m-0 text-xs text-muted">Fayl yuklash uchun avval qoralamani yarating.</p>
           )

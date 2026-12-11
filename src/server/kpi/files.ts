@@ -15,7 +15,11 @@ import { audit, type Actor, type RequestMeta } from "../http/service";
 import { isFeatureEnabled } from "../settings";
 import { requirePermission } from "../rbac";
 
-export const MAX_FILES_PER_SUBMISSION = 10;
+/** Foydalanuvchi qarori (2026-12-11): dalilga 4 tagacha fayl, har biri ≤ 5 MB, har faylga tavsif majburiy. */
+export const MAX_FILES_PER_SUBMISSION = 4;
+export const EVIDENCE_MAX_BYTES = 5 * 1024 * 1024;
+export const FILE_NOTE_MIN = 3;
+export const FILE_NOTE_MAX = 300;
 export function uploadMaxBytes(): number {
   const v = Number(process.env.UPLOAD_MAX_BYTES);
   return Number.isFinite(v) && v > 0 ? v : 10 * 1024 * 1024;
@@ -51,7 +55,10 @@ function safeName(name: string): string {
 export type UploadResult = { id: string; name: string; size: number; mime: string; duplicate: boolean };
 
 /** Faqat o'z `draft`/`returned` dalili; davr `open` (returned — `review` ham). */
-export async function uploadEvidenceFile(actor: Actor, submissionId: string, file: File, meta: RequestMeta = {}): Promise<UploadResult> {
+export async function uploadEvidenceFile(actor: Actor, submissionId: string, file: File, meta: RequestMeta = {}, description?: string | null): Promise<UploadResult> {
+  const note = (description ?? "").trim().replace(/\s+/g, " ");
+  if (note.length < FILE_NOTE_MIN) throw new ValidationError("Fayl tavsifini yozing", { description: `Kamida ${FILE_NOTE_MIN} belgi` });
+  if (note.length > FILE_NOTE_MAX) throw new ValidationError("Tavsif juda uzun", { description: `Ko'pi bilan ${FILE_NOTE_MAX} belgi` });
   requirePermission(actor, "kpi.evidence.manage_own");
   if (!(await isFeatureEnabled("kpi.tutor_upload"))) throw new ForbiddenError("Dalil yuklash vaqtincha o'chirilgan", "feature_disabled");
   const [sub] = await db.select().from(kpiSubmissions).where(and(eq(kpiSubmissions.id, submissionId), isNull(kpiSubmissions.deletedAt))).limit(1);
@@ -65,15 +72,15 @@ export async function uploadEvidenceFile(actor: Actor, submissionId: string, fil
     .from(kpiEvidenceItems)
     .innerJoin(files, and(eq(files.id, kpiEvidenceItems.fileId), isNull(files.deletedAt)))
     .where(eq(kpiEvidenceItems.submissionId, sub.id));
-  if (n >= MAX_FILES_PER_SUBMISSION) throw new ValidationError("Ko'pi bilan 10 ta fayl", { file: "Ko'pi bilan 10 ta fayl" });
-  if (file.size > uploadMaxBytes()) throw new PayloadTooLargeError("Fayl 10 MB dan katta");
+  if (n >= MAX_FILES_PER_SUBMISSION) throw new ValidationError(`Ko'pi bilan ${MAX_FILES_PER_SUBMISSION} ta fayl`, { file: `Ko'pi bilan ${MAX_FILES_PER_SUBMISSION} ta fayl` });
+  if (file.size > Math.min(EVIDENCE_MAX_BYTES, uploadMaxBytes())) throw new PayloadTooLargeError("Fayl 5 MB dan katta");
   if (file.size === 0) throw new ValidationError("Fayl bo'sh", { file: "Fayl bo'sh" });
   const buf = new Uint8Array(await file.arrayBuffer());
   const mime = sniffMime(buf, file.name);
   if (!mime) throw new UnsupportedMediaTypeError("Fayl turi qo'llab-quvvatlanmaydi (PDF, JPG, PNG, WebP, DOCX, XLSX)");
   const f = await storeFile(actor, buf, file.name, mime, "kpi");
-  await db.insert(kpiEvidenceItems).values({ submissionId: sub.id, kind: "file", fileId: f.id });
-  await audit(actor, { action: "kpi.submission.file_add", entity: "kpi_submission", entityId: sub.id, after: { fileId: f.id, mime, size: buf.length } }, meta);
+  await db.insert(kpiEvidenceItems).values({ submissionId: sub.id, kind: "file", fileId: f.id, textValue: note });
+  await audit(actor, { action: "kpi.submission.file_add", entity: "kpi_submission", entityId: sub.id, after: { fileId: f.id, mime, size: buf.length, description: note } }, meta);
   return f;
 }
 

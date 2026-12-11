@@ -98,9 +98,12 @@ export function ReviewForm({ submission: s, criterion, access, mine, closed, act
           {s.items.map((i) => (
             <li key={i.id} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm">
               {i.kind === "file" ? (
-                <a href={`/api/v1/files/${i.fileId}`} className="min-w-0 truncate text-link hover:underline">
-                  📎 {i.fileName}
-                </a>
+                <span className="flex min-w-0 flex-col">
+                  <a href={`/api/v1/files/${i.fileId}`} className="min-w-0 truncate text-link hover:underline">
+                    📎 {i.fileName}
+                  </a>
+                  {i.text ? <span className="text-xs text-muted">{i.text}</span> : null}
+                </span>
               ) : i.kind === "url" && i.url ? (
                 <a href={i.url} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 truncate text-link hover:underline">
                   🔗 {(() => {
