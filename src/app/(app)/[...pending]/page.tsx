@@ -23,7 +23,7 @@ export default async function PendingPage({ params }: { params: Promise<{ pendin
       <Alert tone="info" title="Bu bo'lim hozir ishlab chiqilmoqda">
         Sahifa real HEMIS va ERP ma&apos;lumotlari asosida qurilmoqda va tayyor bo&apos;lishi bilan shu manzilda avtomatik ochiladi. Hozircha{" "}
         <Link className="font-medium underline" href="/dashboard/overview">
-          Universitet dashboard
+          Boshqaruv paneli
         </Link>{" "}
         va{" "}
         <Link className="font-medium underline" href="/students">

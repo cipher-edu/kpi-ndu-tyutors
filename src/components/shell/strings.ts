@@ -8,7 +8,7 @@ import type { Locale } from "@/components/ui/strings";
 const navUz = {
   me: "Mening kabinetim",
   groupGeneral: "Umumiy",
-  dashboard: "Universitet dashboard",
+  dashboard: "Boshqaruv paneli",
   presentation: "Taqdimot",
   leadership: "Rahbariyat paneli",
   tutors: "Tyutorlar",

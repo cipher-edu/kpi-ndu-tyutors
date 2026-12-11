@@ -17,7 +17,7 @@ const isTab = (t: string): t is DashboardTab => (DASHBOARD_TABS as readonly stri
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { tab } = await params;
-  return { title: isTab(tab) ? `Dashboard · ${TAB_LABEL[tab]}` : "Dashboard" };
+  return { title: isTab(tab) ? `Boshqaruv paneli · ${TAB_LABEL[tab]}` : "Boshqaruv paneli" };
 }
 
 /**

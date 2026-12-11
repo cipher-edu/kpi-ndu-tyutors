@@ -40,7 +40,7 @@ export function DashboardView<T>({
   const keep = { faculty: frame.filters.faculty, course: frame.filters.course };
   const tabs = (
     <LinkTabs
-      aria-label="Dashboard bo'limlari"
+      aria-label="Boshqaruv paneli bo'limlari"
       value={tab}
       items={(Object.keys(TAB_LABEL) as DashboardTab[]).map((id) => ({ id, label: TAB_LABEL[id], href: hrefWith(`${basePath}/${id}`, {}, keep) }))}
     />
@@ -49,7 +49,7 @@ export function DashboardView<T>({
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Dashboard" description="Universitet bo'yicha talabalar va tyutorlar statistikasi — HEMIS ma'lumoti asosida." meta={<DataMeta asOf={res.ok ? res.asOf : null} />} tabs={tabs} />
+      <PageHeader title="Boshqaruv paneli" description="Universitet bo'yicha talabalar va tyutorlar statistikasi — HEMIS ma'lumoti asosida." meta={<DataMeta asOf={res.ok ? res.asOf : null} />} tabs={tabs} />
       <FilterBar
         idBase="dash"
         fields={[
