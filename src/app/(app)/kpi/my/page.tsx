@@ -3,12 +3,13 @@ import Link from "next/link";
 import { Alert, Badge, Card, EmptyState, LinkTabs, PageHeader, Progress, StatCard, Table, formatDate, formatDateTime, formatScore, type Column } from "@/components/ui";
 import { KpiAnalysisPanel } from "@/components/kpi/KpiAnalysisPanel";
 import { EvidenceForm } from "@/components/kpi/pages/EvidenceForm";
+import { entriesSummary } from "@/server/kpi/evidence-rules";
 import { DisputeForm } from "@/components/kpi/pages/DisputeForm";
 import { AppealForm } from "@/components/kpi/pages/AppealForm";
 import { UrlDrawer } from "@/components/kpi/pages/UrlDrawer";
 import { CategoryBadge, Forbidden, KIND_LABEL, KpiNotConfigured, PeriodMeta, SUB_STATUS_TONE, href, one, type SP } from "@/components/kpi/pages/common";
 import { hasPermission, requirePageUser } from "@/server/auth";
-import { getMyKpi, getPanelData, metricHasSource, myAppeals, myHistory, normTargetText, type MyCriterionDto } from "@/server/kpi";
+import { getMyKpi, getPanelData, maxEntriesForCriterion, metricHasSource, myAppeals, myHistory, normTargetText, type MyCriterionDto } from "@/server/kpi";
 import { fileDisputeAction, saveAppealDraftAction, saveDraftAction, submitAppealAction, tutorTransitionAction } from "./actions";
 
 export const metadata: Metadata = { title: "Mening KPI" };
@@ -104,11 +105,16 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
           return <span className="text-xs text-muted" title={r?.explanation}>{r ? (r.status === "missing" ? "∅ Ma'lumot yo'q" : "Hisoblangan") : "Avtomatik hisoblanadi"}</span>;
         }
         if (!c.submission) return <Badge tone="neutral" size="sm">To&apos;ldirilmagan</Badge>;
+        const ent = c.submission.entries;
         return (
-          <Badge tone={SUB_STATUS_TONE[c.submission.status] ?? "neutral"} size="sm" dot>
-            {c.submission.statusLabel}
-            {c.submission.attempt > 1 ? ` · ${c.submission.attempt}-urinish` : ""}
-          </Badge>
+          <span className="flex flex-col items-start gap-0.5">
+            <Badge tone={SUB_STATUS_TONE[c.submission.status] ?? "neutral"} size="sm" dot>
+              {c.submission.statusLabel}
+              {c.submission.attempt > 1 ? ` · ${c.submission.attempt}-urinish` : ""}
+            </Badge>
+            {/* D-129: dalil sanog'i — yozuvlar / fayllar */}
+            {ent.length ? <span className="te-num text-2xs text-muted">{entriesSummary(ent.length, ent.reduce((n, e) => n + e.files.length, 0))}</span> : null}
+          </span>
         );
       },
     },
@@ -209,6 +215,8 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
   const drawerCritFinal = drawerCrit ?? (bySub && bySub.submission?.id === submissionParam ? bySub : undefined);
   const disputeCrit = disputeParam ? criteria.find((c) => c.id === disputeParam) : bySub && bySub.dispute?.id === submissionParam ? bySub : undefined;
   const appealCrit = appealParam ? criteria.find((c) => c.id === appealParam) : bySub && bySub.appeal?.id === submissionParam ? bySub : undefined;
+  // D-129: yozuvlar chegarasi (mezon config → app_settings['kpi.evidence'] → 10; quantity_capped — kamida cap/perUnit).
+  const maxEntries = drawerCritFinal?.needsEvidence ? await maxEntriesForCriterion(drawerCritFinal) : 10;
 
   return (
     <div className="flex flex-col gap-6">
@@ -321,6 +329,7 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
                   saveAction={saveDraftAction}
                   transitionAction={tutorTransitionAction}
                   norm={drawerCritFinal.norm ? { target: normTargetText(drawerCritFinal.norm), unit: drawerCritFinal.norm.unit } : null}
+                  maxEntries={maxEntries}
                 />
               ) : (
                 <p className="text-sm text-muted">Bu mezon avtomatik hisoblanadi — dalil talab qilinmaydi.</p>

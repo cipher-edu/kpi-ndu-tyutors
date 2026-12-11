@@ -1,0 +1,1 @@
+ALTER TABLE "kpi_evidence_entries" ADD COLUMN "deleted_reason" text;

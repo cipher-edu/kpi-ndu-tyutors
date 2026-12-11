@@ -7,6 +7,7 @@ import { lastSync, PAGE_SOURCES } from "@/components/dashboard/freshness.server"
 import { load } from "@/components/dashboard/load.server";
 import { LeadershipView } from "@/components/leadership/LeadershipView";
 import { LoadError } from "@/components/tutors/LoadError";
+import { LivingCompletionCard } from "@/components/students/LivingCompletionCard";
 
 export const metadata: Metadata = { title: "Rahbariyat paneli" };
 export const dynamic = "force-dynamic";
@@ -27,5 +28,11 @@ export default async function LeadershipPage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const res = await load(() => getLeadershipDashboard(ctx, { year: one(sp, "year"), quarter: one(sp, "quarter"), faculty: one(sp, "faculty") }), lastSync(PAGE_SOURCES.dashboard));
   if (!res.ok) return <LoadError error={res.error} retryHref="/dashboard/leadership" />;
-  return <LeadershipView d={res.data} asOf={res.asOf} />;
+  return (
+    <div className="flex flex-col gap-6">
+      <LeadershipView d={res.data} asOf={res.asOf} />
+      {/* D-125: yashash ma'lumoti to'ldirilganligi (fakultet bo'yicha) */}
+      <LivingCompletionCard actor={ctx} facultyId={one(sp, "faculty")} />
+    </div>
+  );
 }

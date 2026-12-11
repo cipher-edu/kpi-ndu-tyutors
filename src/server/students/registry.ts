@@ -12,7 +12,7 @@ import { requirePermission } from "../rbac";
 import { academicYears } from "../monitoring/academic";
 import { studentScopeWhere } from "./scope";
 
-export const REGISTRY_SORTS = ["name", "contract_debt_desc", "gpa_desc", "gpa_asc", "att_asc", "att_desc", "absent_desc", "debt_desc", "group"] as const;
+export const REGISTRY_SORTS = ["name", "contract_debt_desc", "gpa_desc", "gpa_asc", "att_asc", "att_desc", "absent_desc", "debt_desc", "group", "risk_desc"] as const;
 export type RegistrySort = (typeof REGISTRY_SORTS)[number];
 export const GPA_BANDS = ["none", "lt3", "3-3.5", "3.5-4", "4-4.5", "ge4.5"] as const;
 export type GpaBand = (typeof GPA_BANDS)[number];
@@ -32,6 +32,10 @@ export type RegistryFilter = {
   payment?: string;
   gender?: string;
   gpa?: GpaBand;
+  /** D-125: yashash ma'lumoti — `filled` (ERP: turi + xarita nuqtasi) / `missing`. */
+  living?: string;
+  /** D-125: xavf zonasi — `red` | `yellow` | `green` | `none` (hisoblanmagan). */
+  risk?: string;
   sort?: RegistrySort;
   page?: number;
   size?: number;
@@ -64,6 +68,11 @@ export type RegistryRow = {
   /** Tyutorning shu talabaga tashriflari soni (ERP + HEMIS) */
   visits: number;
   lastVisitAt: string | null;
+  /** D-125: xavf balli (hisoblanmagan — null) va yashash ma'lumoti to'liqligi. */
+  riskScore?: number | null;
+  riskLevel?: string | null;
+  riskCritical?: boolean;
+  livingComplete?: boolean;
 };
 
 export type RegistrySummary = {
@@ -118,6 +127,17 @@ export async function getStudentRegistry(ctx: RbacContext, f: RegistryFilter) {
   if (f.course) where.push(sql`students.level_code = ${f.course}`);
   if (f.payment) where.push(sql`students.payment_form_code = ${f.payment}`);
   if (f.gender) where.push(sql`students.gender_code = ${f.gender}`);
+  // D-125: yashash ma'lumoti (ERP) va xavf zonasi.
+  const livingDone = sql`exists (select 1 from student_living sl where sl.student_id = students.id and sl.accommodation_code is not null and sl.geo_lat is not null)`;
+  if (f.living === "filled") where.push(livingDone);
+  if (f.living === "missing") where.push(sql`not ${livingDone}`);
+  const RISK: Record<string, SQL> = {
+    red: sql`rk.level = 'high'`,
+    yellow: sql`rk.level = 'medium'`,
+    green: sql`rk.level = 'stable'`,
+    none: sql`rk.student_id is null`,
+  };
+  if (f.risk && RISK[f.risk]) where.push(RISK[f.risk]);
   // I-QW03: yagona GPA — student-gpa-list (GPA'li eng so'nggi yil) > student-list.avg_gpa (monitoring/academic.ts bilan bir xil).
   const gpaExpr = hasAcademic ? sql`coalesce(ac.gpa, nullif(students.gpa, 0))` : sql`nullif(students.gpa, 0)`;
   const band: Record<GpaBand, SQL> = {
@@ -184,6 +204,7 @@ export async function getStudentRegistry(ctx: RbacContext, f: RegistryFilter) {
     absent_desc: sql`coalesce(${unexcExpr}, 0) desc, students.full_name`,
     debt_desc: sql`coalesce(${debtExpr}, 0) desc, students.full_name`,
     group: sql`g.name asc nulls last, students.full_name`,
+    risk_desc: sql`rk.score desc nulls last, students.full_name`,
   };
   const size = Math.min(Math.max(f.size ?? 50, 10), Math.min(Math.max(f.maxSize ?? 200, 200), 5000));
   const page = Math.max(f.page ?? 1, 1);
@@ -191,6 +212,7 @@ export async function getStudentRegistry(ctx: RbacContext, f: RegistryFilter) {
   const from = sql`from students
     left join groups g on g.id = students.group_id
     left join departments dep on dep.id = students.faculty_id
+    left join student_risk_scores rk on rk.student_id = students.id
     ${absenceJoin} ${academicJoin} ${attendanceJoin} ${contractJoin} ${visitJoin}
     where ${w}`;
 
@@ -203,7 +225,8 @@ export async function getStudentRegistry(ctx: RbacContext, f: RegistryFilter) {
       ${gpaExpr} as gpa, ${debtExpr} as debt_subjects, ${excExpr} as absent_excused, ${unexcExpr} as absent_unexcused, ${attExpr} as attendance_pct, ${lbl("h_semester", sql`students.semester_code`)} as semester,
       ${hasContracts ? sql`ct.amount, ct.paid, ct.debt` : sql`null as amount, null as paid, null as debt`}, coalesce(vs.n, 0) as visits, vs.last as last_visit,
       (select coalesce(e.full_name, t.id::text) from tutor_students ts join tutors t on t.id = ts.tutor_id left join employees e on e.id = t.employee_id
-         where ts.student_id = students.id and ts.valid_to is null limit 1) as tutor_name
+         where ts.student_id = students.id and ts.valid_to is null limit 1) as tutor_name,
+      rk.score as risk_score, rk.level as risk_level, rk.critical as risk_critical, ${livingDone} as living_complete
     ${from}
     order by ${order[f.sort ?? "name"]}
     limit ${size} offset ${(page - 1) * size}`);
@@ -256,6 +279,10 @@ export async function getStudentRegistry(ctx: RbacContext, f: RegistryFilter) {
     contractDebt: num(r.debt),
     visits: Number(r.visits ?? 0),
     lastVisitAt: r.last_visit ? new Date(String(r.last_visit instanceof Date ? r.last_visit.toISOString() : r.last_visit)).toISOString() : null,
+    riskScore: num(r.risk_score),
+    riskLevel: (r.risk_level as string | null) ?? null,
+    riskCritical: r.risk_critical === true,
+    livingComplete: r.living_complete === true,
   }));
   return { rows, summary, page, size };
 }

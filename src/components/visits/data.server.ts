@@ -3,7 +3,7 @@ import type { RbacContext } from "@/server/auth";
 import { parseListQuery } from "@/server/http/query";
 import { facultyOptions, type ReasonCode, type Sourced } from "@/server/monitoring";
 import { hasPermission, resolveScope } from "@/server/rbac";
-import { listNormCategories, listNormYears, listVisits, parseWindow, tutorStudentVisits, type TutorStudentVisits, VISIT_LIST_OPTIONS, VISITS_BY_TUTOR_OPTIONS, visitsByTutor, type VisitDto, type VisitsByTutorRow } from "@/server/visits";
+import { actNumbersFor, listNormCategories, listNormYears, listVisits, parseWindow, tutorStudentVisits, type TutorStudentVisits, VISIT_LIST_OPTIONS, VISITS_BY_TUTOR_OPTIONS, visitsByTutor, type VisitDto, type VisitsByTutorRow } from "@/server/visits";
 import { lastSync, PAGE_SOURCES } from "@/components/dashboard/freshness.server";
 import { load, type Loaded } from "@/components/dashboard/load.server";
 import { one, oneOf, type SearchParams } from "@/components/tutors/list";
@@ -34,6 +34,8 @@ export type VisitsResult = {
   summary: VisitSummary;
   byTutor: Paged<VisitsByTutorRow> | null;
   all: Paged<VisitDto> | null;
+  /** D-127: "Hujjat" ustuni — qabul qilingan tashrif id → akt raqami (bitta so'rov). */
+  acts: Record<string, string>;
   sort: string | null;
   faculties: { id: string; name: string }[];
   lockedFacultyId: string | null;
@@ -154,7 +156,7 @@ export function fetchVisits(ctx: RbacContext, sp: SearchParams, opts: { view?: V
     };
 
     // Tyutor rejimi "Talabalarim" — jadval `fetchTutorStudentVisits` dan (bu yerda faqat kartalar).
-    if (view === "students") return { ...common, sort: null, byTutor: null, all: null };
+    if (view === "students") return { ...common, sort: null, byTutor: null, all: null, acts: {} };
 
     if (view === "by-tutor") {
       const sortRaw = one(sp, "sort");
@@ -165,7 +167,7 @@ export function fetchVisits(ctx: RbacContext, sp: SearchParams, opts: { view?: V
       const rows = (await allByTutor(ctx, p, window)).filter((r) => !coverage || covBand(r.coveragePct) === coverage);
       const last = Math.max(1, Math.ceil(rows.length / size));
       const pg = Math.min(page, last);
-      return { ...common, sort, all: null, byTutor: { items: rows.slice((pg - 1) * size, pg * size), total: rows.length, page: pg, size } };
+      return { ...common, sort, all: null, acts: {}, byTutor: { items: rows.slice((pg - 1) * size, pg * size), total: rows.length, page: pg, size } };
     }
 
     const sortRaw = one(sp, "sort");
@@ -176,7 +178,8 @@ export function fetchVisits(ctx: RbacContext, sp: SearchParams, opts: { view?: V
     p.set("size", String(size));
     if (status !== "all") p.set("filter[reviewStatus]", status);
     const r = await listVisits(ctx, parseListQuery(p, VISIT_LIST_OPTIONS), window);
-    return { ...common, sort, byTutor: null, all: { items: r.items, total: r.total, page, size } };
+    const acts = await actNumbersFor(r.items.filter((v) => v.review.status === "approved").map((v) => v.id));
+    return { ...common, sort, byTutor: null, acts, all: { items: r.items, total: r.total, page, size } };
   }, lastSync(PAGE_SOURCES.visits));
 }
 

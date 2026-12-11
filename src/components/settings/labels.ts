@@ -23,6 +23,7 @@ export const INTEGRATION_LABEL: Record<IntegrationKey, string> = {
   smtp: "SMTP (e-pochta)",
   ai: "AI xulosa provayderi",
   yandex_maps: "Yandex xarita (JS API)",
+  yandex_geocoder: "Yandex Geocoder (akt manzili)",
 };
 
 export type FlagMeta = { label: string; description: string; danger?: string };

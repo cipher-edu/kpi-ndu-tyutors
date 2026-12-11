@@ -354,17 +354,28 @@ async function draftOf(versionId: string) {
   return v;
 }
 
-/** Qoralamani o'chirish (davrga biriktirilmagan). Model boshqa versiyasiz qolsa — model ham o'chiriladi. */
-export async function deleteDraftVersion(ctx: Actor, versionId: unknown): Promise<{ modelDeleted: boolean }> {
+/**
+ * Qoralamani o'chirish (davrga biriktirilmagan). Model boshqa (o'chirilmagan) versiyasiz qolsa — model ham o'chiriladi.
+ * D-128: yumshoq — savatga (`deleted_at/by/reason`, `deleted_with_model`); tiklash/butunlay o'chirish — `/trash`.
+ */
+export async function deleteDraftVersion(ctx: Actor, versionId: unknown, reason: string | null = null): Promise<{ modelDeleted: boolean }> {
   need(ctx, "kpi.models.manage");
   const id = uuid(versionId, "Versiya", "versionId");
   const d = await draftOf(id);
-  const others = await db.select({ id: kpiModelVersions.id }).from(kpiModelVersions).where(and(eq(kpiModelVersions.modelId, d.v.modelId), ne(kpiModelVersions.id, id)));
+  const others = await db
+    .select({ id: kpiModelVersions.id })
+    .from(kpiModelVersions)
+    .where(and(eq(kpiModelVersions.modelId, d.v.modelId), ne(kpiModelVersions.id, id), isNull(kpiModelVersions.deletedAt)));
+  const now = new Date();
+  const note = (reason ?? "").trim().slice(0, 500) || null;
   await db.transaction(async (tx) => {
-    await tx.delete(kpiModelVersions).where(eq(kpiModelVersions.id, id));
-    if (!others.length) await tx.delete(kpiModels).where(eq(kpiModels.id, d.v.modelId));
+    await tx
+      .update(kpiModelVersions)
+      .set({ deletedAt: now, deletedBy: ctx.userId, deletedReason: note, deletedWithModel: !others.length, version: sql`${kpiModelVersions.version} + 1` })
+      .where(and(eq(kpiModelVersions.id, id), isNull(kpiModelVersions.deletedAt)));
+    if (!others.length) await tx.update(kpiModels).set({ deletedAt: now, isActive: false }).where(eq(kpiModels.id, d.v.modelId));
   });
-  await audit(ctx, "kpi.version.delete", "kpi_model_version", id, { modelId: d.v.modelId, modelDeleted: !others.length });
+  await audit(ctx, "kpi.version.delete", "kpi_model_version", id, { modelId: d.v.modelId, modelDeleted: !others.length, trash: true, reason: note });
   return { modelDeleted: !others.length };
 }
 

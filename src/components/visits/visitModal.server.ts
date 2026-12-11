@@ -2,6 +2,8 @@ import "server-only";
 import type { RbacContext } from "@/server/auth";
 import { parseListQuery } from "@/server/http/query";
 import { hasPermission } from "@/server/rbac";
+import { hrefWith, type SearchParams } from "@/components/tutors/list";
+import { loadActDocument, type ActDocData } from "./act.server";
 import { getVisit, listVisitFiles, listVisits, lockedPeriodOf, visitHistory, VISIT_LIST_OPTIONS, type VisitDetail, type VisitDto, type VisitFilesView, type VisitHistoryItem } from "@/server/visits";
 
 /*
@@ -68,4 +70,23 @@ export async function loadVisitModal(ctx: RbacContext, id: string, queue: VisitQ
     if (notFound(e)) return null;
     throw e;
   }
+}
+
+/**
+ * D-127: modal havolalari — yopish, "keyingi", tablar ("Tafsilot" | "Akt"). Tab parametri sahifaga bog'liq: tyutor sahifasi `view`
+ * (`?visit=<id>&view=act`), `/visits` ro'yxati `mview` (u yerda `view` — ro'yxat ko'rinishi).
+ */
+export function visitModalLinks(path: string, sp: SearchParams, nextId: string | null, param: "view" | "mview" = "view") {
+  const raw = sp[param];
+  const value: "info" | "act" = (Array.isArray(raw) ? raw[0] : raw) === "act" ? "act" : "info";
+  return {
+    closeHref: hrefWith(path, sp, { visit: undefined, [param]: undefined }),
+    nextHref: nextId ? hrefWith(path, sp, { visit: nextId, [param]: undefined }) : null,
+    tabs: { value, infoHref: hrefWith(path, sp, { [param]: undefined }), actHref: hrefWith(path, sp, { [param]: "act" }) },
+  };
+}
+
+/** D-127: modal "Akt" tabi ochiq bo'lsa — akt hujjati (aks holda yuklanmaydi: audit va geokoder faqat ko'rilganda). */
+export async function loadModalAct(ctx: RbacContext, data: VisitModalData | null, tab: "info" | "act"): Promise<ActDocData | null> {
+  return data && tab === "act" ? loadActDocument(ctx, data.v.id) : null;
 }

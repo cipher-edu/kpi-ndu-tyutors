@@ -48,6 +48,10 @@ export const visits = pgTable(
     geoTakenAt: tstz("geo_taken_at"),
     /** D-118: soxta GPS ehtimoli signallari (rad emas, "shubhali" belgi): `accuracy_tiny`, `coords_round`, `coords_repeat`, `geo_late`. */
     geoFlags: jsonb("geo_flags").$type<string[]>(),
+    /** D-127: tashrif nuqtasining manzili (Yandex Geocoder, faqat integratsiya kaliti bo'lsa) — secret-box; bir marta keshlanadi. */
+    geoAddressEnc: text("geo_address_enc"),
+    /** D-127: geokodlash bajarilgan vaqt (manzil topilmasa ham — qayta so'ralmaydi). */
+    geoAddressAt: tstz("geo_address_at"),
     /** D-118: yaratish paytidagi `app_settings.visits.photo_required` qiymati — foto 24 soatda yuklanmasa "Fotosiz" belgisi. */
     photoRequired: boolean("photo_required").notNull().default(false),
     note: text("note"),
@@ -61,6 +65,8 @@ export const visits = pgTable(
     livingCheck: jsonb("living_check").$type<VisitLivingCheck>(),
     /** D-94: yumshoq o'chirish sababi (majburiy, servis tekshiradi). */
     deletedReason: text("deleted_reason"),
+    /** D-128: kim o'chirgan (savat) — eski yozuvlarda null. */
+    deletedBy: uuid("deleted_by"),
     /** D-120: tasdiqlash holati — `pending` (standart), `approved`, `rejected`. KPI faqat `approved` ni hisoblaydi. */
     reviewStatus: text("review_status").notNull().default("pending"),
     /** D-120: qaror qilgan foydalanuvchi (avto-qabulda null). */
@@ -74,6 +80,11 @@ export const visits = pgTable(
     reviewFlags: jsonb("review_flags").$type<string[]>(),
     /** D-120: xonadon tashrifi — bitta joyga tashrifdagi bir nechta talaba qatorlari umumiy `household_id` bilan. */
     householdId: uuid("household_id"),
+    /**
+     * D-126: internetsiz (offline) yozuv — qurilmada forma saqlangan moment (qurilma soati). null — onlayn. Bunday tashrif
+     * hech qachon avto-qabul qilinmaydi (`review_flags` → `offline_sync`); GPS/surat oynalari shu vaqtga nisbatan, yuborish ≤ 72 soat.
+     */
+    offlineRecordedAt: tstz("offline_recorded_at"),
     ...editable,
   },
   (t) => [
@@ -126,6 +137,37 @@ export const visitFiles = pgTable(
     index("visit_files_file_idx").on(t.fileId),
     index("visit_files_visit_idx").on(t.visitId),
     index("visit_files_nonce_idx").on(t.captureNonce),
+  ],
+);
+
+/**
+ * D-126: tasdiqlangan tashrif akti (chop etiladigan HTML + QR → ochiq tekshirish `/verify/act/<code>`). Bitta akt — bitta
+ * "subyekt": xonadon tashrifi (`household_id`) yoki yakka tashrif (`visit_id`) — `subject_key` UNIQUE. Raqam
+ * `YYYY/<fakultet>/<NNNN>` — (yil, fakultet kodi, ketma-ket) UNIQUE. `verify_nonce` — QR kodidagi tasodifiy qism (imzo kalit bilan,
+ * DB'da saqlanmaydi). Holat ("haqiqiy"/"bekor") saqlanmaydi — har safar tashrif(lar) holatidan hisoblanadi.
+ */
+export const visitActs = pgTable(
+  "visit_acts",
+  {
+    id: pk(),
+    subjectKey: uuid("subject_key").notNull(),
+    visitId: uuid("visit_id")
+      .notNull()
+      .references(() => visits.id, { onDelete: "cascade" }),
+    facultyId: uuid("faculty_id"),
+    year: smallint("year").notNull(),
+    facultyPart: text("faculty_part").notNull(),
+    seq: integer("seq").notNull(),
+    number: text("number").notNull(),
+    verifyNonce: text("verify_nonce").notNull(),
+    createdAt: tstz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("visit_acts_subject_uq").on(t.subjectKey),
+    uniqueIndex("visit_acts_number_uq").on(t.number),
+    uniqueIndex("visit_acts_seq_uq").on(t.year, t.facultyPart, t.seq),
+    uniqueIndex("visit_acts_nonce_uq").on(t.verifyNonce),
+    index("visit_acts_visit_idx").on(t.visitId),
   ],
 );
 

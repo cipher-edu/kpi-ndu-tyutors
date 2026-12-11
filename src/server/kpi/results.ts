@@ -20,7 +20,7 @@ import { assertUuid, audit, type Actor, type RequestMeta } from "../http/service
 import { hasPermission, requirePermission, resolveScope, scopeWhere } from "../rbac";
 import { isFeatureEnabled } from "../settings";
 import { centiToPoints, computeKpiBatch, ENGINE_VERSION, toKpiResultDto, type CriterionNorm, type KpiInput, type KpiModelVersionDef, type KpiResult, type KpiResultDto } from "./engine";
-import { applyVisitNormOverrides, buildMetrics } from "./metrics";
+import { applyVisitNormOverrides, buildMetrics, optionalMetricsUsed } from "./metrics";
 import { getVisitNormSettings } from "../visits/norms";
 import { listCriteria, loadModelDef, loadPolicy, resolveKpiSetup, type KpiPeriodDto } from "./model";
 import { loadPeriodNorms } from "./norms";
@@ -44,7 +44,8 @@ async function participantsOf(periodId: string): Promise<{ list: Participant[]; 
 async function buildInputs(period: typeof kpiPeriods.$inferSelect, parts: Participant[]): Promise<KpiInput[]> {
   const ids = parts.map((p) => p.tutorId);
   const [metrics, subs, flags, crit] = await Promise.all([
-    buildMetrics(ids, period.startsOn, period.endsOn),
+    // D-126: ixtiyoriy metrikalar faqat model mezoni so'rasa (faol model kirish xeshi o'zgarmaydi).
+    listCriteria({ a: period.aVersionId, b: period.bVersionId }).then((cs) => buildMetrics(ids, period.startsOn, period.endsOn, { optional: optionalMetricsUsed(cs) })),
     ids.length
       ? db
           .select()

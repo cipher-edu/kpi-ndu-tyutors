@@ -15,4 +15,6 @@ export async function registerAll(): Promise<void> {
   const [{ registerSyncJobs }, { registerNotifyJobs }] = await Promise.all([import("../sync"), import("../notify")]);
   registerSyncJobs();
   registerNotifyJobs();
+  // D-128: `cleanup` — savatni avtomatik tozalash (sozlama `app_settings.trash`, standart o'chiq).
+  await (await import("../trash/service")).registerTrashJobs();
 }

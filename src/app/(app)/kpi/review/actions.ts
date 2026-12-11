@@ -19,6 +19,8 @@ export async function reviewTransitionAction(_prev: ActionState, form: FormData)
       comment: String(form.get("comment") ?? "") || null,
       score: num("score"),
       approvedQuantity: num("approvedQuantity"),
+      // D-129: quantity_capped — yozuvlar bo'yicha "hisoblanadi" belgilari.
+      countedEntryIds: form.get("countedMode") === "1" ? form.getAll("countedEntryIds").map(String) : null,
     });
     if (!parsed.success || ["submit", "withdraw", "resubmit"].includes(parsed.data.action)) {
       const fields: Record<string, string> = {};

@@ -9,6 +9,8 @@ import { lastSync, PAGE_SOURCES } from "@/components/dashboard/freshness.server"
 import { canSetZone, normCodeOptions } from "@/server/visits";
 import { ZoneForm, ZoneSelectAll, ZONE_FORM_ID } from "@/components/students/ZoneForm";
 import { setZoneAction } from "./zone-actions";
+import { RiskBadge } from "@/components/students/RiskBlock";
+import type { RiskLevel } from "@/server/risk";
 
 export const metadata: Metadata = { title: "Talabalar" };
 export const dynamic = "force-dynamic";
@@ -34,6 +36,7 @@ const SORT_LABEL: Record<RegistrySort, string> = {
   absent_desc: "Sababsiz qoldirish (ko'p)",
   debt_desc: "Qarzdor fanlar (ko'p)",
   group: "Guruh",
+  risk_desc: "Xavf balli (yuqoridan)",
 };
 
 function gpaTone(g: number | null): string {
@@ -77,6 +80,27 @@ const COLUMNS: Column<RegistryRow>[] = [
         <span className="text-2xs text-muted">{r.facultyName ?? "—"}</span>
       </div>
     ),
+  },
+  {
+    id: "risk",
+    header: "Xavf",
+    align: "end",
+    cell: (r) =>
+      r.riskScore == null ? (
+        <span className="text-xs text-subtle" title="Xavf balli tungi sinxrondan keyin hisoblanadi">—</span>
+      ) : (
+        <RiskBadge score={r.riskScore} level={(r.riskLevel ?? "stable") as RiskLevel} critical={r.riskCritical} />
+      ),
+  },
+  {
+    id: "living",
+    header: "Yashash",
+    cell: (r) =>
+      r.livingComplete ? (
+        <span className="whitespace-nowrap text-xs text-success" title="ERP: yashash turi va xarita nuqtasi kiritilgan">to&apos;ldirilgan</span>
+      ) : (
+        <span className="whitespace-nowrap text-xs text-warning" title="ERP'da yashash turi yoki xarita nuqtasi yo'q">yo&apos;q</span>
+      ),
   },
   { id: "course", header: "Kurs", cell: (r) => <span className="whitespace-nowrap">{r.course ?? "—"}</span> },
   { id: "payment", header: "To'lov", cell: (r) => <span className="whitespace-nowrap">{shortPay(r.payment)}</span> },
@@ -141,6 +165,9 @@ export default async function StudentsRegistryPage({ searchParams }: { searchPar
     course: one(sp, "course"),
     payment: one(sp, "payment"),
     gender: one(sp, "gender"),
+    tutorId: one(sp, "tutorId"),
+    living: ["filled", "missing"].includes(one(sp, "living") ?? "") ? one(sp, "living") : undefined,
+    risk: ["red", "yellow", "green", "none"].includes(one(sp, "risk") ?? "") ? one(sp, "risk") : undefined,
     gpa,
     sort,
     page: Number(one(sp, "page") ?? 1) || 1,
@@ -257,7 +284,26 @@ export default async function StudentsRegistryPage({ searchParams }: { searchPar
             <option value="bad">Qizil (&lt; 75%)</option>
           </select>
         </label>
+        <label className="flex flex-col gap-1 text-xs text-muted">
+          Xavf zonasi
+          <select name="risk" defaultValue={filter.risk ?? ""} className={sel}>
+            <option value="">Hammasi</option>
+            <option value="red">Qizil (yuqori xavf)</option>
+            <option value="yellow">Sariq</option>
+            <option value="green">Yashil</option>
+            <option value="none">Hisoblanmagan</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-muted">
+          Yashash ma&apos;lumoti
+          <select name="living" defaultValue={filter.living ?? ""} className={sel}>
+            <option value="">Hammasi</option>
+            <option value="filled">To&apos;ldirilgan</option>
+            <option value="missing">Yo&apos;q</option>
+          </select>
+        </label>
         {filter.contract ? <input type="hidden" name="contract" value={filter.contract} /> : null}
+        {filter.tutorId ? <input type="hidden" name="tutorId" value={filter.tutorId} /> : null}
         <label className="flex flex-col gap-1 text-xs text-muted">
           Saralash
           <select name="sort" defaultValue={sort} className={sel}>

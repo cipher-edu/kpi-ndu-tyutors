@@ -16,6 +16,7 @@ const navUz = {
   monitoring: "Tyutor monitoringi",
   visits: "Tashriflar",
   visitsMine: "Tashriflarim",
+  visitsRoute: "Bugungi marshrut",
   applications: "Arizalar monitoringi",
   applicationsMine: "Arizalarim",
   groupKpi: "KPI",
@@ -36,6 +37,7 @@ const navUz = {
   groupSystem: "Tizim",
   settings: "Sozlamalar",
   users: "Foydalanuvchilar",
+  trash: "Savat",
   help: "Yordam va yo'riqnoma",
 } as const;
 
@@ -52,6 +54,7 @@ const navCyrl: Record<NavLabelKey, string> = {
   monitoring: "Тьютор мониторинги",
   visits: "Ташрифлар",
   visitsMine: "Ташрифларим",
+  visitsRoute: "Бугунги маршрут",
   applications: "Аризалар мониторинги",
   applicationsMine: "Аризаларим",
   groupKpi: "KPI",
@@ -72,6 +75,7 @@ const navCyrl: Record<NavLabelKey, string> = {
   groupSystem: "Тизим",
   settings: "Созламалар",
   users: "Фойдаланувчилар",
+  trash: "Сават",
   help: "Ёрдам ва йўриқнома",
 };
 

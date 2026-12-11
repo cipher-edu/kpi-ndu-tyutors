@@ -5,6 +5,7 @@ import { courseOptions, dashboardFrame, DASHBOARD_TABS, fetchOverview, fetchRati
 import { DashboardView, TAB_LABEL } from "@/components/dashboard/DashboardView";
 import { RatingTab, RiskTab, SocialTab, TutorKpiTab } from "@/components/dashboard/DashboardTabs";
 import { OverviewTab } from "@/components/dashboard/Overview";
+import { LivingCompletionCard } from "@/components/students/LivingCompletionCard";
 import type { SearchParams } from "@/components/tutors/list";
 
 type Props = { params: Promise<{ tab: string }>; searchParams: Promise<SearchParams> };
@@ -43,6 +44,19 @@ export default async function DashboardPage({ params, searchParams }: Props) {
     case "tutor-kpi":
       return <DashboardView tab={tab} res={await fetchTutorKpi(ctx, sp)} {...common} render={(d) => <TutorKpiTab d={d} canSync={canSync} />} />;
     default:
-      return <DashboardView tab={tab} res={await fetchOverview(ctx, sp)} {...common} render={(d) => <OverviewTab o={d} canSync={canSync} />} />;
+      return (
+        <DashboardView
+          tab={tab}
+          res={await fetchOverview(ctx, sp)}
+          {...common}
+          render={(d) => (
+            <>
+              <OverviewTab o={d} canSync={canSync} />
+              {/* D-125: yashash ma'lumoti to'ldirilganligi (fakultet bo'yicha) */}
+              <LivingCompletionCard actor={ctx} facultyId={typeof sp.faculty === "string" ? sp.faculty : null} />
+            </>
+          )}
+        />
+      );
   }
 }

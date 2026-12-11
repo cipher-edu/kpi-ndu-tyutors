@@ -87,6 +87,8 @@ export const studentRiskScores = pgTable(
     level: text("level").notNull(),
     critical: boolean("critical").notNull().default(false),
     reasons: jsonb("reasons").$type<string[]>().notNull().default([]),
+    /** D-125: xavf modeli omillari (kalit, qiymat, ulush 0..1, ball, izoh) — kartada tushuntirish. */
+    factors: jsonb("factors").$type<Record<string, unknown>[]>().notNull().default([]),
     computedAt: tstz("computed_at").notNull().defaultNow(),
   },
   (t) => [

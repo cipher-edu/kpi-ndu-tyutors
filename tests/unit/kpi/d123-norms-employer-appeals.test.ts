@@ -259,15 +259,19 @@ describe("D-123 · e'tiroz (yakuniy natijadan keyin)", () => {
     await expect(saveAppealDraft(actors.tutor, { periodId, criterionId: crit["I.b"], note: "qisqa" })).rejects.toMatchObject({ code: "VALIDATION" });
     const d = await saveAppealDraft(actors.tutor, { periodId, criterionId: crit["I.b"], note: "Ikkinchi tadbir dalili hisobga olinmagan, bayonnoma ilova qilindi" });
     expect(d).toMatchObject({ type: "appeal", status: "draft" });
-    await expect(uploadAppealFile(actors.tutor, d.id, new File([new TextEncoder().encode("%PDF-1.4\n")], "b.pdf"), "")).rejects.toMatchObject({ code: "VALIDATION" });
-    const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "big.pdf");
+    // D-129: e'tiroz fayli — dalil qoidasi: ≤ 2 MB, ≤ 5 fayl, tavsif ixtiyoriy (bo'sh → asl fayl nomi), tur — magic bytes.
+    const empty = await uploadAppealFile(actors.tutor, d.id, new File([new TextEncoder().encode("%PDF-1.4\n")], "b.pdf"), "");
+    expect(empty.name).toBe("b.pdf");
+    await expect(uploadAppealFile(actors.tutor, d.id, new File([new TextEncoder().encode("MZ-not-pdf")], "x.pdf"), "Noto'g'ri tur")).rejects.toMatchObject({ code: "UNSUPPORTED_MEDIA_TYPE" });
+    const big = new File([new Uint8Array(2 * 1024 * 1024 + 1)], "big.pdf");
     await expect(uploadAppealFile(actors.tutor, d.id, big, "Katta fayl")).rejects.toMatchObject({ code: "PAYLOAD_TOO_LARGE" });
     for (let i = 0; i < 4; i++) await uploadAppealFile(actors.tutor, d.id, new File([new TextEncoder().encode(`%PDF-1.4\n${i}`)], `b${i}.pdf`), `Bayonnoma ${i + 1}`);
-    await expect(uploadAppealFile(actors.tutor, d.id, new File([new TextEncoder().encode("%PDF-1.4\n5")], "b5.pdf"), "Beshinchi")).rejects.toMatchObject({ code: "VALIDATION" });
+    await expect(uploadAppealFile(actors.tutor, d.id, new File([new TextEncoder().encode("%PDF-1.4\n5")], "b5.pdf"), "Oltinchi")).rejects.toMatchObject({ code: "VALIDATION" });
     await expect(submitAppeal(actors.tutor, d.id, {})).rejects.toMatchObject({ code: "VALIDATION" });
     const sub = await submitAppeal(actors.tutor, d.id, { confirm: true });
     expect(sub.status).toBe("submitted");
-    expect(sub.items.filter((i) => i.kind === "file")).toHaveLength(4);
+    expect(sub.items.filter((i) => i.kind === "file")).toHaveLength(5);
+    expect(sub.items.find((i) => i.fileName === "b.pdf")?.text).toBe("b.pdf");
     const q = await reviewQueue({ userId: chair.userId, tutorId: null, grants: chair.grants }, { periodId, tab: "done" });
     if (q.state === "ok") expect([...q.items].every((i) => i.id !== d.id)).toBe(true);
   });

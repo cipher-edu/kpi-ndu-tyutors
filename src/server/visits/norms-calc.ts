@@ -85,6 +85,8 @@ export type AutoApproveFacts = {
   livePhotos: number;
   geoFlags: string[];
   captureFlags: string[];
+  /** D-126: internetsiz yozuv — har doim qo'lda tasdiqlash (sozlamadan qat'i nazar). */
+  offlineSync?: boolean;
 };
 
 export const REVIEW_FLAG_LABEL: Record<string, string> = {
@@ -97,6 +99,7 @@ export const REVIEW_FLAG_LABEL: Record<string, string> = {
   geo_flags: "Joylashuv shubhali belgilari bor",
   capture_flags: "Surat shubhali belgilari bor",
   edited: "Tyutor tahrirladi — qayta ko'rib chiqish",
+  offline_sync: "Internetsiz yozilgan — qo'lda tasdiqlash kerak",
 };
 
 function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
@@ -121,5 +124,6 @@ export function evaluateAutoApprove(f: AutoApproveFacts, s: AutoApproveSettings 
     if (f.geoFlags.length) r.push("geo_flags");
     if (f.captureFlags.length) r.push("capture_flags");
   }
+  if (f.offlineSync) r.push("offline_sync");
   return { approve: r.length === 0, reasons: r };
 }

@@ -16,7 +16,7 @@ import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizz
 import { z } from "zod";
 import { db } from "../../db/client";
 import { appSettings } from "../../db/schema/settings";
-import { files, kpiEvidenceItems, kpiReviews, kpiSubmissionEvents, kpiSubmissions, type KpiSubmissionStatus } from "../../db/schema/kpi-evidence";
+import { files, kpiEvidenceEntries, kpiEvidenceItems, kpiReviews, kpiSubmissionEvents, kpiSubmissions, type KpiSubmissionStatus } from "../../db/schema/kpi-evidence";
 import { kpiModelVersions, kpiParticipants, kpiPeriods } from "../../db/schema/kpi";
 import { departments } from "../../db/schema/org";
 import { employees, tutors } from "../../db/schema/people";
@@ -32,6 +32,7 @@ import { addWorkingDays, parseCalendar, slaLabel, slaState, type SlaState, type 
 import type { CriterionNorm } from "./engine";
 import { loadPeriodNorms } from "./norms";
 import { appealAccess, appealWindow, getAppealSettings, type AppealSettings, type AppealWindow } from "./appeals";
+import { countedQuantity, entriesSubmitProblem } from "./evidence-rules";
 
 export type SubmissionAction = "submit" | "withdraw" | "resubmit" | "take" | "release" | "approve" | "return" | "reject" | "precheck_note";
 
@@ -123,7 +124,9 @@ export function reviewAccess(caps: ReviewerCaps, sub: { evaluatorRole: string | 
 
 /* ═════════════════════ Ko'rinishlar ═════════════════════ */
 
-export type EvidenceItemDto = { id: string; kind: string; url: string | null; fileId: string | null; fileName: string | null; fileSize: number | null; mime: string | null; scan: string | null; text: string | null; number: number | null; eventDate: string | null };
+export type EvidenceItemDto = { id: string; kind: string; url: string | null; fileId: string | null; fileName: string | null; fileSize: number | null; mime: string | null; scan: string | null; text: string | null; number: number | null; eventDate: string | null; entryId: string | null };
+/** D-129: dalil yozuvi (tadbir/hujjat) — sarlavha, izoh, sana, fayllar; `counted` — komissiya belgisi (quantity_capped). */
+export type EvidenceEntryDto = { id: string; title: string; note: string | null; eventDate: string | null; sort: number; counted: boolean | null; createdAt: string; files: EvidenceItemDto[] };
 export type ReviewDto = { decision: string; score: number | null; approvedQuantity: number | null; comment: string | null; actorName: string | null; actorRole: string; decidedAt: string };
 
 export type SubmissionDto = {
@@ -148,6 +151,8 @@ export type SubmissionDto = {
   approvedQuantity: number | null;
   updatedAt: string;
   items: EvidenceItemDto[];
+  /** D-129: yozuvlar (fayllari bilan, tartib bo'yicha). Yozuvsiz fayllar (eski/e'tiroz) — `items` da. */
+  entries: EvidenceEntryDto[];
   reviews: ReviewDto[];
   /** E'tiroz: `{ scoreAtFiling, statusAtFiling }`. */
   fields: Record<string, unknown> | null;
@@ -163,7 +168,7 @@ async function loadItems(ids: string[]): Promise<Map<string, EvidenceItemDto[]>>
     .select({ i: kpiEvidenceItems, f: files })
     .from(kpiEvidenceItems)
     .leftJoin(files, and(eq(files.id, kpiEvidenceItems.fileId), isNull(files.deletedAt)))
-    .where(inArray(kpiEvidenceItems.submissionId, ids))
+    .where(and(inArray(kpiEvidenceItems.submissionId, ids), itemEntryAliveSql('"kpi_evidence_items"')))
     .orderBy(asc(kpiEvidenceItems.createdAt));
   for (const { i, f } of rows) {
     if (i.kind === "file" && !f) continue;
@@ -180,8 +185,36 @@ async function loadItems(ids: string[]): Promise<Map<string, EvidenceItemDto[]>>
       text: i.textValue,
       number: numOrNull(i.numberValue),
       eventDate: i.eventDate,
+      entryId: i.entryId,
     });
     out.set(i.submissionId, arr);
+  }
+  return out;
+}
+
+/**
+ * D-129: faol yozuv — savatda emas (`deleted_at is null`). Savatdagi yozuvning fayllari ham ko'rinmaydi/hisoblanmaydi va yozuv
+ * tiklanganda birga qaytadi (savat turi `kpi_entry`). Barcha hisoblar (chegara, navbat, topshirish) shu ifodadan foydalanadi.
+ */
+export const entryAliveSql = (alias = '"kpi_evidence_entries"') => sql.raw(`(${alias}.deleted_at is null)`);
+/** Element (fayl) faol yozuvdami yoki yozuvsizmi — `kpi_evidence_items` alias'i uchun. */
+export const itemEntryAliveSql = (alias: string) => sql.raw(`(${alias}.entry_id is null or exists (select 1 from kpi_evidence_entries xe where xe.id = ${alias}.entry_id and xe.deleted_at is null))`);
+
+export async function loadEntries(ids: string[], items?: Map<string, EvidenceItemDto[]>): Promise<Map<string, EvidenceEntryDto[]>> {
+  const out = new Map<string, EvidenceEntryDto[]>();
+  if (!ids.length) return out;
+  const rows = await db
+    .select()
+    .from(kpiEvidenceEntries)
+    .where(and(inArray(kpiEvidenceEntries.submissionId, ids), entryAliveSql()))
+    .orderBy(asc(kpiEvidenceEntries.sort), asc(kpiEvidenceEntries.createdAt));
+  const it = items ?? (await loadItems(ids));
+  const byEntry = new Map<string, EvidenceItemDto[]>();
+  for (const arr of it.values()) for (const i of arr) if (i.entryId) byEntry.set(i.entryId, [...(byEntry.get(i.entryId) ?? []), i]);
+  for (const e of rows) {
+    const arr = out.get(e.submissionId) ?? [];
+    arr.push({ id: e.id, title: e.title, note: e.note, eventDate: e.eventDate, sort: e.sort, counted: e.counted, createdAt: e.createdAt.toISOString(), files: byEntry.get(e.id) ?? [] });
+    out.set(e.submissionId, arr);
   }
   return out;
 }
@@ -212,6 +245,7 @@ export async function toDtos(rows: (typeof kpiSubmissions.$inferSelect)[]): Prom
     reviewerIds.length ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, reviewerIds)) : Promise.resolve([]),
   ]);
   const rn = new Map(reviewers.map((u) => [u.id, u.name]));
+  const entries = await loadEntries(ids, items);
   return rows.map((r) => ({
     id: r.id,
     periodId: r.periodId,
@@ -234,9 +268,24 @@ export async function toDtos(rows: (typeof kpiSubmissions.$inferSelect)[]): Prom
     approvedQuantity: r.approvedQuantity,
     updatedAt: r.updatedAt.toISOString(),
     items: items.get(r.id) ?? [],
+    entries: entries.get(r.id) ?? [],
     reviews: reviews.get(r.id) ?? [],
     fields: r.fields ?? null,
   }));
+}
+
+/** D-129: dalilning faol yozuvlari va ulardagi faol fayllar soni (topshirish/tasdiqlash tekshiruvlari). */
+export async function entryFileCounts(submissionId: string): Promise<{ id: string; title: string; fileCount: number }[]> {
+  const rows = await db
+    .select({
+      id: kpiEvidenceEntries.id,
+      title: kpiEvidenceEntries.title,
+      n: sql<number>`(select count(*)::int from kpi_evidence_items i join files f on f.id = i.file_id and f.deleted_at is null where i.entry_id = "kpi_evidence_entries"."id")`,
+    })
+    .from(kpiEvidenceEntries)
+    .where(and(eq(kpiEvidenceEntries.submissionId, submissionId), entryAliveSql()))
+    .orderBy(asc(kpiEvidenceEntries.sort), asc(kpiEvidenceEntries.createdAt));
+  return rows.map((r) => ({ id: r.id, title: r.title, fileCount: Number(r.n ?? 0) }));
 }
 
 /* ═════════════════════ Tyutor: Mening KPI ═════════════════════ */
@@ -374,7 +423,7 @@ async function criterionOfPeriod(periodId: string, criterionId: string): Promise
   return c;
 }
 
-async function assertTutorCanEdit(periodStatus: string, subStatus: KpiSubmissionStatus | null) {
+export async function assertTutorCanEdit(periodStatus: string, subStatus: KpiSubmissionStatus | null) {
   if (!(await isFeatureEnabled("kpi.tutor_upload"))) throw new FeatureDisabledError("Dalil yuklash vaqtincha o'chirilgan");
   if (periodStatus === "open") return;
   if (periodStatus === "review" && subStatus === "returned") return;
@@ -431,14 +480,14 @@ export async function saveDraft(actor: Actor, input: SaveDraftInput, meta: Reque
 
 /* ═════════════════════ Bitta dalil (scope bilan) ═════════════════════ */
 
-type SubCtx = {
+export type SubCtx = {
   row: typeof kpiSubmissions.$inferSelect;
   criterion: CriterionRow;
   period: typeof kpiPeriods.$inferSelect;
   tutor: { id: string; userId: string | null; facultyId: string | null; fullName: string; facultyName: string | null };
 };
 
-async function loadSubCtx(id: string): Promise<SubCtx> {
+export async function loadSubCtx(id: string): Promise<SubCtx> {
   const sid = assertUuid(id);
   const [row] = await db.select().from(kpiSubmissions).where(and(eq(kpiSubmissions.id, sid), isNull(kpiSubmissions.deletedAt))).limit(1);
   if (!row) throw new NotFoundError();
@@ -477,6 +526,8 @@ export const TransitionInput = z.object({
   comment: z.string().trim().max(4000).optional().nullable(),
   score: z.coerce.number().min(0).max(1000).optional().nullable(),
   approvedQuantity: z.coerce.number().int().min(0).max(1000).optional().nullable(),
+  /** D-129: quantity_capped — komissiya "hisoblanadi" deb belgilagan yozuvlar (tasdiqlangan miqdor = soni). */
+  countedEntryIds: z.array(z.string().uuid()).max(200).optional().nullable(),
   confirm: z.boolean().optional(),
 });
 export type TransitionInput = z.infer<typeof TransitionInput>;
@@ -499,6 +550,7 @@ export async function transitionSubmission(actor: Actor, id: string, input: Tran
   let to: KpiSubmissionStatus = from;
   let review: { decision: "approve" | "reject" | "return" | "precheck_note"; role: string } | null = null;
   let recalc = false;
+  let counted: { all: string[]; yes: string[] } | null = null;
 
   const dispute = row.type === "dispute";
   if (["submit", "withdraw", "resubmit"].includes(input.action)) {
@@ -514,11 +566,19 @@ export async function transitionSubmission(actor: Actor, id: string, input: Tran
     } else {
       await assertTutorCanEdit(period.status, from);
       if (input.confirm !== true) throw new ValidationError("Ma'lumotlar noto'g'ri", { confirm: "Ma'lumotlar to'g'riligini tasdiqlang" });
-      const items = await db.select({ n: count() }).from(kpiEvidenceItems).where(eq(kpiEvidenceItems.submissionId, row.id));
+      // D-128: savatdagi fayl (files.deleted_at) dalil hisoblanmaydi.
+      const items = await db
+        .select({ n: count() })
+        .from(kpiEvidenceItems)
+        .where(and(eq(kpiEvidenceItems.submissionId, row.id), itemEntryAliveSql('"kpi_evidence_items"'), sql`(${kpiEvidenceItems.fileId} is null or exists (select 1 from files f where f.id = ${kpiEvidenceItems.fileId} and f.deleted_at is null))`));
       const hasNote = (row.note ?? "").trim().length > 0;
       if (criterion.evidenceRequired && !(items[0]?.n ?? 0) && !hasNote) {
-        throw new ValidationError("Dalil yo'q", { items: "Kamida bitta fayl, havola yoki izoh qo'shing" });
+        throw new ValidationError("Dalil yo'q", { items: "Kamida bitta yozuv (fayl bilan), havola yoki izoh qo'shing" });
       }
+      // D-129: har yozuvda 1–5 fayl.
+      const ents = await entryFileCounts(row.id);
+      const problem = entriesSubmitProblem(ents);
+      if (problem) throw new ValidationError(problem, { items: problem });
       const infected = await db
         .select({ n: count() })
         .from(kpiEvidenceItems)
@@ -528,6 +588,8 @@ export async function transitionSubmission(actor: Actor, id: string, input: Tran
       const cal = await loadCalendar();
       to = "submitted";
       set = { submittedAt: now, dueAt: addWorkingDays(now, 3, cal), reviewerId: null, takenAt: null, ...(input.action === "resubmit" ? { attempt: row.attempt + 1 } : {}) };
+      // D-129: quantity_capped — miqdor kiritilmagan bo'lsa, yozuvlar soni da'vo qilingan miqdor.
+      if (criterion.kind === "quantity_capped" && row.quantity === null && ents.length) set.quantity = ents.length;
     }
   } else {
     requirePermission(actor, "kpi.evidence.review");
@@ -578,8 +640,23 @@ export async function transitionSubmission(actor: Actor, id: string, input: Tran
           score = input.score;
         }
         if (criterion.kind === "quantity_capped") {
-          if (input.approvedQuantity === null || input.approvedQuantity === undefined) throw new ValidationError("Tasdiqlangan miqdor kiritilmagan", { approvedQuantity: "Majburiy" });
-          qty = input.approvedQuantity;
+          if (input.countedEntryIds) {
+            // D-129: yozuvlar bo'yicha belgilash → miqdor (qo'lda kiritilgan miqdor bilan mos bo'lishi shart).
+            const ents = await entryFileCounts(row.id);
+            const cq = countedQuantity(
+              ents.map((e) => e.id),
+              input.countedEntryIds,
+            );
+            if (!cq.ok) throw new ValidationError(cq.message, { approvedQuantity: cq.message });
+            if (input.approvedQuantity !== null && input.approvedQuantity !== undefined && input.approvedQuantity !== cq.quantity) {
+              throw new ValidationError("Tasdiqlangan miqdor belgilangan yozuvlar soniga mos emas", { approvedQuantity: `Belgilangan: ${cq.quantity}` });
+            }
+            qty = cq.quantity;
+            counted = { all: ents.map((e) => e.id), yes: cq.ids };
+          } else {
+            if (input.approvedQuantity === null || input.approvedQuantity === undefined) throw new ValidationError("Tasdiqlangan miqdor kiritilmagan", { approvedQuantity: "Majburiy" });
+            qty = input.approvedQuantity;
+          }
         }
         to = "approved";
         set = { approvedScore: score, approvedQuantity: qty, decidedAt: now };
@@ -630,8 +707,15 @@ export async function transitionSubmission(actor: Actor, id: string, input: Tran
       comment: input.comment?.trim() || null,
     });
   }
+  if (counted && counted.all.length) {
+    const yes = new Set(counted.yes);
+    const t = counted.all.filter((x) => yes.has(x));
+    const f = counted.all.filter((x) => !yes.has(x));
+    if (t.length) await db.update(kpiEvidenceEntries).set({ counted: true, updatedAt: now }).where(and(eq(kpiEvidenceEntries.submissionId, row.id), inArray(kpiEvidenceEntries.id, t)));
+    if (f.length) await db.update(kpiEvidenceEntries).set({ counted: false, updatedAt: now }).where(and(eq(kpiEvidenceEntries.submissionId, row.id), inArray(kpiEvidenceEntries.id, f)));
+  }
   await db.insert(kpiSubmissionEvents).values({ submissionId: row.id, actorId: actor.userId, fromStatus: from, toStatus: to, comment: input.comment?.trim() || null });
-  await audit(actor, { action: `kpi.submission.${input.action}`, entity: "kpi_submission", entityId: row.id, facultyId: tutor.facultyId, before: { status: from }, after: { status: to, criterion: criterion.code } }, meta);
+  await audit(actor, { action: `kpi.submission.${input.action}`, entity: "kpi_submission", entityId: row.id, facultyId: tutor.facultyId, before: { status: from }, after: { status: to, criterion: criterion.code, ...(counted ? { countedEntries: counted.yes, entries: counted.all.length } : {}) } }, meta);
   if (recalc) {
     const { recalcTutors } = await import("./results");
     await recalcTutors(period.id, [row.tutorId]).catch(() => undefined);
@@ -659,6 +743,8 @@ export type QueueItemDto = {
   claimedValue: number | null;
   quantity: number | null;
   fileCount: number;
+  /** D-129: yozuvlar soni (dalil sanog'i). */
+  entryCount: number;
   attempt: number;
   submittedAt: string | null;
   dueAt: string | null;
@@ -702,7 +788,8 @@ export async function reviewQueue(actor: Actor, opts: { periodId?: string | null
       tutorUserId: tutors.userId,
       facultyId: tutors.facultyId,
       facultyName: sql<string | null>`${departments.name}->>'uz'`,
-      files: sql<number>`(select count(*)::int from kpi_evidence_items i join files f on f.id = i.file_id and f.deleted_at is null where i.submission_id = ${kpiSubmissions.id})`,
+      files: sql<number>`(select count(*)::int from kpi_evidence_items i join files f on f.id = i.file_id and f.deleted_at is null where i.submission_id = ${kpiSubmissions.id} and ${itemEntryAliveSql("i")})`,
+      entries: sql<number>`(select count(*)::int from kpi_evidence_entries e where e.submission_id = ${kpiSubmissions.id} and ${entryAliveSql("e")})`,
       reviewerName: users.name,
     })
     .from(kpiSubmissions)
@@ -739,6 +826,7 @@ export async function reviewQueue(actor: Actor, opts: { periodId?: string | null
       claimedValue: numOrNull(r.s.claimedValue),
       quantity: r.s.quantity,
       fileCount: Number(r.files ?? 0),
+      entryCount: Number(r.entries ?? 0),
       attempt: r.s.attempt,
       submittedAt: iso(r.s.submittedAt),
       dueAt: iso(r.s.dueAt),
@@ -788,7 +876,7 @@ export async function getReviewItem(actor: Actor, id: string) {
   return { submission: dto, criterion: ctx.criterion, tutor: { id: ctx.tutor.id, fullName: ctx.tutor.fullName, facultyName: ctx.tutor.facultyName }, periodStatus: ctx.period.status, access, mine: ctx.row.reviewerId === actor.userId, norm: await reviewNorm(ctx.period.id, ctx.criterion, dto) };
 }
 
-export type ReviewNormDto = { target: string; actual: number | null; unit: "count" | "pct"; rule: string; note: string | null; suggest: number | null };
+export type ReviewNormDto = { target: string; actual: number | null; unit: "count" | "pct"; rule: string; note: string | null; suggest: number | null; actualSource?: "tutor" | "system" };
 
 /** D-123: komissiya oynasi uchun "kerak N · tyutor ko'rsatkichi M" va (sozlama + norma `suggest`) tavsiya ball. */
 async function reviewNorm(periodId: string, c: CriterionRow, s: SubmissionDto): Promise<ReviewNormDto | null> {
@@ -796,11 +884,24 @@ async function reviewNorm(periodId: string, c: CriterionRow, s: SubmissionDto): 
   const { normTargetText, suggestScore, RULE_LABEL } = await import("./norms-apply");
   const n = await criterionNorm(periodId, c.part, c.code);
   if (!n) return null;
-  const actual = c.kind === "quantity_capped" ? s.quantity : s.claimedValue;
+  let actual = c.kind === "quantity_capped" ? s.quantity : s.claimedValue;
+  let actualSource: "tutor" | "system" = "tutor";
+  // D-126: ota-onalar bilan ishlash mezoni — tyutor ko'rsatkich kiritmagan bo'lsa, ERP aloqa jurnalidagi davr yozuvlari soni.
+  if ((actual === null || actual === undefined) && n.unit === "count") {
+    const { PARENTS_CRITERION_RE } = await import("./metrics");
+    if (PARENTS_CRITERION_RE.test(c.name)) {
+      const [p] = await db.select({ s: kpiPeriods.startsOn, e: kpiPeriods.endsOn }).from(kpiPeriods).where(eq(kpiPeriods.id, periodId)).limit(1);
+      if (p) {
+        const { contactsCountByTutor } = await import("../parents/service");
+        actual = (await contactsCountByTutor([s.tutorId], p.s, p.e)).get(s.tutorId) ?? 0;
+        actualSource = "system";
+      }
+    }
+  }
   const step = Number((c.config as { step?: number }).step ?? 0.5) || 0.5;
   const st = await getNormSettings();
   const suggest = c.kind === "manual_scale" && n.suggest && st.suggestScore ? suggestScore(n, c.maxScore, step, actual) : null;
-  return { target: normTargetText(n), actual, unit: n.unit, rule: RULE_LABEL[n.rule], note: n.note ?? null, suggest };
+  return { target: normTargetText(n), actual: actual ?? null, unit: n.unit, rule: RULE_LABEL[n.rule], note: n.note ?? null, suggest, actualSource };
 }
 
 /** Tyutorning o'z dalili (drawer). Boshqa tyutor dalili — 404 (mavjudligi oshkor qilinmaydi). */

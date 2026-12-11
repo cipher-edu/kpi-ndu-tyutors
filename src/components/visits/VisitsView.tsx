@@ -12,7 +12,8 @@ import { VisitsByTutorTable, VisitsTable } from "./VisitsTables";
 import { BulkReviewBar } from "./ReviewControls";
 import { reviewVisitsAction } from "@/app/(app)/visits/actions";
 import { VisitModal } from "./VisitModal";
-import type { VisitModalData } from "./visitModal.server";
+import { visitModalLinks, type VisitModalData } from "./visitModal.server";
+import type { ActDocData } from "./act.server";
 
 const PERIOD_FIELD: FilterField = {
   key: "period",
@@ -32,6 +33,8 @@ export function VisitsView({
   tutorMode,
   canCreate = false,
   modal = null,
+  modalAct = null,
+  offlineSlot = null,
 }: {
   res: Loaded<VisitsResult>;
   /** Tyutor talabalari kesimi: admin — drawer (`?tutor=`), tyutor — "Talabalarim" ko'rinishi. */
@@ -43,8 +46,13 @@ export function VisitsView({
   canCreate?: boolean;
   /** D-124: `?visit=<id>` tashrif modali. */
   modal?: VisitModalData | null;
+  /** D-127: modal "Akt" tabi (`?mview=act`) ochiq bo'lsa — akt hujjati. */
+  modalAct?: ActDocData | null;
+  /** D-126: tyutor — internetsiz navbat paneli (klient). */
+  offlineSlot?: React.ReactNode;
 }) {
   const title = tutorMode ? "Tashriflarim" : "Tashriflar";
+  const modalLinks = visitModalLinks(path, sp, modal?.nextId ?? null, "mview");
   if (!res.ok) {
     return (
       <div className="flex flex-col gap-6">
@@ -107,13 +115,22 @@ export function VisitsView({
       <PageHeader title={title} description="Uyga, TTJ va ijaraga tashriflar, qamrov va tashrif etilmagan talabalar (ERP yozuvlari)." meta={<DataMeta asOf={res.asOf} />}
         actions={
           canCreate ? (
-            <ButtonLink href="/visits/new" variant="primary" size="sm" iconLeft="plus">
-              Tashrif qo&apos;shish
-            </ButtonLink>
+            <span className="flex flex-wrap gap-2">
+              <ButtonLink href="/visits/route" variant="secondary" size="sm" iconLeft="mapPin">
+                Bugungi marshrut
+              </ButtonLink>
+              <ButtonLink href="/visits/install" variant="ghost" size="sm" iconLeft="download">
+                Telefonga o&apos;rnatish
+              </ButtonLink>
+              <ButtonLink href="/visits/new" variant="primary" size="sm" iconLeft="plus">
+                Tashrif qo&apos;shish
+              </ButtonLink>
+            </span>
           ) : undefined
         }
         tabs={tabs}
       />
+      {offlineSlot}
 
       <StatGrid>
         <StatCard label="Jami tashriflar" value={formatNumber(d.summary.visits)} unit={d.periodSelected ? "tanlangan davrda" : "o'quv yili boshidan"} icon="mapPin" />
@@ -172,14 +189,14 @@ export function VisitsView({
         ) : d.all ? (
           <>
             {d.canReview && !tutorMode && d.all.items.some((v) => !(v.review.status === "approved" && v.review.human)) ? <BulkReviewBar action={reviewVisitsAction} /> : null}
-            <VisitsTable rows={d.all.items} sort={d.sort} filtered={d.filtered || d.status !== "all"} showTutor={!tutorMode} canCreate={canCreate} selectable={d.canReview && !tutorMode} />
+            <VisitsTable rows={d.all.items} sort={d.sort} filtered={d.filtered || d.status !== "all"} showTutor={!tutorMode} canCreate={canCreate} selectable={d.canReview && !tutorMode} acts={d.acts} />
           </>
         ) : null}
         {paged && paged.total > 0 ? <Pagination path={path} sp={sp} page={paged.page} size={paged.size} total={paged.total} /> : null}
       </div>
 
       {tutorMode ? null : <TutorStudentsDrawer data={students} />}
-      {modal ? <VisitModal data={modal} closeHref={hrefWith(path, sp, { visit: undefined })} nextHref={modal.nextId ? hrefWith(path, sp, { visit: modal.nextId }) : null} /> : null}
+      {modal ? <VisitModal data={modal} closeHref={modalLinks.closeHref} nextHref={modalLinks.nextHref} tabs={modalLinks.tabs} act={modalAct} /> : null}
     </div>
   );
 }

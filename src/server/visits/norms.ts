@@ -439,7 +439,7 @@ export async function studentNormRows(tutorIds: string[], quarters: QuarterRef[]
         from q join tutor_students t on t.valid_from <= q.ends and (t.valid_to is null or t.valid_to >= q.starts)
        where t.tutor_id in (${tv})
     )
-    select ts.tutor_id, ts.period_id, s.id student_id, s.full_name, g.name group_name, s.accommodation_code acc,
+    select ts.tutor_id, ts.period_id, s.id student_id, s.full_name, g.name group_name, coalesce(sl.accommodation_code, s.accommodation_code) acc,
            coalesce(z.living_status_code, s.living_status_code) living,
            count(v.id) filter (where v.review_status = 'approved')::int approved,
            count(v.id) filter (where v.review_status = 'approved' and v.kind <> 'online')::int approved_offline,
@@ -449,9 +449,10 @@ export async function studentNormRows(tutorIds: string[], quarters: QuarterRef[]
       join students s on s.id = ts.student_id
       left join groups g on g.id = s.group_id
       left join student_zones z on z.student_id = s.id
+      left join student_living sl on sl.student_id = s.id -- D-125: ERP yashash turi ustun
       left join visits v on v.student_id = s.id and v.tutor_id = ts.tutor_id and v.deleted_at is null
            and v.visited_at >= (q.starts)::timestamp - interval '5 hours' and v.visited_at < (q.ends + 1)::timestamp - interval '5 hours'
-     group by ts.tutor_id, ts.period_id, s.id, s.full_name, g.name, s.accommodation_code, z.living_status_code, s.living_status_code
+     group by ts.tutor_id, ts.period_id, s.id, s.full_name, g.name, s.accommodation_code, sl.accommodation_code, z.living_status_code, s.living_status_code
   `);
   const raw = ((res as unknown as { rows?: RawRow[] }).rows ?? []) as RawRow[];
   const catName = new Map(cats.map((c) => [c.id, c.name]));

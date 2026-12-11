@@ -3,6 +3,8 @@ export * from "./model";
 export * from "./submissions";
 export * from "./results";
 export { uploadEvidenceFile, deleteEvidenceFile, readStoredFile, MAX_FILES_PER_SUBMISSION } from "./files";
+export { createEntry, updateEntry, deleteEntry, maxEntriesForCriterion } from "./entries"; // D-129: dalil yozuvlari
+export { deleteSubmission } from "./submission-delete"; // D-128: savatga
 export { addWorkingDays, slaState, slaLabel, type SlaState } from "./sla";
 export * from "./flags";
 export * from "./snapshots";

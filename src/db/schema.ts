@@ -18,3 +18,5 @@ export * from "./schema/rating"; // K1: kpi_results, kpi_scores, kpi_result_diff
 export * from "./schema/surveys"; // K2: anonim so'rovnomalar — §6 #54–#58
 export * from "./schema/kpi-incentives"; // K2: rag'bat/ustama va tanlov — §6 #51–#53
 export * from "./schema/notify"; // D-121: Telegram, ilova bildirishnomalari, outbox, monitoring ogohlantirishlari
+export * from "./schema/living"; // D-125: ERP yashash joyi (tyutor to'ldiradi), tarix, xavf modeli davomat snapshotlari
+export * from "./schema/parents"; // D-126: ota-ona bilan aloqa jurnali

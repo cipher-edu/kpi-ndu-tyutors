@@ -15,6 +15,7 @@
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { ValidationError } from "../http/errors";
+import { inOfflineCaptureWindow } from "./offline";
 
 export const PHOTO_SOURCE_LIVE = "live_camera";
 export const CAPTURE_BEFORE_MS = 15 * 60_000;
@@ -58,10 +59,13 @@ export function issueCaptureToken(userId: string, scope: string, now = new Date(
 const tokenErr = (msg: string) => new ValidationError(msg, { captureToken: msg });
 export const CAPTURE_TOKEN_INVALID = "Surat sessiyasi yaroqsiz — sahifani yangilang va suratni qayta oling";
 
-/** Token imzosi, egasi, muddati va tashrifga bog'liqligi. Yaroqli → `{ nonce, issuedAt }`. */
+/**
+ * Token imzosi, egasi, muddati va tashrifga bog'liqligi. Yaroqli → `{ nonce, issuedAt }`.
+ * D-126: `at` — muddat qaysi momentga nisbatan tekshiriladi (internetsiz surat: suratga olish momenti; standart — `now`).
+ */
 export function verifyCaptureToken(
   token: string | null | undefined,
-  ctx: { userId: string; visitId: string; visitCreatedAt: Date; now: Date },
+  ctx: { userId: string; visitId: string; visitCreatedAt: Date; now: Date; at?: Date },
 ): { nonce: string; issuedAt: Date } {
   const m = typeof token === "string" ? TOKEN_RE.exec(token) : null;
   if (!m) throw tokenErr(CAPTURE_TOKEN_INVALID);
@@ -76,8 +80,8 @@ export function verifyCaptureToken(
   }
   if (typeof p?.u !== "string" || typeof p.s !== "string" || typeof p.n !== "string" || !Number.isFinite(p.iat)) throw tokenErr(CAPTURE_TOKEN_INVALID);
   if (p.u !== ctx.userId) throw tokenErr(CAPTURE_TOKEN_INVALID);
-  const t = ctx.now.getTime();
-  if (p.iat > t + CAPTURE_FUTURE_SKEW_MS || t - p.iat > CAPTURE_TOKEN_TTL_MS) throw tokenErr("Surat sessiyasi muddati tugagan (24 soat) — sahifani yangilang");
+  const t = (ctx.at ?? ctx.now).getTime();
+  if (p.iat > ctx.now.getTime() + CAPTURE_FUTURE_SKEW_MS || t - p.iat > CAPTURE_TOKEN_TTL_MS) throw tokenErr("Surat sessiyasi muddati tugagan (24 soat) — sahifani yangilang");
   if (p.s === CAPTURE_SCOPE_NEW) {
     // Yangi tashrif formasi: tashrif token berilgandan KEYIN yaratilgan bo'lishi kerak.
     if (ctx.visitCreatedAt.getTime() < p.iat - CAPTURE_FUTURE_SKEW_MS) throw tokenErr(CAPTURE_TOKEN_INVALID);
@@ -123,7 +127,7 @@ const finite = (x: unknown): x is number => typeof x === "number" && Number.isFi
  */
 export function checkPhotoCapture(
   input: PhotoCaptureInput | null | undefined,
-  ctx: { userId: string; visit: { id: string; createdAt: Date; geo: { lat: number; lng: number } | null }; now: Date },
+  ctx: { userId: string; visit: { id: string; createdAt: Date; geo: { lat: number; lng: number } | null; offlineRecordedAt?: Date | null }; now: Date },
 ): CheckedPhotoCapture {
   if (!input || input.source !== PHOTO_SOURCE_LIVE) {
     throw fieldErr("Surat faqat ilova ichidagi kamerada olinadi (source=live_camera) — galereya yoki fayldan yuklab bo'lmaydi");
@@ -133,10 +137,21 @@ export function checkPhotoCapture(
   const t = capturedAt.getTime();
   if (t > ctx.now.getTime() + CAPTURE_FUTURE_SKEW_MS) throw fieldErr("Suratga olish vaqti kelajakda — qurilma soatini tekshiring");
   const created = ctx.visit.createdAt.getTime();
-  if (t < created - CAPTURE_BEFORE_MS || t > created + CAPTURE_AFTER_MS) {
+  const onlineOk = t >= created - CAPTURE_BEFORE_MS && t <= created + CAPTURE_AFTER_MS;
+  // D-126: internetsiz yozuv — surat qurilmada yozuv saqlanishidan oldin olingan (oyna `recordedAt` ga nisbatan).
+  const rec = ctx.visit.offlineRecordedAt ?? null;
+  const offlineMode = !onlineOk && !!rec && inOfflineCaptureWindow(capturedAt, rec, CAPTURE_BEFORE_MS);
+  if (!onlineOk && !offlineMode) {
     throw fieldErr("Surat tashrif vaqtida olinmagan: tashrif saqlanishidan 15 daqiqa oldin — 24 soat keyin oralig'ida olingan bo'lishi kerak. Suratni qayta oling.");
   }
-  const { nonce, issuedAt } = verifyCaptureToken(input.token, { userId: ctx.userId, visitId: ctx.visit.id, visitCreatedAt: ctx.visit.createdAt, now: ctx.now });
+  const { nonce, issuedAt } = verifyCaptureToken(input.token, {
+    userId: ctx.userId,
+    visitId: ctx.visit.id,
+    visitCreatedAt: offlineMode && rec ? rec : ctx.visit.createdAt,
+    now: ctx.now,
+    // Internetsiz: token surat olingan PAYTDA yaroqli bo'lgani tekshiriladi (yuborish ≤ 72 soat — tashrif yaratishda).
+    at: offlineMode ? capturedAt : undefined,
+  });
   // Surat sahifa (token) yuklanganidan keyin olingan bo'lishi kerak.
   if (t < issuedAt.getTime() - CAPTURE_FUTURE_SKEW_MS) throw tokenErr("Surat ushbu sahifa ochilishidan oldin olingan — suratni qayta oling");
 

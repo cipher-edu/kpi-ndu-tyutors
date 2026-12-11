@@ -48,6 +48,10 @@ export function isPublicPath(p: string): boolean {
     p === "/api/health" ||
     // D-121: Telegram webhook — sessiyasiz; route `X-Telegram-Bot-Api-Secret-Token` (HMAC) ni timing-safe tekshiradi.
     p === TELEGRAM_WEBHOOK_PATH ||
+    // D-126: PWA (manifest, internetsiz sahifa — statik, PII yo'q) va akt QR'ini ochiq tekshirish (faqat raqam/sana/holat/fakultet).
+    p === "/manifest.webmanifest" ||
+    p === "/offline.html" ||
+    p.startsWith("/verify/") ||
     // I-D01: faqat APP_ORIGIN'ga (login/maintenance) redirect qiladi, `next` tozalanadi — ochiq bo'lishi xavfsiz.
     p === REDIRECT_BOUNCE_PATH ||
     // DEV-ONLY (D-61d): route'lar o'zi NODE_ENV + flag (DEV_INPROC_SYNC / DEV_LOGIN) + x-dev-token bilan himoyalangan, prod'da 404.

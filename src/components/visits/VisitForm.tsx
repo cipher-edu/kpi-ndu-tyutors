@@ -12,6 +12,8 @@ import { VisitFormFiles, type PendingFile } from "./VisitFormFiles";
 import { ensureMapsDocument } from "./YandexMap";
 import { appendCapture, type CaptureGps } from "./photo.client";
 import { HouseholdField } from "./HouseholdField";
+import { enqueueVisit } from "./offline/queue.client";
+import { LivingFirstVisit } from "@/components/students/LivingFirstVisit";
 
 /** D-119: server `capturedAt` ni tashrif yaratilishidan 15 daqiqa oldingacha qabul qiladi — klient zaxira bilan 14 daqiqa. */
 const PHOTO_MAX_AGE_MS = 14 * 60_000;
@@ -116,6 +118,10 @@ export function VisitForm({
   captureToken = null,
   householdSuggestions = {},
   householdMax = 10,
+  userId,
+  spareCaptureTokens = [],
+  defaultHousehold,
+  livingGeoMissing = [],
 }: {
   action: (prev: VisitFormState, form: FormData) => Promise<VisitFormState>;
   students: VisitFormStudent[];
@@ -137,6 +143,14 @@ export function VisitForm({
   /** D-120: asosiy talaba → shu xonadondagi (bir xil manzil/yaqin koordinata) deb taxmin qilingan talabalar. */
   householdSuggestions?: Record<string, string[]>;
   householdMax?: number;
+  /** D-126: internetsiz navbat egasi (boshqa akkaunt bilan yuborilmaydi). Yo'q → internetsiz saqlash o'chiq. */
+  userId?: string;
+  /** D-126: internetsiz bir nechta tashrif uchun zaxira capture token'lar (har tashrifga alohida — nonce qayta ishlatilmaydi). */
+  spareCaptureTokens?: string[];
+  /** D-126: marshrutdan oldindan tanlangan xonadon talabalari. */
+  defaultHousehold?: string[];
+  /** D-125: yashash nuqtasi (ERP) hali yo'q talabalar — birinchi tashrifda nuqtani manzil sifatida saqlash taklifi. */
+  livingGeoMissing?: string[];
 }) {
   const [state, setState] = useState<VisitFormState>(null);
   const [pending, setPending] = useState(false);
@@ -147,6 +161,26 @@ export function VisitForm({
   /** Tashrif yaratildi, lekin ba'zi fayllar yuklanmadi. */
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [clientErr, setClientErr] = useState<{ geo?: string; files?: string }>({});
+  // D-126: capture token'lar (sahifa yuklanganda) — internetsiz saqlangan har tashrif keyingisini oladi.
+  const [tokenIdx, setTokenIdx] = useState(0);
+  const tokens = useMemo(() => [captureToken, ...spareCaptureTokens].filter((x): x is string => !!x), [captureToken, spareCaptureTokens]);
+  const curToken = tokens[tokenIdx] ?? null;
+  const [netOnline, setNetOnline] = useState(true);
+  const [formKey, setFormKey] = useState(0);
+  const lastUpload = useRef<{ failed: string[]; network: boolean }>({
+    failed: [],
+    network: false,
+  });
+  useEffect(() => {
+    const on = () => setNetOnline(navigator.onLine);
+    on();
+    window.addEventListener("online", on);
+    window.addEventListener("offline", on);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", on);
+    };
+  }, []);
   const gps = useGpsFix();
   // Suratga olish momentidagi oxirgi fix (render'dan tashqarida o'qiladi).
   const fixRef = useRef<CaptureGps | null>(null);
@@ -166,6 +200,8 @@ export function VisitForm({
   /** Fayllarni birma-bir yuklaydi; hammasi yuklansa true. */
   async function uploadAll(visitId: string, list: PendingFile[]): Promise<boolean> {
     let ok = true;
+    const failedKeys: string[] = [];
+    let network = false;
     for (const f of list) {
       if (f.status === "done") continue;
       setFiles((cur) => cur.map((x) => (x.key === f.key ? { ...x, status: "uploading", error: undefined } : x)));
@@ -174,19 +210,83 @@ export function VisitForm({
         const fd = new FormData();
         fd.set("kind", f.kind);
         fd.set("file", f.blob, f.name);
-        if (f.capture) appendCapture(fd, f.capture, captureToken);
-        const res = await fetch(`/api/v1/visits/${visitId}/files`, { method: "POST", body: fd, headers: { "x-requested-with": "fetch" } });
+        if (f.capture) appendCapture(fd, f.capture, curToken);
+        const res = await fetch(`/api/v1/visits/${visitId}/files`, {
+          method: "POST",
+          body: fd,
+          headers: { "x-requested-with": "fetch" },
+        });
         if (!res.ok) {
           const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
           err = res.status === 413 ? "Fayl juda katta" : (body?.error?.message ?? `Yuklab bo'lmadi (HTTP ${res.status})`);
         }
       } catch {
         err = "Internet aloqasi yo'q";
+        network = true;
       }
-      if (err) ok = false;
+      if (err) {
+        ok = false;
+        failedKeys.push(f.key);
+      }
       setFiles((cur) => cur.map((x) => (x.key === f.key ? { ...x, status: err ? "error" : "done", error: err ?? undefined } : x)));
     }
+    lastUpload.current = { failed: failedKeys, network };
     return ok;
+  }
+
+  /**
+   * D-126: internetsiz saqlash — forma maydonlari, suratlar (blob + capturedAt + GPS) va capture token IndexedDB navbatiga.
+   * `visitId` — tashrif allaqachon yaratilgan, faqat fayllar qolgan. Keyin forma yangi tashrif uchun tozalanadi.
+   */
+  async function saveOffline(data: FormData, visitId: string | null, onlyKeys?: string[]): Promise<boolean> {
+    if (!userId) return false;
+    const list = files.filter((x) => x.status !== "done" && (!onlyKeys || onlyKeys.includes(x.key)));
+    if (!visitId && list.some((x) => x.kind === "photo") && !curToken) {
+      setState({
+        ok: false,
+        message: "Surat sessiyasi tugadi — sahifani internet bilan yangilang (internetsiz saqlash uchun oldindan olingan token kerak).",
+        at: Date.now(),
+      });
+      return false;
+    }
+    const sid = String(data.get("studentId") ?? "");
+    const name = students.find((s) => s.id === sid)?.fullName ?? "Talaba";
+    const extra = data.getAll("household").length;
+    try {
+      await enqueueVisit({
+        id: requestId,
+        userId,
+        label: extra ? `${name} va yana ${extra} talaba` : name,
+        form: data,
+        files: list.map((x) => ({
+          key: x.key,
+          kind: x.kind,
+          name: x.name,
+          blob: x.blob,
+          capture: x.capture,
+        })),
+        captureToken: curToken,
+        visitId,
+      });
+    } catch {
+      setState({
+        ok: false,
+        message: "Qurilmada saqlab bo'lmadi (brauzer xotirasi yopiq yoki to'la). Internet bilan qayta urinib ko'ring.",
+        at: Date.now(),
+      });
+      return false;
+    }
+    toast.success(visitId ? "Fayllar navbatga qo'yildi — internet qaytganda yuboriladi" : "Internet yo'q — tashrif qurilmada saqlandi. Internet qaytganda avtomatik yuboriladi.");
+    setFiles([]);
+    setCreatedId(null);
+    setState(null);
+    setClientErr({});
+    setRequestId(newRequestId());
+    setTokenIdx((i) => i + 1);
+    setKind("");
+    setPrimary("");
+    setFormKey((k) => k + 1);
+    return true;
   }
 
   function finish(id: string, message: string) {
@@ -209,8 +309,19 @@ export function VisitForm({
         return;
       }
       let id = createdId;
+      if (!id && userId && typeof navigator !== "undefined" && navigator.onLine === false) {
+        await saveOffline(data, null);
+        return;
+      }
       if (!id) {
-        const r = await action(null, data);
+        let r: VisitFormState;
+        try {
+          r = await action(null, data);
+        } catch (e) {
+          // Tarmoq xatosi — internetsiz navbatga (clientRequestId bir xil: server yozgan bo'lsa ham takror yaratilmaydi).
+          if (userId && (await saveOffline(data, null))) return;
+          throw e;
+        }
         setState(r);
         if (!r?.ok || !r.id) {
           // Server rad etdi (masalan biriktirish o'zgargan) — keyingi urinish yangi so'rov.
@@ -222,6 +333,10 @@ export function VisitForm({
       }
       const all = await uploadAll(id, files);
       if (all) finish(id, files.length ? "Tashrif va fayllar saqlandi" : "Tashrif saqlandi");
+      else if (lastUpload.current.network && userId) {
+        const visitId = id;
+        if (await saveOffline(new FormData(), visitId, lastUpload.current.failed)) router.push(`/visits/${visitId}`);
+      }
     } catch {
       setState({ ok: false, message: "Internet aloqasi yo'q yoki server javob bermadi. Qayta urinib ko'ring — tashrif ikki marta yaratilmaydi.", at: Date.now() });
     } finally {
@@ -250,6 +365,7 @@ export function VisitForm({
 
   return (
     <form
+      key={formKey}
       className="flex max-w-2xl flex-col gap-5"
       onSubmit={(e) => {
         // `action=` o'rniga: React 19 forma action'dan keyin maydonlarni tozalaydi — xato bo'lsa kiritilgan matn yo'qolmasin.
@@ -281,6 +397,15 @@ export function VisitForm({
       ) : (
         <input type="hidden" name="clientRequestId" value={requestId} />
       )}
+      {!edit && !netOnline ? (
+        <Alert tone="warning" title="Internet yo'q">
+          <span data-testid="visit-offline-banner">
+            {userId
+              ? "Tashrif qurilmada saqlanadi va internet qaytganda avtomatik yuboriladi (72 soat ichida). Bunday tashrif avtomatik qabul qilinmaydi — tekshiruvchi ko'rib chiqadi."
+              : "Saqlash uchun internet kerak."}
+          </span>
+        </Alert>
+      ) : null}
       {state && !state.ok ? (
         <Alert tone="danger" title="Tashrif saqlanmadi">
           {state.message}
@@ -336,7 +461,20 @@ export function VisitForm({
 
       <LivingFieldset options={living} initial={edit?.livingCheck ?? null} error={f.livingCheck} disabled={pending} />
 
-      {edit ? null : <HouseholdField students={students} primaryId={primary} suggestions={householdSuggestions} living={living} max={householdMax} disabled={locked} error={f.household} />}
+      {!edit && !online && primary && livingGeoMissing.includes(primary) ? <LivingFirstVisit accommodation={living.accommodation} disabled={locked} /> : null}
+
+      {edit ? null : (
+        <HouseholdField
+          students={students}
+          primaryId={primary}
+          suggestions={householdSuggestions}
+          living={living}
+          max={householdMax}
+          disabled={locked}
+          error={f.household}
+          initial={defaultHousehold}
+        />
+      )}
 
       {edit ? (
         <div className="flex flex-col gap-1 rounded-lg border border-line p-3">
@@ -353,7 +491,7 @@ export function VisitForm({
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" variant="primary" iconLeft="check" loading={pending} disabled={locked || (!edit && students.length === 0)}>
-          {edit ? "O'zgarishlarni saqlash" : "Tashrifni saqlash"}
+          {edit ? "O'zgarishlarni saqlash" : !netOnline && userId ? "Qurilmaga saqlash (internetsiz)" : "Tashrifni saqlash"}
         </Button>
         <ButtonLink href={edit ? `/visits/${edit.id}` : "/visits"} variant="ghost">
           Bekor qilish

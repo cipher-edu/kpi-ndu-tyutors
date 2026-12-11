@@ -1,25 +1,32 @@
 /**
- * K1 · Dalil fayllari (ARCH §12): allowlist magic bytes (PDF/JPEG/PNG/WebP/DOCX/XLSX), ≤ `UPLOAD_MAX_BYTES` (10 MB),
- * dalilga ≤ 10 fayl, `UPLOAD_DIR` (public'dan tashqari, standart `.data/uploads`), uuid nom, sha256.
+ * K1 · Dalil fayllari (ARCH §12): allowlist magic bytes (PDF/JPEG/PNG/WebP/DOCX/XLSX), D-129: ≤ 2 MB (va `UPLOAD_MAX_BYTES`),
+ * yozuvga ≤ 5 fayl (e'tirozga ≤ 5), `UPLOAD_DIR` (public'dan tashqari, standart `.data/uploads`), uuid nom, sha256.
  * ClamAV ulanmagan → `scan_status = skipped` (rost holat). Berish faqat `GET /api/v1/files/:id` (scope zanjiri).
  */
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { and, count, eq, isNull, ne } from "drizzle-orm";
 import { db } from "../../db/client";
 import { files, kpiEvidenceItems, kpiSubmissions } from "../../db/schema/kpi-evidence";
-import { ForbiddenError, InvalidTransitionError, NotFoundError, PayloadTooLargeError, UnsupportedMediaTypeError, ValidationError } from "../http/errors";
+import { ConflictError, ForbiddenError, NotFoundError, PayloadTooLargeError, UnsupportedMediaTypeError, ValidationError } from "../http/errors";
 import { audit, type Actor, type RequestMeta } from "../http/service";
 import { isFeatureEnabled } from "../settings";
 import { requirePermission } from "../rbac";
+import { submissionDeleteBlock } from "../trash/rules";
+import { itemEntryAliveSql } from "./submissions";
+import { checkFile, EVIDENCE_MAX_BYTES, FILE_TITLE_MAX, FILE_TOO_LARGE_MESSAGE, fileTitle, MAX_FILES_PER_APPEAL, MAX_FILES_PER_ENTRY } from "./evidence-rules";
 
-/** Foydalanuvchi qarori (2026-12-11): dalilga 4 tagacha fayl, har biri ≤ 5 MB, har faylga tavsif majburiy. */
-export const MAX_FILES_PER_SUBMISSION = 4;
-export const EVIDENCE_MAX_BYTES = 5 * 1024 * 1024;
-export const FILE_NOTE_MIN = 3;
-export const FILE_NOTE_MAX = 300;
+/**
+ * D-129 (foydalanuvchi talabi, 2026-12-11; 1b120a2 o'rniga): dalil — yozuvlar, yozuvga 1–5 fayl, har fayl ≤ 2 MB,
+ * fayl sarlavhasi ixtiyoriy (standart — asl nom). Qiymatlar `./evidence-rules` da (klient bilan umumiy).
+ * `MAX_FILES_PER_SUBMISSION` — e'tiroz (yozuvsiz) uchun, eski import nomi saqlangan.
+ */
+export { EVIDENCE_MAX_BYTES, MAX_FILES_PER_ENTRY } from "./evidence-rules";
+export const MAX_FILES_PER_SUBMISSION = MAX_FILES_PER_APPEAL;
+export const FILE_NOTE_MIN = 0;
+export const FILE_NOTE_MAX = FILE_TITLE_MAX;
 export function uploadMaxBytes(): number {
   const v = Number(process.env.UPLOAD_MAX_BYTES);
   return Number.isFinite(v) && v > 0 ? v : 10 * 1024 * 1024;
@@ -54,34 +61,36 @@ function safeName(name: string): string {
 
 export type UploadResult = { id: string; name: string; size: number; mime: string; duplicate: boolean };
 
-/** Faqat o'z `draft`/`returned` dalili; davr `open` (returned — `review` ham). */
-export async function uploadEvidenceFile(actor: Actor, submissionId: string, file: File, meta: RequestMeta = {}, description?: string | null): Promise<UploadResult> {
-  const note = (description ?? "").trim().replace(/\s+/g, " ");
-  if (note.length < FILE_NOTE_MIN) throw new ValidationError("Fayl tavsifini yozing", { description: `Kamida ${FILE_NOTE_MIN} belgi` });
-  if (note.length > FILE_NOTE_MAX) throw new ValidationError("Tavsif juda uzun", { description: `Ko'pi bilan ${FILE_NOTE_MAX} belgi` });
+/**
+ * D-129: fayl YOZUVGA biriktiriladi (`entryId` majburiy). Faqat o'z `draft`/`returned` dalili; davr `open` (returned — `review` ham).
+ * Yozuvga ≤ 5 faol fayl, fayl ≤ 2 MB, tur — magic bytes; `title` ixtiyoriy (bo'sh → asl fayl nomi) → `text_value`.
+ */
+export async function uploadEvidenceFile(actor: Actor, submissionId: string, file: File, meta: RequestMeta = {}, title?: string | null, entryId?: string | null): Promise<UploadResult & { entryId: string }> {
   requirePermission(actor, "kpi.evidence.manage_own");
   if (!(await isFeatureEnabled("kpi.tutor_upload"))) throw new ForbiddenError("Dalil yuklash vaqtincha o'chirilgan", "feature_disabled");
-  const [sub] = await db.select().from(kpiSubmissions).where(and(eq(kpiSubmissions.id, submissionId), isNull(kpiSubmissions.deletedAt))).limit(1);
-  if (!sub || !actor.tutorId || sub.tutorId !== actor.tutorId) throw new NotFoundError();
-  if (sub.status !== "draft" && sub.status !== "returned") throw new InvalidTransitionError(sub.status, "upload", [], "Yuborilgan dalilga fayl qo'shib bo'lmaydi");
-  const { kpiPeriods } = await import("../../db/schema/kpi");
-  const [p] = await db.select({ status: kpiPeriods.status }).from(kpiPeriods).where(eq(kpiPeriods.id, sub.periodId)).limit(1);
-  if (!p || !(p.status === "open" || (p.status === "review" && sub.status === "returned"))) throw new ForbiddenError("Davr yopilgan — o'zgartirish mumkin emas", "period_closed");
-  const [{ n }] = await db
-    .select({ n: count() })
-    .from(kpiEvidenceItems)
-    .innerJoin(files, and(eq(files.id, kpiEvidenceItems.fileId), isNull(files.deletedAt)))
-    .where(eq(kpiEvidenceItems.submissionId, sub.id));
-  if (n >= MAX_FILES_PER_SUBMISSION) throw new ValidationError(`Ko'pi bilan ${MAX_FILES_PER_SUBMISSION} ta fayl`, { file: `Ko'pi bilan ${MAX_FILES_PER_SUBMISSION} ta fayl` });
-  if (file.size > Math.min(EVIDENCE_MAX_BYTES, uploadMaxBytes())) throw new PayloadTooLargeError("Fayl 5 MB dan katta");
-  if (file.size === 0) throw new ValidationError("Fayl bo'sh", { file: "Fayl bo'sh" });
+  const { ownEditableSubmission, entryForUpload } = await import("./entries");
+  const ctx = await ownEditableSubmission(actor, submissionId);
+  const entry = await entryForUpload(ctx.row.id, entryId);
+  if (entry.fileCount >= MAX_FILES_PER_ENTRY) throw new ValidationError(`Yozuvga ko'pi bilan ${MAX_FILES_PER_ENTRY} ta fayl`, { file: `Ko'pi bilan ${MAX_FILES_PER_ENTRY} ta fayl` });
+  const { buf, mime } = await checkedBytes(file);
+  const label = fileTitle(title, file.name);
+  const f = await storeFile(actor, buf, file.name, mime, "kpi");
+  await db.insert(kpiEvidenceItems).values({ submissionId: ctx.row.id, entryId: entry.id, kind: "file", fileId: f.id, textValue: label });
+  await db.update(kpiSubmissions).set({ updatedAt: new Date() }).where(eq(kpiSubmissions.id, ctx.row.id));
+  await audit(actor, { action: "kpi.submission.file_add", entity: "kpi_submission", entityId: ctx.row.id, after: { fileId: f.id, entryId: entry.id, mime, size: buf.length, title: label } }, meta);
+  return { ...f, entryId: entry.id };
+}
+
+/** Umumiy fayl tekshiruvi (dalil va e'tiroz): bo'sh, ≤ 2 MB (va `UPLOAD_MAX_BYTES`), magic bytes. */
+export async function checkedBytes(file: File): Promise<{ buf: Uint8Array; mime: string }> {
+  if (file.size > Math.min(EVIDENCE_MAX_BYTES, uploadMaxBytes())) throw new PayloadTooLargeError(FILE_TOO_LARGE_MESSAGE);
+  const c = checkFile({ name: file.name, size: file.size, type: file.type });
+  if (!c.ok && c.code === "empty") throw new ValidationError("Fayl bo'sh", { file: "Fayl bo'sh" });
   const buf = new Uint8Array(await file.arrayBuffer());
+  if (buf.length > EVIDENCE_MAX_BYTES) throw new PayloadTooLargeError(FILE_TOO_LARGE_MESSAGE);
   const mime = sniffMime(buf, file.name);
   if (!mime) throw new UnsupportedMediaTypeError("Fayl turi qo'llab-quvvatlanmaydi (PDF, JPG, PNG, WebP, DOCX, XLSX)");
-  const f = await storeFile(actor, buf, file.name, mime, "kpi");
-  await db.insert(kpiEvidenceItems).values({ submissionId: sub.id, kind: "file", fileId: f.id, textValue: note });
-  await audit(actor, { action: "kpi.submission.file_add", entity: "kpi_submission", entityId: sub.id, after: { fileId: f.id, mime, size: buf.length, description: note } }, meta);
-  return f;
+  return { buf, mime };
 }
 
 /**
@@ -103,20 +112,36 @@ export async function storeFile(actor: Actor, buf: Uint8Array, originalName: str
   return { id: f.id, name, size: buf.length, mime, duplicate: (dup?.n ?? 0) > 0 };
 }
 
-export async function deleteEvidenceFile(actor: Actor, submissionId: string, fileId: string, meta: RequestMeta = {}): Promise<void> {
+/**
+ * D-128: fayl savatga — `kpi_evidence_items` qatori SAQLANADI, `files.deleted_at/by/reason` belgilanadi (o'qishlar filtrlaydi).
+ * Tasdiqlangan/rad etilgan dalil yoki yakunlangan davr — 409 (`submissionDeleteBlock`).
+ */
+export async function deleteEvidenceFile(actor: Actor, submissionId: string, fileId: string, meta: RequestMeta = {}, reason: string | null = null): Promise<void> {
   requirePermission(actor, "kpi.evidence.manage_own");
   const [sub] = await db.select().from(kpiSubmissions).where(and(eq(kpiSubmissions.id, submissionId), isNull(kpiSubmissions.deletedAt))).limit(1);
   if (!sub || !actor.tutorId || sub.tutorId !== actor.tutorId) throw new NotFoundError();
-  if (sub.status !== "draft" && sub.status !== "returned") throw new InvalidTransitionError(sub.status, "delete_file", [], "Yuborilgan dalildan fayl o'chirib bo'lmaydi");
+  const { kpiPeriods } = await import("../../db/schema/kpi");
+  const [p] = await db.select({ status: kpiPeriods.status }).from(kpiPeriods).where(eq(kpiPeriods.id, sub.periodId)).limit(1);
+  const blocked = submissionDeleteBlock(sub.status, p?.status);
+  if (blocked) throw new ConflictError(blocked, { reason: "locked", status: sub.status });
+  if (!p || !(p.status === "open" || (p.status === "review" && sub.status === "returned"))) throw new ForbiddenError("Topshirish muddati tugagan — faylni o'chirib bo'lmaydi", "period_closed");
   const [item] = await db
     .select({ id: kpiEvidenceItems.id })
     .from(kpiEvidenceItems)
-    .where(and(eq(kpiEvidenceItems.submissionId, sub.id), eq(kpiEvidenceItems.fileId, fileId)))
+    .innerJoin(files, and(eq(files.id, kpiEvidenceItems.fileId), isNull(files.deletedAt)))
+    .where(and(eq(kpiEvidenceItems.submissionId, sub.id), eq(kpiEvidenceItems.fileId, fileId), itemEntryAliveSql('"kpi_evidence_items"')))
     .limit(1);
   if (!item) throw new NotFoundError();
-  await db.delete(kpiEvidenceItems).where(eq(kpiEvidenceItems.id, item.id));
-  await db.update(files).set({ deletedAt: new Date() }).where(eq(files.id, fileId));
-  await audit(actor, { action: "kpi.submission.file_delete", entity: "kpi_submission", entityId: sub.id, before: { fileId } }, meta);
+  const note = (reason ?? "").trim().slice(0, 500) || null;
+  await db.update(files).set({ deletedAt: new Date(), deletedBy: actor.userId, deletedReason: note }).where(eq(files.id, fileId));
+  await audit(actor, { action: "kpi.submission.file_delete", entity: "kpi_submission", entityId: sub.id, before: { fileId }, after: { trash: true, reason: note } }, meta);
+}
+
+/** D-128: savatdan butunlay o'chirishda diskdagi faylni olib tashlash (yo'l `UPLOAD_DIR` ichida bo'lsa). */
+export async function removeStoredFile(f: { storageKey: string }): Promise<void> {
+  const full = path.join(uploadDir(), f.storageKey);
+  if (!full.startsWith(uploadDir() + path.sep)) return;
+  await unlink(full).catch(() => undefined);
 }
 
 export async function readStoredFile(f: { storageKey: string }): Promise<Buffer> {

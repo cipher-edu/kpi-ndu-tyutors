@@ -8,17 +8,18 @@ import { currentQuarter, tutorNormProgress } from "@/server/visits";
 import { NormProgress } from "@/components/visits/NormProgress";
 import { TutorVisitsSection } from "@/components/visits/TutorVisitsSection";
 import { fetchTutorVisits } from "@/components/visits/tutorVisits.server";
-import { loadVisitModal } from "@/components/visits/visitModal.server";
+import { loadModalAct, loadVisitModal, visitModalLinks } from "@/components/visits/visitModal.server";
 import { VisitModal } from "@/components/visits/VisitModal";
-import { hrefWith } from "@/components/tutors/list";
 import { assignGroupAction, refreshTutorAction, unassignGroupAction } from "./actions";
 import { HemisRefresh } from "@/components/hemis/HemisRefresh";
 import { getTutor, type TutorDto } from "@/server/org/tutors";
 import { getStudentRegistry, type RegistryRow } from "@/server/students/registry";
 import { Alert, Avatar, Badge, cn, LinkTabs, controlClasses, PageHeader, Pagination, StatCard, Table, formatDate, formatNumber, type Column, formatScore, formatPercent } from "@/components/ui";
 import { DataMeta } from "@/components/dashboard/PageBits";
+import { ParentContacts } from "@/components/parents/ParentContacts";
 import { effectiveGpaSql } from "@/server/monitoring";
 import { lastSync, PAGE_SOURCES } from "@/components/dashboard/freshness.server";
+import { TutorRiskPanel } from "@/components/students/TutorRiskPanel";
 
 export const metadata: Metadata = { title: "Tyutor kartochkasi" };
 export const dynamic = "force-dynamic";
@@ -155,6 +156,9 @@ export default async function TutorPage({ params, searchParams }: { params: Prom
   const path = `/tutors/${t.id}`;
   const tv = hasPermission(ctx, "visits.read") ? await fetchTutorVisits(ctx, t.id, visitsTab ? sp : {}) : null;
   const vm = sp.visit && tv ? await loadVisitModal(ctx, sp.visit, visitsTab ? tv.queue : { tutorId: t.id }) : null;
+  // D-127: modal tablari (`?visit=<id>&view=act` — akt ilova ichida).
+  const vmLinks = vm ? visitModalLinks(path, sp, vm.nextId, "view") : null;
+  const vmAct = vmLinks ? await loadModalAct(ctx, vm, vmLinks.tabs.value) : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -204,7 +208,7 @@ export default async function TutorPage({ params, searchParams }: { params: Prom
         />
       ) : null}
 
-      {vm ? <VisitModal data={vm} closeHref={hrefWith(path, sp, { visit: undefined })} nextHref={vm.nextId ? hrefWith(path, sp, { visit: vm.nextId }) : null} /> : null}
+      {vm && vmLinks ? <VisitModal data={vm} closeHref={vmLinks.closeHref} nextHref={vmLinks.nextHref} tabs={vmLinks.tabs} act={vmAct} /> : null}
 
       {visitsTab && tv ? (
         <TutorVisitsSection data={tv} path={path} sp={sp} />
@@ -216,6 +220,16 @@ export default async function TutorPage({ params, searchParams }: { params: Prom
         <Alert tone="info">
           Bu tyutorga hali guruh va talabalar biriktirilmagan. Tyutor HEMIS login/paroli bilan ERP&apos;ga kirganda uning guruhlari va talabalari HEMIS&apos;dan avtomatik yuklanadi. Yoki admin quyida guruhni qo&apos;lda biriktirishi mumkin.
         </Alert>
+      ) : null}
+
+      {hasPermission(ctx, "students.read") ? (
+        // D-126: ota-ona bilan aloqa jurnali — tyutor yozuvlari (joriy chorak; KPI `parents.contacts_count`).
+        <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-5" aria-labelledby="sec-parents">
+          <h2 id="sec-parents" className="m-0 text-base font-semibold text-fg">
+            Ota-onalar bilan aloqalar{cq ? <span className="ml-2 text-sm font-normal text-muted">{cq.name}</span> : null}
+          </h2>
+          <ParentContacts tutorId={t.id} from={cq?.startsOn} to={cq?.endsOn} />
+        </section>
       ) : null}
 
       <section className="flex flex-col gap-3" aria-labelledby="sec-g">
@@ -245,6 +259,9 @@ export default async function TutorPage({ params, searchParams }: { params: Prom
           <p className="text-sm text-muted">Guruh biriktirilmagan.</p>
         )}
       </section>
+
+      {/* D-125: xavfli talabalar va yashash ma'lumoti to'ldirilmaganlar */}
+      <TutorRiskPanel tutorId={t.id} />
 
       {norm && cq ? (
         <section className="flex flex-col gap-3" aria-labelledby="sec-norm" id="norma">

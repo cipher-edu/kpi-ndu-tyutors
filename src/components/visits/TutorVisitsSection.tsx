@@ -86,7 +86,7 @@ export function TutorVisitsSection({ data: d, path, sp }: { data: TutorVisitsDat
 
       <div className="flex flex-col gap-2">
         <div className="overflow-x-auto rounded-card border border-line bg-surface">
-          <TutorVisitsTable rows={d.items} filtered={d.filtered || d.status !== "all"} />
+          <TutorVisitsTable rows={d.items} filtered={d.filtered || d.status !== "all"} acts={d.acts} />
         </div>
         {d.total > 0 ? <Pagination path={path} sp={base} page={d.page} size={d.size} total={d.total} /> : null}
       </div>

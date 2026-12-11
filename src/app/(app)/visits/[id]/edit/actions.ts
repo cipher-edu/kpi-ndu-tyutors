@@ -50,7 +50,7 @@ export async function deleteVisitAction(_prev: VisitFormState, form: FormData): 
     await deleteVisit(actor, id, formNum(form.get("version")) ?? undefined, String(form.get("reason") ?? ""), await getRequestInfo());
     // revalidatePath YO'Q: joriy sahifa (/edit) qayta render bo'lsa o'chirilgan tashrif → 404 va klient yo'naltirishi ishlamaydi.
     // /visits — force-dynamic, klient `router.push` + `refresh` yangi ma'lumotni oladi.
-    return { ok: true, message: "Tashrif o'chirildi", at: Date.now() };
+    return { ok: true, message: "Tashrif savatga o'tkazildi (Savat sahifasidan tiklash mumkin)", at: Date.now() };
   } catch (e) {
     return fail(e);
   }

@@ -5,15 +5,15 @@ import { useRouter } from "next/navigation";
 import { Alert, Badge, Button, Input, Textarea, cn, formatDateTime, formatFileSize, formatNumber } from "@/components/ui";
 import type { ActionState } from "@/app/(app)/kpi/my/actions";
 import type { SubmissionDto } from "@/server/kpi/submissions";
+import { checkFile, EVIDENCE_MAX_MB, EVIDENCE_TYPES_TEXT, FILE_TITLE_MAX, MAX_FILES_PER_APPEAL } from "@/server/kpi/evidence-rules";
 
 /*
  * D-123 · Yakuniy natijadan keyingi e'tiroz: tyutor natija e'lon qilingandan N kun ichida mezon bo'yicha sabab (≥ 20 belgi)
- * + ≤ 4 fayl (≤ 5 MB, tavsif majburiy) bilan e'tiroz beradi; komissiya raisi M kun ichida qanoatlantiradi (yangi ball) yoki rad etadi.
+ * + ≤ 5 fayl (D-129: ≤ 2 MB, tavsif ixtiyoriy — standart asl nom) bilan e'tiroz beradi; komissiya raisi M kun ichida qanoatlantiradi (yangi ball) yoki rad etadi.
  * Qoralama → fayllar → yuborish. Yuborilgach o'zgartirib bo'lmaydi.
  */
 type Act = (prev: ActionState, form: FormData) => Promise<ActionState>;
-const MAX_BYTES = 5 * 1024 * 1024;
-const MAX_FILES = 4;
+const MAX_FILES = MAX_FILES_PER_APPEAL;
 
 export function AppealForm({
   periodId,
@@ -54,14 +54,17 @@ export function AppealForm({
 
   async function upload(f: File) {
     if (!appeal) return;
-    if (f.size > MAX_BYTES) return setFileMsg({ tone: "danger", text: "Fayl 5 MB dan katta" });
-    if (desc.trim().length < 3) return setFileMsg({ tone: "danger", text: "Avval fayl tavsifini yozing (kamida 3 belgi)" });
+    const chk = checkFile({ name: f.name, size: f.size, type: f.type });
+    if (!chk.ok) {
+      if (fileRef.current) fileRef.current.value = "";
+      return setFileMsg({ tone: "danger", text: chk.code === "too_large" && chk.compressible ? `Fayl ${EVIDENCE_MAX_MB} MB dan katta — rasmni kichraytirib qayta tanlang` : chk.message });
+    }
     setUploading(true);
     setFileMsg(null);
     try {
       const fd = new FormData();
       fd.set("file", f);
-      fd.set("description", desc.trim());
+      if (desc.trim()) fd.set("title", desc.trim());
       const res = await fetch(`/api/v1/kpi/submissions/${appeal.id}/files`, { method: "POST", body: fd, headers: { "x-requested-with": "fetch" } });
       const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
       if (!res.ok) setFileMsg({ tone: "danger", text: body?.error?.message ?? "Faylni yuklab bo'lmadi" });
@@ -184,8 +187,8 @@ export function AppealForm({
               {canEdit && files.length < MAX_FILES ? (
                 <div className="flex flex-col gap-2">
                   <label className="flex flex-col gap-1 text-xs text-muted">
-                    Fayl tavsifi (majburiy, 3–300 belgi)
-                    <Input value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={300} placeholder="masalan: tadbir bayonnomasi" />
+                    Fayl tavsifi (ixtiyoriy, standart — fayl nomi)
+                    <Input value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={FILE_TITLE_MAX} placeholder="masalan: tadbir bayonnomasi" />
                   </label>
                   <input
                     ref={fileRef}
@@ -199,7 +202,7 @@ export function AppealForm({
                       if (f) void upload(f);
                     }}
                   />
-                  <span className="text-2xs text-subtle">PDF, JPG, PNG, WebP, DOCX, XLSX · har biri ≤ 5 MB · ko&apos;pi bilan {MAX_FILES} ta</span>
+                  <span className="text-2xs text-subtle">{EVIDENCE_TYPES_TEXT} · har biri ≤ {EVIDENCE_MAX_MB} MB · ko&apos;pi bilan {MAX_FILES} ta</span>
                 </div>
               ) : null}
               {fileMsg ? <span role="status" className={cn("text-sm", fileMsg.tone === "success" ? "text-success-fg" : "text-danger-fg")}>{fileMsg.text}</span> : null}

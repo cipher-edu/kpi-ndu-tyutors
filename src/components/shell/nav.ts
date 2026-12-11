@@ -60,6 +60,8 @@ export const NAV: readonly NavGroupDef[] = [
       { id: "students-unassigned", label: "studentsUnassigned", href: "/students/unassigned", icon: "alert", perm: "students.read", roles: STAFF },
       { id: "monitoring", label: "monitoring", href: "/monitoring/students", match: "/monitoring", icon: "activity", perm: "monitoring.read" },
       { id: "visits", label: "visits", tutorLabel: "visitsMine", href: "/visits", icon: "mapPin", perm: "visits.read" },
+      // D-126: tyutor marshruti (normasi bajarilmagan talabalar, xarita, xonadon klasterlari).
+      { id: "visits-route", label: "visitsRoute", href: "/visits/route", icon: "mapPin", perm: "visits.create", roles: ["tutor"] },
       { id: "applications", label: "applications", tutorLabel: "applicationsMine", href: "/applications", icon: "mail", perm: "applications.read" },
     ],
   },
@@ -102,6 +104,8 @@ export const NAV: readonly NavGroupDef[] = [
       { id: "settings", label: "settings", href: "/settings/features", match: "/settings", icon: "settings", perm: "settings.manage" },
       // Dekan: sozlamalardan faqat foydalanuvchilar ro'yxati (o'qish, scope) — UX §1.2
       { id: "settings-users", label: "users", href: "/settings/users", icon: "userCheck", perm: "users.read", roles: ["dean"] },
+      // D-128: savat — o'chirilgan yozuvlar (o'ziniki; superadmin/admin — hammasi), badge — soni.
+      { id: "trash", label: "trash", href: "/trash", icon: "trash", perm: ["visits.create", "kpi.evidence.manage_own", "kpi.models.manage"] },
       { id: "help", label: "help", href: "/help", icon: "help" },
     ],
   },

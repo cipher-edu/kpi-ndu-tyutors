@@ -57,6 +57,10 @@ export const kpiModelVersions = pgTable(
     modelHash: text("model_hash"),
     publishedAt: tstz("published_at"),
     publishedBy: uuid("published_by"),
+    /** D-128: qoralama savatga tushganda — kim va sabab (model ham birga o'chgan bo'lsa `deletedWithModel`). */
+    deletedBy: uuid("deleted_by"),
+    deletedReason: text("deleted_reason"),
+    deletedWithModel: boolean("deleted_with_model").notNull().default(false),
     ...editable,
   },
   (t) => [

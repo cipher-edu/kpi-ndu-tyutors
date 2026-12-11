@@ -15,6 +15,7 @@ export const NOTIFY_TYPES = [
   "dean.daily_digest",
   "leadership.weekly_digest",
   "monitoring.alert",
+  "student.risk_red",
 ] as const;
 export type NotifyType = (typeof NOTIFY_TYPES)[number];
 
@@ -33,6 +34,7 @@ export const NOTIFY_TYPE_META: Record<NotifyType, NotifyTypeMeta> = {
   "kpi.appeal_decided": { label: "E'tiroz natijasi", description: "Yakuniy KPI natijasiga bergan e'tirozingiz ko'rib chiqilganda.", roles: ["tutor"], kind: "returned" },
   "dean.daily_digest": { label: "Fakultet kunlik xulosasi", description: "Fakultet bo'yicha qisqa kunlik xulosa (davomat, tashriflar, navbat).", roles: ["dean"], kind: "digest" },
   "leadership.weekly_digest": { label: "Haftalik xulosa", description: "Universitet bo'yicha haftalik qisqa xulosa.", roles: ["leadership"], kind: "digest" },
+  "student.risk_red": { label: "Xavfli talabalar (qizil zona)", description: "Tungi hisobdan keyin: talabangiz xavf balli bo'yicha qizil zonaga o'tganda.", roles: ["tutor"], kind: "attendance" },
   "monitoring.alert": { label: "Monitoring ogohlantirishlari", description: "Sinxron xatosi, HEMIS 401/403, disk/yuklash, /api/health, 5xx.", roles: ["superadmin"], kind: "monitoring", urgent: true },
 };
 
@@ -150,6 +152,16 @@ export function renderNotification(type: NotifyType, p: Record<string, unknown>)
         `Ko'rib chiqish kutayotgan KPI dalillari: ${num(p.pendingKpi)}`,
       ];
       return { title: `Haftalik xulosa (${str(p.week, 12)})`, body: lines.join("\n"), link: "/dashboard/overview", dedupeKey: dk ?? `lead_week:${str(p.week, 12)}` };
+    }
+    case "student.risk_red": {
+      const n = num(p.count);
+      const names = Array.isArray(p.names) ? p.names.map((x) => str(x, 80)).filter(Boolean).slice(0, 5) : [];
+      return {
+        title: `${n} ta talabangiz qizil (yuqori xavf) zonaga o'tdi`,
+        body: names.length ? `${names.join(", ")}${n > names.length ? ` va yana ${n - names.length} ta` : ""}. Omillar talaba kartasida.` : "Omillar talaba kartasida.",
+        link: "/students?risk=red&sort=risk_desc",
+        dedupeKey: dk ?? `risk_red:${str(p.day, 10)}`,
+      };
     }
     case "monitoring.alert": {
       return { title: str(p.title, 160) || "Monitoring ogohlantirishi", body: str(p.body, 400) || null, link: "/settings/monitoring", dedupeKey: dk };

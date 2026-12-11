@@ -109,3 +109,6 @@ export {
   type NormCell,
 } from "./norms-calc";
 export { visitHistory, pendingCountsByTutor, type VisitHistoryItem } from "./panel";
+export { checkOfflineRecordedAt, OFFLINE_MAX_DELAY_MS, OFFLINE_REVIEW_FLAG } from "./offline";
+export { ensureVisitActs, getActView, verifyAct, actNumberOf, actNumbersFor, type ActView, type ActPlace, type ActStudent, type ActVerification, type ActStatus } from "./acts";
+export { tutorRoutePlan, type RoutePlan, type RoutePlanStudent } from "./route";

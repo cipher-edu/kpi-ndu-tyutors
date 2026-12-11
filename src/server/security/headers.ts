@@ -105,6 +105,9 @@ export function buildCsp(nonce: string, opts: { dev: boolean; maps?: boolean }):
     // birinchi ochilgan sahifaniki bo'lib qoladi — aks holda /dashboard → /visits/[id] o'tishda vidjet "bloklangan" chiqadi.
     ["frame-src", [...(m ? m.frame : []), ...YANDEX_MAPS_CSP.widgetFrame]],
     ["child-src", [...(m ? m.frame : []), ...YANDEX_MAPS_CSP.widgetFrame]],
+    // D-126: PWA — service worker (`/sw.js`) va manifest faqat o'z domenidan (worker-src aks holda child-src'ga tushadi).
+    ["worker-src", ["'self'"]],
+    ["manifest-src", ["'self'"]],
     ["frame-ancestors", ["'none'"]],
     ["base-uri", ["'self'"]],
     ["form-action", ["'self'"]],

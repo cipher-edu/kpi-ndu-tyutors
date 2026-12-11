@@ -30,12 +30,14 @@ export async function autoReviewVisits(visitIds: string[], now = new Date()): Pr
   if (!ids.length) return { approved: 0, pending: 0 };
   const settings = await getAutoApproveSettings();
   const res = await db.execute(sql`
-    select v.id, v.geo_lat, v.geo_lng, v.geo_accuracy_m, v.photo_required, v.geo_flags, s.geo_lat s_lat, s.geo_lng s_lng,
+    select v.id, v.geo_lat, v.geo_lng, v.geo_accuracy_m, v.photo_required, v.geo_flags, v.offline_recorded_at, coalesce(sl.geo_lat, s.geo_lat) s_lat, coalesce(sl.geo_lng, s.geo_lng) s_lng,
       (select count(*)::int from visit_files vf join files f on f.id = vf.file_id and f.deleted_at is null
         where vf.visit_id = v.id and vf.kind = 'photo' and vf.source = 'live_camera') live_photos,
-      (select coalesce(jsonb_agg(distinct x), '[]'::jsonb) from visit_files vf cross join lateral jsonb_array_elements_text(coalesce(vf.capture_flags, '[]'::jsonb)) x
+      (select coalesce(jsonb_agg(distinct x), '[]'::jsonb) from visit_files vf join files f on f.id = vf.file_id and f.deleted_at is null -- D-128: savatdagi fayl hisoblanmaydi
+        cross join lateral jsonb_array_elements_text(coalesce(vf.capture_flags, '[]'::jsonb)) x
         where vf.visit_id = v.id) capture_flags
       from visits v join students s on s.id = v.student_id
+      left join student_living sl on sl.student_id = s.id -- D-125: ERP yashash nuqtasi ustun
      where v.id in (${sql.join(
        ids.map((x) => sql`${x}::uuid`),
        sql`, `,
@@ -55,6 +57,7 @@ export async function autoReviewVisits(visitIds: string[], now = new Date()): Pr
         livePhotos: Number(r.live_photos ?? 0),
         geoFlags: Array.isArray(r.geo_flags) ? (r.geo_flags as string[]) : [],
         captureFlags: Array.isArray(r.capture_flags) ? (r.capture_flags as string[]) : [],
+        offlineSync: r.offline_recorded_at != null,
       },
       settings,
     );
@@ -65,6 +68,8 @@ export async function autoReviewVisits(visitIds: string[], now = new Date()): Pr
     if (e.approve) approved++;
     else pending++;
   }
+  // D-126: qabul qilingan tashrifga akt (raqam + QR) avtomatik beriladi.
+  if (approved) await import("./acts").then((m) => m.ensureVisitActs(ids)).catch(() => undefined);
   return { approved, pending };
 }
 
@@ -164,6 +169,8 @@ export async function reviewVisits(actor: Actor, input: unknown, meta: RequestMe
     await audit(actor, { action: "visit.review", entity: "visit", entityId: r.id, facultyId: r.facultyId, before: { status: prev, reviewed: !!r.reviewedBy }, after: { status: decision, note } }, meta);
     updated++;
   }
+  // D-126: qabul qilinganlarga akt (rad etilganda mavjud akt "bekor" ko'rinadi — holat tashrifdan hisoblanadi).
+  if (decision === "approved" && updated) await import("./acts").then((m) => m.ensureVisitActs(rows.map((r) => r.id))).catch(() => undefined);
   return { updated, skipped };
 }
 

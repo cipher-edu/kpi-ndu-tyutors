@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePageUser } from "@/server/auth";
 import { getVisit, livingOptions, VISIT_EDIT_EXPIRED, VISIT_TEXT_MAX } from "@/server/visits";
-import { Card, EmptyState, formatNumber, PageHeader } from "@/components/ui";
+import { Alert, Card, EmptyState, formatNumber, PageHeader } from "@/components/ui";
 import { VisitForm } from "@/components/visits/VisitForm";
 import { DeleteVisitForm } from "@/components/visits/DeleteVisitForm";
 import { tashkentLocal } from "@/components/visits/time";
@@ -57,7 +57,14 @@ export default async function EditVisitPage({ params }: { params: Promise<{ id: 
         edit={{ id: v.id, version: v.version, studentName: v.studentName, visitedAtLocal: tashkentLocal(v.visitedAt), kind: v.kind, result: v.result, note: v.note, geoLabel, livingCheck: v.livingCheck }}
       />
       <Card title="Tashrifni o'chirish" id="delete">
-        <DeleteVisitForm id={v.id} version={v.version} action={deleteVisitAction} />
+        {/* D-128: o'chirilgan tashrif savatga tushadi; tasdiqlangan/rad etilgan tashrif o'chirilmaydi. */}
+        {v.canDelete ? (
+          <DeleteVisitForm id={v.id} version={v.version} action={deleteVisitAction} />
+        ) : (
+          <div data-testid="visit-delete-locked">
+            <Alert tone="neutral">Tasdiqlangan/rad etilgan hujjatni o&apos;chirib bo&apos;lmaydi.</Alert>
+          </div>
+        )}
       </Card>
     </div>
   );

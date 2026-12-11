@@ -86,6 +86,7 @@ const SECRET_OF: Record<IntegrationViewKey, IntegrationSecretKey> = {
   smtp: "smtp",
   ai: "ai.api_key",
   yandex_maps: "yandex.maps",
+  yandex_geocoder: "yandex.geocoder",
 };
 const OAUTH_PORTAL: Partial<Record<IntegrationViewKey, "employee" | "student">> = { hemis_oauth_employee: "employee", hemis_oauth_student: "student" };
 
@@ -141,6 +142,10 @@ export async function writeIntegration(actor: Actor, rawKey: string, input: Writ
   // D-118: Yandex JS API kaliti — UUID shakli (skript URL'iga qo'yiladi; boshqa shakl rad).
   if (key === "yandex_maps" && "secret" in input && !YANDEX_KEY_RE.test(input.secret)) {
     throw new ValidationError(undefined, { secret: "Yandex JS API kaliti shakli: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" });
+  }
+  // D-127: Yandex Geocoder HTTP API kaliti — ham UUID shakli (so'rov URL'iga qo'yiladi).
+  if (key === "yandex_geocoder" && "secret" in input && !YANDEX_KEY_RE.test(input.secret)) {
+    throw new ValidationError(undefined, { secret: "Yandex Geocoder kaliti shakli: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" });
   }
 
   if ("clientId" in input) {
@@ -220,7 +225,7 @@ export async function testIntegration(actor: Actor, rawKey: string, meta: Reques
   const secretKey = SECRET_OF[key];
   const cur = await viewOf(key);
 
-  if (key === "telegram" || key === "smtp" || key === "ai" || key === "yandex_maps") {
+  if (key === "telegram" || key === "smtp" || key === "ai" || key === "yandex_maps" || key === "yandex_geocoder") {
     const message = cur.configured ? "Bu integratsiya uchun ulanish tekshiruvi hozircha mavjud emas" : "Sozlanmagan";
     return { ...cur, lastCheck: { at: new Date().toISOString(), ok: false, ms: null, message } };
   }

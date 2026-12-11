@@ -5,6 +5,7 @@ import { shellStringsFor } from "@/components/shell/strings";
 import { requirePageUser } from "@/server/auth";
 import { accessFor } from "@/server/rbac";
 import { getShellData } from "@/components/shell/data.server";
+import { PwaClient } from "@/components/pwa/PwaClient";
 
 /**
  * Ilova qobig'i (F1, DESIGN §8): sessiya → RBAC + flag bo'yicha menyu → `AppShell`.
@@ -36,6 +37,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       logoutAction="/api/auth/logout"
     >
       {children}
+      {/* D-126: service worker + internetsiz tashrif navbatini avtomatik yuborish */}
+      <PwaClient userId={session.userId} />
     </AppShell>
   );
 }

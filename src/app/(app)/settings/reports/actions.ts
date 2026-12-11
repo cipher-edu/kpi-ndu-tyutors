@@ -23,3 +23,19 @@ export async function saveOfficialSettingsAction(form: FormData): Promise<void> 
   }
   redirect(target);
 }
+
+/** D-127: akt raqamidagi fakultet qisqa kodlari (`app_settings['visits.act_codes']`) — mantiq `@/server/visits/acts-codes` da. */
+export async function saveActCodesAction(form: FormData): Promise<void> {
+  const ctx = await requirePageUser("settings.manage", "/settings/reports");
+  const input: Record<string, string> = {};
+  for (const [k, v] of form.entries()) if (k.startsWith("code:") && typeof v === "string") input[k.slice(5)] = v;
+  let target = "/settings/reports?ok=codes#act-codes";
+  try {
+    const { saveFacultyActCodes } = await import("@/server/visits/acts-codes");
+    await saveFacultyActCodes(ctx, input, await getRequestInfo());
+  } catch (e) {
+    const msg = e instanceof AppError ? e.message : "Kutilmagan xato. Qayta urinib ko'ring.";
+    target = `/settings/reports?err=${encodeURIComponent(msg.slice(0, 200))}#act-codes`;
+  }
+  redirect(target);
+}

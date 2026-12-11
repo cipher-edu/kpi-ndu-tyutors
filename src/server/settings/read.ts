@@ -49,7 +49,7 @@ export async function listFeatureFlags(): Promise<FeatureFlagView[]> {
   });
 }
 
-export type IntegrationViewKey = "hemis_oauth_employee" | "hemis_oauth_student" | "hemis_api" | "telegram" | "smtp" | "ai" | "yandex_maps";
+export type IntegrationViewKey = "hemis_oauth_employee" | "hemis_oauth_student" | "hemis_api" | "telegram" | "smtp" | "ai" | "yandex_maps" | "yandex_geocoder";
 
 export type IntegrationView = {
   key: IntegrationViewKey;
@@ -73,6 +73,8 @@ const SPEC: { key: IntegrationViewKey; secret: IntegrationSecretKey; envSecret?:
   { key: "ai", secret: "ai.api_key" },
   /** D-118: Yandex Maps JS API 2.1 kaliti (DB > env `YANDEX_MAPS_API_KEY`). Brauzerga faqat xarita yuklash uchun beriladi. */
   { key: "yandex_maps", secret: "yandex.maps", envSecret: "YANDEX_MAPS_API_KEY" },
+  /** D-127: Yandex Geocoder HTTP API (ixtiyoriy) — akt uchun tashrif nuqtasi manzili, server-side; env zaxirasi yo'q. */
+  { key: "yandex_geocoder", secret: "yandex.geocoder" },
 ];
 
 /** Sync xato kodi → token holati (B2 `HemisError.code`). */

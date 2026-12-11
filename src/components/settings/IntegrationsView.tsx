@@ -208,6 +208,13 @@ export function IntegrationsView({ items, hemis, callbacks, portals, apiBaseUrl,
           canWrite={canWrite}
           note="Bepul tarif: 100 so'rov/sutka — shuning uchun JS API faqat tashrif kiritish formasida ishlatiladi; tafsilot va boshqa sahifalarda (va JS API xato/limitda) kalitsiz bepul Yandex xarita vidjeti. Kalit brauzerga xarita yuklash uchun beriladi — Yandex JS kaliti mohiyatan ochiq, shuning uchun developer.tech.yandex.ru kabinetida kalitga HTTP Referer cheklovi (faqat ilova domeni) qo'yilishi SHART. Zaxira: env YANDEX_MAPS_API_KEY. Kalitsiz ham bepul vidjet ishlaydi."
         />
+        <SimpleCard
+          n="6"
+          title="Yandex Geocoder (ixtiyoriy)"
+          it={by("yandex_geocoder")}
+          canWrite={canWrite}
+          note="Tashrif aktidagi «Tashrif nuqtasining manzili» (teskari geokodlash) uchun. Server so'rovi faqat akt birinchi ochilganda, natija tashrifga bir marta saqlanadi (timeout 5 s). Kalit yo'q bo'lsa koordinatalar tashqariga yuborilmaydi va aktda «manzil avtomatik aniqlanmadi» deb yoziladi. Boshqa geokoder ishlatilmaydi."
+        />
       </div>
     </div>
   );

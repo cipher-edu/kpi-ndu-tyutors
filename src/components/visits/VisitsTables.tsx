@@ -11,6 +11,7 @@ import { KIND_LABEL } from "./StudentVisits";
 import { REVIEW_FLAG_LABEL, REVIEW_STATUS_LABEL, REVIEW_STATUS_TONE } from "./labels";
 import { BULK_FORM_ID, SelectAllBox } from "./ReviewControls";
 import { useVisitModal } from "./VisitModalShell";
+import { ActLinkCell } from "./ActLinkCell";
 
 /*
  * Tashriflar jadvallari (people-visits). Ma'lumot — B3 DTO'lari (`VisitDto`, `VisitsByTutorRow`), real ERP `visits`.
@@ -128,6 +129,7 @@ export function VisitsTable({
   caption = "Barcha tashriflar",
   canCreate = false,
   selectable = false,
+  acts = {},
 }: {
   rows: VisitDto[];
   sort: string | null;
@@ -138,6 +140,8 @@ export function VisitsTable({
   canCreate?: boolean;
   /** D-120: ommaviy qabul uchun belgilash ustuni (`form="visits-bulk"`). */
   selectable?: boolean;
+  /** D-127: qabul qilingan tashrif id → akt raqami ("Hujjat" ustuni). */
+  acts?: Record<string, string>;
 }) {
   const { update } = useUrlUpdate();
   // D-124: qator / sana / "Batafsil" → tashrif modali (`?visit=<id>`), sahifadan chiqmasdan.
@@ -235,6 +239,8 @@ export function VisitsTable({
       cell: (v) =>
         v.photoCount || v.actCount ? <span className="te-num whitespace-nowrap">{[v.photoCount ? `Foto ${formatNumber(v.photoCount)}` : null, v.actCount ? `Akt ${formatNumber(v.actCount)}` : null].filter(Boolean).join(" · ")}</span> : <span className="text-subtle">—</span>,
     },
+    // D-127: "Hujjat" — qabul qilingan tashrif akti modalning "Akt" tabida.
+    { id: "act", header: "Hujjat", minWidth: 140, cell: (v) => <ActLinkCell v={v} number={acts[v.id]} /> },
     { id: "source", header: "Manba", cell: (v) => (v.source === "hemis" ? "HEMIS" : "ERP") },
     // HEMIS push (flag `visits.push_to_hemis`) yoqilmagan — ustun bo'sh bo'lsa joy egallamaydi (Amallar ko'rinadi).
     ...(rows.some((v) => v.hemisPushStatus) ? [pushColumn] : []),
@@ -249,9 +255,16 @@ export function VisitsTable({
               <Link href={`/visits/${v.id}/edit`} onClick={stop} className="rounded px-1.5 py-1 text-sm text-link hover:underline" aria-label={`Tahrirlash: ${v.studentName}`}>
                 Tahrirlash
               </Link>
-              <Link href={`/visits/${v.id}/edit#delete`} onClick={stop} className="rounded px-1.5 py-1 text-sm text-danger-fg hover:underline" aria-label={`O'chirish: ${v.studentName}`}>
-                O&apos;chirish
-              </Link>
+              {/* D-128: tasdiqlangan/rad etilgan tashrif o'chirilmaydi (server ham 409). */}
+              {v.canDelete ? (
+                <Link href={`/visits/${v.id}/edit#delete`} onClick={stop} className="rounded px-1.5 py-1 text-sm text-danger-fg hover:underline" aria-label={`O'chirish: ${v.studentName}`}>
+                  O&apos;chirish
+                </Link>
+              ) : (
+                <span className="cursor-not-allowed rounded px-1.5 py-1 text-sm text-subtle" title="Tasdiqlangan/rad etilgan hujjatni o'chirib bo'lmaydi" aria-disabled="true">
+                  O&apos;chirish
+                </span>
+              )}
             </>
           ) : (
             <Link href={modal.hrefFor(v.id)} scroll={false} onClick={openLink} className="rounded px-1.5 py-1 text-sm text-link hover:underline">

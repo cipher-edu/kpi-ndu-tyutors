@@ -2,7 +2,7 @@ import "server-only";
 import type { RbacContext } from "@/server/auth";
 import { parseListQuery } from "@/server/http/query";
 import { hasPermission } from "@/server/rbac";
-import { currentQuarter, listNormYears, listVisits, tutorNormProgress, VISIT_LIST_OPTIONS, type TutorNormProgress, type VisitDto } from "@/server/visits";
+import { actNumbersFor, currentQuarter, listNormYears, listVisits, tutorNormProgress, VISIT_LIST_OPTIONS, type TutorNormProgress, type VisitDto } from "@/server/visits";
 import { one, oneOf, type SearchParams } from "@/components/tutors/list";
 import { ALL_TIME, type VisitQueue } from "./visitModal.server";
 import { REVIEW_TABS, type ReviewTab } from "./data.server";
@@ -28,6 +28,8 @@ export type TutorVisitsData = {
   pendingAll: number;
   filtered: boolean;
   queue: VisitQueue;
+  /** Tashrif akti raqami (faqat qabul qilinganlar; akt avtomatik yaratiladi) — "Hujjatni ko'rish". */
+  acts: Record<string, string>;
 };
 
 export async function fetchTutorVisits(ctx: RbacContext, tutorId: string, sp: SearchParams): Promise<TutorVisitsData | null> {
@@ -58,7 +60,10 @@ export async function fetchTutorVisits(ctx: RbacContext, tutorId: string, sp: Se
     listVisits(ctx, parseListQuery(new URLSearchParams({ "filter[tutorId]": tutorId, "filter[reviewStatus]": "pending", size: "1" }), VISIT_LIST_OPTIONS), ALL_TIME()).then((r) => r.total),
     statQ ? tutorNormProgress(tutorId, statQ.startsOn, statQ.endsOn).catch(() => null) : Promise.resolve(null),
   ]);
+  // D-127: xonadon a'zolari ham umumiy akt raqamini oladi (bitta so'rov).
+  const acts = await actNumbersFor(list.items.filter((v) => v.review.status === "approved").map((v) => v.id));
   return {
+    acts,
     status,
     counts: { all: counts4[0], pending: counts4[1], approved: counts4[2], rejected: counts4[3] },
     items: list.items,

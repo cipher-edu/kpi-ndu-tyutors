@@ -10,6 +10,8 @@ import { one, type SearchParams } from "@/components/tutors/list";
 import { VisitForm } from "@/components/visits/VisitForm";
 import { tashkentLocal } from "@/components/visits/time";
 import { createVisitAction } from "./actions";
+import { OfflineQueuePanel } from "@/components/visits/offline/OfflineQueuePanel";
+import { studentsWithoutLivingGeo } from "@/server/living";
 
 export const metadata: Metadata = { title: "Tashrif qo'shish" };
 export const dynamic = "force-dynamic";
@@ -46,6 +48,8 @@ export default async function NewVisitPage({ searchParams }: { searchParams: Pro
     cspNonce(),
     householdSuggestions(ctx).catch(() => ({})),
   ]);
+  // D-125: yashash nuqtasi hali yo'q talabalar (birinchi tashrifda GPS nuqtasini manzil sifatida saqlash taklifi).
+  const livingGeoMissing = [...(await studentsWithoutLivingGeo(students.map((s) => s.id)).catch(() => new Set<string>()))];
   if (!students.length) {
     return (
       <div className="flex flex-col gap-6">
@@ -58,10 +62,16 @@ export default async function NewVisitPage({ searchParams }: { searchParams: Pro
     );
   }
   const pre = one(sp, "student");
+  // D-126: "Bugungi marshrut"dan — xonadon talabalari (`?household=id,id`), faqat o'z talabalari.
+  const hh = (one(sp, "household") ?? "")
+    .split(",")
+    .filter((x) => UUID_RE.test(x) && x !== pre && students.some((s) => s.id === x))
+    .slice(0, HOUSEHOLD_MAX);
   const now = new Date();
   return (
     <div className="flex flex-col gap-6">
       {header}
+      <OfflineQueuePanel userId={ctx.userId} />
       <VisitForm
         action={createVisitAction}
         students={students}
@@ -75,8 +85,13 @@ export default async function NewVisitPage({ searchParams }: { searchParams: Pro
         photoRequired={photoRequired}
         maxBytes={uploadMaxBytes()}
         captureToken={issueCaptureToken(ctx.userId, CAPTURE_SCOPE_NEW, now)}
+        // D-126: internetsiz bir nechta tashrif uchun zaxira token'lar (har biri 24 soat; nonce har tashrifda boshqa).
+        spareCaptureTokens={Array.from({ length: 4 }, () => issueCaptureToken(ctx.userId, CAPTURE_SCOPE_NEW, now))}
+        userId={ctx.userId}
+        defaultHousehold={hh.length ? hh : undefined}
         householdSuggestions={suggestions}
         householdMax={HOUSEHOLD_MAX}
+        livingGeoMissing={livingGeoMissing}
       />
     </div>
   );

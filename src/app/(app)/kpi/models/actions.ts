@@ -86,7 +86,7 @@ export async function deleteDraftAction(f: FormData) {
   const modelId = str(f, "modelId");
   await runAction(safeBack(f.get("back"), "/kpi/models"), async () => {
     const r = await deleteDraftVersion(ctx, str(f, "versionId"));
-    return r.modelDeleted ? { ok: "Qoralama va model o'chirildi", next: "/kpi/models" } : { ok: "Qoralama o'chirildi", next: `/kpi/models/${modelId}` };
+    return r.modelDeleted ? { ok: "Qoralama va model savatga o'tkazildi", next: "/kpi/models" } : { ok: "Qoralama savatga o'tkazildi", next: `/kpi/models/${modelId}` };
   });
 }
 

@@ -10,6 +10,8 @@ export const SETTINGS_NAV: readonly SettingsNavItem[] = [
   // D-120: tashrif normalari (kategoriya × chorak), ball va avto-qabul sozlamalari (`settings.manage`; servis `kpi.models.manage` ham qabul qiladi).
   { id: "visit-norms", label: "Tashrif normalari", href: "/settings/visit-norms", icon: "mapPin", perm: "settings.manage" },
   // D-123: KPI mezonlari bo'yicha chorak normalari (nizom + ish beruvchi), tavsiya ball va e'tiroz muddatlari.
+  // D-125: erta ogohlantirish — talaba xavf balli omillari, chegaralar, zonalar (`settings.manage`).
+  { id: "risk-model", label: "Xavf modeli", href: "/settings/risk-model", icon: "alert", perm: "settings.manage" },
   { id: "kpi-norms", label: "KPI bajarish normalari", href: "/settings/kpi-norms", icon: "listChecks", perm: "kpi.models.manage" },
   { id: "integrations", label: "Integratsiyalar", href: "/settings/integrations", icon: "globe", perm: "integrations.read" },
   { id: "sync", label: "Sinxronlash va ma'lumot sifati", href: "/settings/sync", icon: "refresh", perm: "sync.run" },

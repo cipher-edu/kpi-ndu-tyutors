@@ -86,7 +86,7 @@ export function VisitFiles({ visitId, data, captureToken = null }: { visitId: st
       const res = await fetch(`/api/v1/visits/${visitId}/files/${f.id}`, { method: "DELETE", headers: { "x-requested-with": "fetch" } });
       const body = res.ok ? null : ((await res.json().catch(() => null)) as { error?: { message?: string } } | null);
       if (res.ok) {
-        setMsg({ tone: "success", text: "Fayl o'chirildi" });
+        setMsg({ tone: "success", text: "Fayl savatga o'tkazildi (Savat sahifasidan tiklash mumkin)" });
         router.refresh();
       } else setMsg({ tone: "danger", text: body?.error?.message ?? "Faylni o'chirib bo'lmadi" });
     } catch {
@@ -167,6 +167,11 @@ export function VisitFiles({ visitId, data, captureToken = null }: { visitId: st
       ) : (
         <p className="m-0 text-sm text-muted">Fayl biriktirilmagan.</p>
       )}
+      {data.deleteBlocked && data.items.length ? (
+        <p className="m-0 text-xs text-muted" data-testid="visit-files-locked">
+          {data.deleteBlocked}.
+        </p>
+      ) : null}
       {canPhoto || data.canAdd.act ? (
         <div className="flex flex-wrap items-center gap-2">
           {canPhoto && !camOpen ? (

@@ -29,11 +29,11 @@ export default defineConfig({
     timezoneId: "Asia/Tashkent",
   },
   projects: [
-    { name: "chromium", testIgnore: /visits-form\.spec\.ts$/ },
+    { name: "chromium", testIgnore: /visits-(form|d126)\.spec\.ts$/ },
     // D-119: tashrif formasi jonli kamerasi — FAQAT shu spec uchun Chromium soxta kamera (oqim) va avtomatik ruxsat oynasi.
     {
       name: "visits-camera",
-      testMatch: /visits-form\.spec\.ts$/,
+      testMatch: /visits-(form|d126)\.spec\.ts$/,
       use: { launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } },
     },
   ],

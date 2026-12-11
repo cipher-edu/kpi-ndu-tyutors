@@ -35,6 +35,13 @@ export async function runNightly(o: { trigger?: SyncTrigger; signal?: AbortSigna
   } catch (e) {
     console.warn(JSON.stringify({ level: "warn", event: "auth.links_verify_failed", code: e instanceof Error ? e.name : "error" }));
   }
+  // D-125: xavf balli — tungi sinxrondan keyin, FAQAT lokal baza (HEMIS so'rovisiz). Xato sinxron natijasini buzmaydi.
+  try {
+    const { runRiskScoring } = await import("../risk/service");
+    await runRiskScoring({ trigger: "nightly" });
+  } catch (e) {
+    console.warn(JSON.stringify({ level: "warn", event: "risk.score_failed", code: e instanceof Error ? e.name : "error" }));
+  }
   console.info(JSON.stringify({ level: "info", event: "sync.nightly_done", ok: out.filter((r) => r.ok).length, failed: out.filter((r) => !r.ok).map((r) => r.resource) }));
   return out;
 }

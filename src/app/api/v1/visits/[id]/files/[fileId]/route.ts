@@ -28,7 +28,8 @@ export const GET = apiRoute<P>(async ({ req, url, params, actor, requestId }) =>
   });
 });
 
-export const DELETE = apiRoute<P>(async ({ req, params, actor, requestId }) => {
-  await deleteVisitFile(actor, params.id, params.fileId, requestMeta(req, requestId));
+/** D-128: savatga (ixtiyoriy `?reason=`); tasdiqlangan/rad etilgan tashrif fayli — 409. */
+export const DELETE = apiRoute<P>(async ({ req, url, params, actor, requestId }) => {
+  await deleteVisitFile(actor, params.id, params.fileId, requestMeta(req, requestId), new Date(), url.searchParams.get("reason"));
   return noContent();
 });

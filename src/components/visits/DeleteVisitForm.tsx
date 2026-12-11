@@ -51,7 +51,7 @@ export function DeleteVisitForm({ id, version, action }: { id: string; version: 
           {state.message}
         </Alert>
       ) : null}
-      <FieldRow id="visit-delete-reason" label="Tashrif o'chiriladi. Bu amal KPI qamroviga ta'sir qiladi va jurnalga yoziladi. Sabab:" required error={err ?? undefined} hint="Kamida 5 belgi, ko'pi bilan 500.">
+      <FieldRow id="visit-delete-reason" label="Tashrif savatga o'tkaziladi (tiklash mumkin). Bu amal KPI qamroviga ta'sir qiladi va jurnalga yoziladi. Sabab:" required error={err ?? undefined} hint="Kamida 5 belgi, ko'pi bilan 500.">
         {(p) => <Textarea {...p} name="reason" rows={2} minLength={5} maxLength={500} invalid={!!err} autoFocus />}
       </FieldRow>
       <div className="flex flex-wrap items-center gap-2">

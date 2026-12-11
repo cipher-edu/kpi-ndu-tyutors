@@ -13,6 +13,11 @@ import { Suspense } from "react";
 import { Alert, Avatar, Badge, PageHeader, StatCard, Table, formatDateTime, formatNumber, type Column, formatScore, formatPercent } from "@/components/ui";
 import { DataMeta } from "@/components/dashboard/PageBits";
 import { lastSync, PAGE_SOURCES } from "@/components/dashboard/freshness.server";
+import { LivingBlock } from "@/components/students/LivingBlock";
+import { ParentContacts } from "@/components/parents/ParentContacts";
+import { RiskBlock } from "@/components/students/RiskBlock";
+import { db } from "@/db/client";
+import { sql } from "drizzle-orm";
 
 export const metadata: Metadata = { title: "Talaba kartochkasi" };
 export const dynamic = "force-dynamic";
@@ -149,6 +154,10 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
   const syncedAt = await lastSync(PAGE_SOURCES.student);
   const zone = await studentZone(s.id);
   const zoneName = (c: string | null) => (c ? (zone.options.find((o) => o.code === c)?.name ?? c) : null);
+  // D-125: avtomatik (xavf modeli) zona — `student_zones.set_by IS NULL`; qo'lda belgi ustun.
+  const zoneAuto = zone.erpCode
+    ? (((await db.execute(sql`select (set_by is null) auto from student_zones where student_id = ${s.id}`)) as unknown as { rows?: { auto: boolean }[] }).rows?.[0]?.auto ?? false)
+    : false;
 
   return (
     <div className="flex flex-col gap-6">
@@ -214,6 +223,8 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
         />
       </div>
 
+      <RiskBlock studentId={s.id} canConfigure={hasPermission(ctx, "settings.manage")} />
+
       <section className="rounded-card border border-danger/30 bg-surface p-5" aria-labelledby="sec-top-missed">
         <h2 id="sec-top-missed" className="mb-1 text-base font-semibold text-fg">Eng ko&apos;p qoldirilgan fanlar (nazorat)</h2>
         <p className="mb-3 text-xs text-muted">Fan va o&apos;qituvchi bo&apos;yicha, qoldirilgan soatlar kamayish tartibida · manba: HEMIS attendance-list</p>
@@ -241,13 +252,21 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
           <Field label="Ijtimoiy toifa" value={s.social} />
           <Field label="Yashash holati" value={s.living ?? "HEMIS'da ko'rsatilmagan"} />
           <Field label="Turar joy" value={s.accommodation ?? "HEMIS'da ko'rsatilmagan"} />
-          <Field label="Hudud (tashrif normasi)" value={zone.effective ? `${zoneName(zone.effective)}${zone.erpCode ? " · ERP belgisi" : " · HEMIS"}` : "Belgilanmagan"} />
+          <Field label="Hudud (tashrif normasi)" value={zone.effective ? `${zoneName(zone.effective)}${zone.erpCode ? (zoneAuto ? " · xavf modeli (avtomatik)" : " · ERP belgisi") : " · HEMIS"}` : "Belgilanmagan"} />
         </dl>
         {canSetZone(ctx) ? (
           <div className="mt-4 border-t border-line-subtle pt-4">
             <ZoneForm action={setZoneAction} options={zone.options} studentId={s.id} value={zone.erpCode} />
           </div>
         ) : null}
+      </section>
+
+      <LivingBlock actor={ctx} studentId={s.id} />
+
+      {/* D-126: ota-ona bilan aloqa jurnali (talaba scope'i; telefon — read_sensitive + audit) */}
+      <section className="rounded-card border border-line bg-surface p-5" aria-labelledby="sec-parents">
+        <h2 id="sec-parents" className="mb-3 text-base font-semibold text-fg">Ota-ona bilan aloqa jurnali</h2>
+        <ParentContacts studentId={s.id} />
       </section>
 
       <section className="flex flex-col gap-3" aria-labelledby="sec-contract">

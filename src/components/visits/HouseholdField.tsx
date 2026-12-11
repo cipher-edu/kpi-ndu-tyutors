@@ -19,6 +19,7 @@ export function HouseholdField({
   max,
   disabled,
   error,
+  initial,
 }: {
   students: VisitFormStudent[];
   primaryId: string;
@@ -28,8 +29,10 @@ export function HouseholdField({
   max: number;
   disabled: boolean;
   error?: string;
+  /** D-126: "Bugungi marshrut"dan oldindan tanlangan xonadon talabalari. */
+  initial?: string[];
 }) {
-  const [ids, setIds] = useState<string[]>([]);
+  const [ids, setIds] = useState<string[]>(() => (initial ?? []).slice(0, max));
   const [q, setQ] = useState("");
   const byId = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
   const chosen = ids.filter((id) => id !== primaryId && byId.has(id));

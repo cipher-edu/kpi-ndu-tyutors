@@ -5,6 +5,7 @@ import { Badge, EmptyState, formatDateTime, formatNumber, StatusPill, Table, typ
 import type { VisitDto } from "@/server/visits";
 import { GEO_FLAG_LABEL, KIND_LABEL, REVIEW_FLAG_LABEL, REVIEW_STATUS_LABEL, REVIEW_STATUS_TONE } from "./labels";
 import { useVisitModal } from "./VisitModalShell";
+import { ActLinkCell } from "./ActLinkCell";
 
 /*
  * D-124: tyutor sahifasi → Tashriflari jadvali. Qator (yoki sana havolasi) → modal `?visit=<id>` (sahifadan chiqmasdan).
@@ -21,7 +22,7 @@ export function suspicionShort(v: VisitDto): string[] {
   return [...new Set(out)];
 }
 
-export function TutorVisitsTable({ rows, filtered }: { rows: VisitDto[]; filtered: boolean }) {
+export function TutorVisitsTable({ rows, filtered, acts = {} }: { rows: VisitDto[]; filtered: boolean; acts?: Record<string, string> }) {
   const { open, hrefFor, mark } = useVisitModal();
   const stop = (e: React.MouseEvent) => e.stopPropagation();
   const columns: Column<VisitDto>[] = [
@@ -98,6 +99,13 @@ export function TutorVisitsTable({ rows, filtered }: { rows: VisitDto[]; filtere
           ) : null}
         </span>
       ),
+    },
+    {
+      id: "act",
+      header: "Hujjat",
+      minWidth: 140,
+      // D-127: modal "Akt" tabida ochiladi (`?visit=<id>&view=act`); chop etish — tab ichidagi alohida tugma.
+      cell: (v) => <ActLinkCell v={v} number={acts[v.id]} />,
     },
   ];
   return (

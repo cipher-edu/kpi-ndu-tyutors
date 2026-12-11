@@ -21,10 +21,13 @@ import { zDate, zDateTime, zId } from "../http/validation";
 import { getTutor, tutorScopeWhere } from "../org";
 import { hasPermission, resolveScope, requirePermission } from "../rbac";
 import { checkVisitGeo } from "./geo";
+import { checkOfflineRecordedAt } from "./offline";
 import { open as openSealed } from "../security/secret-box";
-import { autoReviewVisits } from "./review";
+import { autoReviewVisits, lockedPeriodOf } from "./review";
+import { visitDeleteBlock } from "../trash/rules";
 
-export const VISIT_EDIT_WINDOW_MS = 24 * 3600_000;
+import { VISIT_EDIT_WINDOW_MS } from "./constants";
+export { VISIT_EDIT_WINDOW_MS };
 const MAX_BACKDATE_MS = 30 * 24 * 3600_000;
 const FUTURE_SKEW_MS = 5 * 60_000;
 
@@ -100,9 +103,11 @@ const cols = {
   autoApproved: visits.autoApproved,
   reviewFlags: visits.reviewFlags,
   householdId: visits.householdId,
+  offlineRecordedAt: visits.offlineRecordedAt,
   householdSize: sql<number>`(case when ${visits.householdId} is null then 1 else (select count(*)::int from visits h where h.household_id = ${visits.householdId} and h.deleted_at is null) end)`,
-  studentGeoLat: students.geoLat,
-  studentGeoLng: students.geoLng,
+  // D-125: ERP yashash nuqtasi (tyutor GPS'i) HEMIS koordinatasidan ustun.
+  studentGeoLat: sql<number | null>`coalesce((select sl.geo_lat from student_living sl where sl.student_id = ${students.id}), ${students.geoLat})`,
+  studentGeoLng: sql<number | null>`coalesce((select sl.geo_lng from student_living sl where sl.student_id = ${students.id}), ${students.geoLng})`,
   photoCount: sql<number>`(select count(*)::int from visit_files vf join files f on f.id = vf.file_id and f.deleted_at is null where vf.visit_id = ${visits.id} and vf.kind = 'photo')`,
   actCount: sql<number>`(select count(*)::int from visit_files vf join files f on f.id = vf.file_id and f.deleted_at is null where vf.visit_id = ${visits.id} and vf.kind = 'act')`,
 };
@@ -131,6 +136,8 @@ export type VisitDto = {
   hemisPushStatus: string | null;
   /** Hozir tahrirlash mumkinmi (muallif uchun): editable + erp + 24 soat. */
   canEdit: boolean;
+  /** D-128: o'chirish (savatga) mumkinmi — `canEdit` + qaror qilinmagan (tasdiqlangan/rad etilgan tashrif o'chirilmaydi). */
+  canDelete: boolean;
   version: number;
   createdAt: string;
   /** D-94: yashash joyi tekshiruvi (kodlar; nomlar — `getVisit`). */
@@ -148,6 +155,8 @@ export type VisitDto = {
   /** D-120: xonadon tashrifi (bir joyga, bir nechta talaba) — umumiy id va qatorlar soni (yolg'iz → 1). */
   householdId: string | null;
   householdSize: number;
+  /** D-126: internetsiz yozilgan (qurilmada saqlangan moment) — avto-qabul qilinmaydi. Onlayn → null. */
+  offlineRecordedAt: string | null;
 };
 
 type Row = { [K in keyof typeof cols]: unknown };
@@ -231,6 +240,8 @@ function toDto(r: Row, actor: Actor, now = new Date(), farKm = VISIT_FAR_KM_DEFA
     source: r.source as string,
     hemisPushStatus: (r.hemisPushStatus as string | null) ?? null,
     canEdit: r.editable === true && r.source === "erp" && actor.tutorId === r.tutorId && now.getTime() - created.getTime() <= VISIT_EDIT_WINDOW_MS,
+    canDelete:
+      r.editable === true && r.source === "erp" && actor.tutorId === r.tutorId && now.getTime() - created.getTime() <= VISIT_EDIT_WINDOW_MS && !visitDeleteBlock(r.reviewStatus as string),
     version: r.version as number,
     createdAt: created.toISOString(),
     livingCheck: (r.livingCheck as VisitLivingCheck | null) ?? null,
@@ -249,6 +260,7 @@ function toDto(r: Row, actor: Actor, now = new Date(), farKm = VISIT_FAR_KM_DEFA
     },
     householdId: (r.householdId as string | null) ?? null,
     householdSize: Number(r.householdSize ?? 1),
+    offlineRecordedAt: r.offlineRecordedAt ? (r.offlineRecordedAt as Date).toISOString() : null,
     studentGeo: sg,
   };
 }
@@ -315,7 +327,8 @@ async function categoryWhere(catIds: string[]): Promise<SQL> {
   const living = sql`coalesce((select z.living_status_code from student_zones z where z.student_id = ${students.id}), ${students.livingStatusCode})`;
   const cond = (m: VisitNormMatch): SQL => {
     const parts: SQL[] = [];
-    if (m.accommodation?.length) parts.push(inArray(students.accommodationCode, m.accommodation));
+    // D-125: ERP yashash turi (`student_living`) HEMIS'dan ustun.
+    if (m.accommodation?.length) parts.push(sql`coalesce((select sl.accommodation_code from student_living sl where sl.student_id = ${students.id}), ${students.accommodationCode}) in (${sql.join(m.accommodation.map((c) => sql`${c}`), sql`, `)})`);
     if (m.livingStatus?.length) parts.push(sql`${living} in (${sql.join(m.livingStatus.map((c) => sql`${c}`), sql`, `)})`);
     return parts.length ? sql`(${sql.join(parts, sql` or `)})` : sql`false`;
   };
@@ -541,6 +554,11 @@ export const CreateVisitInput = z
       .array(z.object({ studentId: zId, livingCheck: LivingCheckInput.nullable().optional() }).strict())
       .max(HOUSEHOLD_MAX, `Xonadonda ko'pi bilan ${HOUSEHOLD_MAX} ta qo'shimcha talaba`)
       .optional(),
+    /**
+     * D-126: internetsiz navbatdan yuborilgan yozuv — `recordedAt` qurilmada forma saqlangan moment. Yuborish ≤ 72 soat;
+     * GPS fix (≤ 3 daq) shu vaqtga nisbatan; tashrif avto-qabul qilinmaydi (`offline_sync`).
+     */
+    offline: z.object({ recordedAt: zDateTime }).strict().nullable().optional(),
   })
   .strict();
 export type CreateVisitInput = z.infer<typeof CreateVisitInput>;
@@ -646,8 +664,10 @@ export async function createVisitIdempotent(actor: Actor, input: CreateVisitInpu
   };
   const prev = await replay();
   if (prev) return { visit: prev.visit, replayed: true, householdVisitIds: prev.ids };
+  const offlineAt = input.offline ? checkOfflineRecordedAt(input.offline.recordedAt, now) : null;
   const visitedAt = checkVisitedAt(input.visitedAt, now);
-  const geo = checkVisitGeo(input.kind, input.geo, visitedAt, now);
+  // D-126: internetsiz yozuvda GPS fix eskiligi qurilmada saqlangan momentga nisbatan tekshiriladi.
+  const geo = checkVisitGeo(input.kind, input.geo, visitedAt, offlineAt ?? now);
   const others = input.household ?? [];
   const allIds = [input.studentId, ...others.map((h) => h.studentId)];
   if (new Set(allIds).size !== allIds.length) throw new ValidationError("Talaba ikki marta tanlangan", { household: "Bir talaba xonadon ro'yxatida bir marta bo'lishi kerak" });
@@ -685,6 +705,7 @@ export async function createVisitIdempotent(actor: Actor, input: CreateVisitInpu
     result: input.result ?? null,
     source: "erp",
     householdId,
+    offlineRecordedAt: offlineAt,
   };
   const created = await db.transaction(async (tx) => {
     const rows = await tx
@@ -723,7 +744,7 @@ export async function createVisitIdempotent(actor: Actor, input: CreateVisitInpu
         entity: "visit",
         entityId: dto.id,
         facultyId: dto.facultyId,
-        after: { studentId: dto.studentId, visitedAt: dto.visitedAt, kind: dto.kind, livingCheck: lc ? { confirmed: lc.confirmed } : null, geoAccuracyM: dto.geo?.accuracyM ?? null, geoFlags: dto.geoFlags, householdId, review: dto.review.status },
+        after: { studentId: dto.studentId, visitedAt: dto.visitedAt, kind: dto.kind, livingCheck: lc ? { confirmed: lc.confirmed } : null, geoAccuracyM: dto.geo?.accuracyM ?? null, geoFlags: dto.geoFlags, householdId, review: dto.review.status, offline: offlineAt ? offlineAt.toISOString() : null },
       },
       meta,
     );
@@ -797,17 +818,24 @@ export async function patchVisit(actor: Actor, id: string, input: PatchVisitInpu
 /** D-94: o'chirish sababi majburiy (5–500 belgi). */
 export const DeleteReason = z.string().trim().min(5, "Sababni yozing (kamida 5 belgi)").max(500, "Ko'pi bilan 500 belgi");
 
-/** Yumshoq o'chirish (`deleted_at` + `deleted_reason`), shartlar tahrir bilan bir xil. */
+/**
+ * Yumshoq o'chirish → savat (D-128: `deleted_at` + `deleted_by` + `deleted_reason`), shartlar tahrir bilan bir xil.
+ * D-128: tasdiqlangan/rad etilgan tashrif o'chirilmaydi (409); yopilgan chorakdagi tashrif ham.
+ */
 export async function deleteVisit(actor: Actor, id: string, version: number | undefined, reason: string | null | undefined, meta: RequestMeta = {}, now = new Date()): Promise<void> {
   const cur = await loadVisit(actor, id);
   assertEditable(actor, cur, now);
+  const locked = visitDeleteBlock(cur.reviewStatus as string);
+  if (locked) throw new ConflictError(locked, { reason: "decided" });
+  const closed = await lockedPeriodOf(cur.visitedAt as Date);
+  if (closed) throw new ConflictError(`"${closed}" yakunlangan — tashrifni o'chirib bo'lmaydi`, { reason: "period_closed" });
   assertVersion(version, { version: cur.version as number });
   const r = DeleteReason.safeParse(reason ?? "");
   if (!r.success) throw new ValidationError(undefined, { reason: r.error.issues[0]?.message ?? "Sabab majburiy" });
   const del = await db
     .update(visits)
-    .set({ deletedAt: now, deletedReason: r.data, version: sql`${visits.version} + 1`, updatedAt: now })
-    .where(and(eq(visits.id, cur.id as string), eq(visits.version, cur.version as number), isNull(visits.deletedAt)))
+    .set({ deletedAt: now, deletedBy: actor.userId, deletedReason: r.data, version: sql`${visits.version} + 1`, updatedAt: now })
+    .where(and(eq(visits.id, cur.id as string), eq(visits.version, cur.version as number), isNull(visits.deletedAt), eq(visits.reviewStatus, "pending")))
     .returning({ id: visits.id });
   if (!del.length) assertVersion(version, { version: (cur.version as number) + 1 });
   await audit(

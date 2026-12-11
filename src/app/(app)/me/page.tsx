@@ -11,6 +11,7 @@ import { fetchMySummary } from "@/components/tutors/me.server";
 import { LoadError } from "@/components/tutors/LoadError";
 import { zoneOf, ZONE_DEFAULTS } from "@/components/ui/zone";
 import { MeTabs } from "./MeTabs";
+import { TutorRiskPanel } from "@/components/students/TutorRiskPanel";
 
 export const metadata: Metadata = { title: "Mening kabinetim" };
 export const dynamic = "force-dynamic";
@@ -152,6 +153,9 @@ export default async function MePage() {
           )}
         </Card>
       </div>
+
+      {/* D-125: xavfli talabalar va yashash ma'lumoti to'ldirilmaganlar */}
+      {ctx.tutorId ? <TutorRiskPanel tutorId={ctx.tutorId} filterByTutor={false} /> : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Guruhlarim" headingLevel={2} className="lg:col-span-2">

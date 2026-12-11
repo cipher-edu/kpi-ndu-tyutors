@@ -7,18 +7,20 @@
  * Ko'rish — tashrif scope (`visits.read`) + `students.read_sensitive` scope; har ko'rish audit (`visit.photo.view` / `visit.act.view`).
  */
 import "server-only";
-import { and, asc, count, eq, isNull, notInArray } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import { db } from "../../db/client";
 import { files } from "../../db/schema/kpi-evidence";
 import { VISIT_FILE_KINDS, visitFiles, visits, type VisitFileKind } from "../../db/schema/visits";
-import { ForbiddenError, NotFoundError, PayloadTooLargeError, UnsupportedMediaTypeError, ValidationError } from "../http/errors";
+import { ConflictError, ForbiddenError, NotFoundError, PayloadTooLargeError, UnsupportedMediaTypeError, ValidationError } from "../http/errors";
 import { assertUuid, audit, type Actor, type RequestMeta } from "../http/service";
 import { readStoredFile, sniffMime, storeFile, uploadMaxBytes } from "../kpi/files";
 import { hasPermission, requirePermission, resolveScope } from "../rbac";
 import { checkPhotoCapture, distanceM, PHOTO_SOURCE_LIVE, type PhotoCaptureInput } from "./capture";
 import { sanitizeImage } from "./image";
 import { autoReviewVisits } from "./review";
-import { assertEditable, loadVisitRow, VISIT_EDIT_WINDOW_MS } from "./service";
+import { VISIT_EDIT_WINDOW_MS } from "./constants";
+import { assertEditable, loadVisitRow } from "./service";
+import { visitDeleteBlock } from "../trash/rules";
 
 /** D-120: xonadon tashrifi qatorlari (fayllar bitta marta saqlanadi va hammasiga bog'lanadi). Yolg'iz → [id]. */
 async function householdIds(v: { id: unknown; householdId?: unknown }): Promise<string[]> {
@@ -70,12 +72,14 @@ export type VisitFilesView = {
   canAdd: Record<VisitFileKind, boolean>;
   /** Muallif hozir o'chira oladi (tur bo'yicha oyna). */
   canDelete: Record<VisitFileKind, boolean>;
+  /** D-128: muallif uchun o'chirish taqiqi izohi (tasdiqlangan/rad etilgan tashrif); taqiq yo'q → null. */
+  deleteBlocked: string | null;
   limits: Record<VisitFileKind, number>;
   maxBytes: number;
 };
 
 /** Talaba sezgir ma'lumoti (foto) scope'i: global / fakultet / o'z tashrifi (tyutor). */
-function canViewSensitive(actor: Actor, v: { tutorId: unknown; facultyId: unknown }): boolean {
+export function canViewSensitive(actor: Actor, v: { tutorId: unknown; facultyId: unknown }): boolean {
   if (!hasPermission(actor, "students.read_sensitive")) return false;
   const s = resolveScope(actor, "students.read_sensitive");
   if (s.kind === "all") return true;
@@ -158,9 +162,13 @@ export async function listVisitFiles(actor: Actor, visitId: string, now = new Da
   const v = await loadVisitRow(actor, visitId);
   const items = (await rowsOf(v.id as string)).map((r) => dto(r, v));
   const n = (k: VisitFileKind) => items.filter((x) => x.kind === k).length;
-  const canDelete = Object.fromEntries(VISIT_FILE_KINDS.map((k) => [k, hasPermission(actor, "visits.create") && editableFor(actor, v, k, now)])) as Record<VisitFileKind, boolean>;
-  const canAdd = Object.fromEntries(VISIT_FILE_KINDS.map((k) => [k, canDelete[k] && n(k) < VISIT_FILE_LIMITS[k]])) as Record<VisitFileKind, boolean>;
-  return { items, canView: canViewSensitive(actor, v), canAdd, canDelete, limits: VISIT_FILE_LIMITS, maxBytes: uploadMaxBytes() };
+  const editable = Object.fromEntries(VISIT_FILE_KINDS.map((k) => [k, hasPermission(actor, "visits.create") && editableFor(actor, v, k, now)])) as Record<VisitFileKind, boolean>;
+  // D-128: tasdiqlangan/rad etilgan tashrif (xonadonda — biror qatori) fayllari o'chirilmaydi.
+  const fam = await householdIds(v);
+  const deleteBlocked = visitDeleteBlock((await db.select({ s: visits.reviewStatus }).from(visits).where(inArray(visits.id, fam))).map((x) => x.s));
+  const canDelete = Object.fromEntries(VISIT_FILE_KINDS.map((k) => [k, editable[k] && !deleteBlocked])) as Record<VisitFileKind, boolean>;
+  const canAdd = Object.fromEntries(VISIT_FILE_KINDS.map((k) => [k, editable[k] && n(k) < VISIT_FILE_LIMITS[k]])) as Record<VisitFileKind, boolean>;
+  return { items, canView: canViewSensitive(actor, v), canAdd, canDelete, deleteBlocked: Object.values(editable).some(Boolean) ? deleteBlocked : null, limits: VISIT_FILE_LIMITS, maxBytes: uploadMaxBytes() };
 }
 
 /**
@@ -189,7 +197,7 @@ export async function uploadVisitFile(
   const limit = VISIT_FILE_LIMITS[kind];
   const cap =
     kind === "photo"
-      ? checkPhotoCapture(capture, { userId: actor.userId, visit: { id: v.id as string, createdAt: v.createdAt as Date, geo: visitGeo(v) }, now })
+      ? checkPhotoCapture(capture, { userId: actor.userId, visit: { id: v.id as string, createdAt: v.createdAt as Date, geo: visitGeo(v), offlineRecordedAt: (v.offlineRecordedAt as Date | null) ?? null }, now })
       : null;
   const family = await householdIds(v);
   if (cap) {
@@ -260,16 +268,25 @@ async function fileOf(visitId: string, fileId: string) {
   return r;
 }
 
-export async function deleteVisitFile(actor: Actor, visitId: string, fileId: string, meta: RequestMeta = {}, now = new Date()): Promise<void> {
+/**
+ * D-128: fayl savatga tushadi — `visit_files` bog'lanishi SAQLANADI (tiklash uchun), `files.deleted_at/by/reason` belgilanadi;
+ * barcha o'qishlar `files.deleted_at is null` bilan filtrlaydi. Tasdiqlangan/rad etilgan tashrif (xonadonda — biror qatori) fayli
+ * o'chirilmaydi (409).
+ */
+export async function deleteVisitFile(actor: Actor, visitId: string, fileId: string, meta: RequestMeta = {}, now = new Date(), reason: string | null = null): Promise<void> {
   requirePermission(actor, "visits.create");
   const v = await loadVisitRow(actor, visitId);
   const r = await fileOf(v.id as string, fileId);
   assertEditable(actor, v, now, VISIT_FILE_WINDOW_MS[r.kind as VisitFileKind]);
-  // D-120: xonadonda fayl barcha qatorlardan olib tashlanadi (bitta nusxa).
-  await db.delete(visitFiles).where(eq(visitFiles.fileId, r.f.id));
-  await db.update(files).set({ deletedAt: now }).where(eq(files.id, r.f.id));
-  if (r.kind === "photo") await autoReviewVisits(await householdIds(v), now);
-  await audit(actor, { action: "visit.file.delete", entity: "visit", entityId: v.id as string, facultyId: (v.facultyId as string | null) ?? null, before: { fileId: r.f.id, kind: r.kind } }, meta);
+  const family = await householdIds(v);
+  const st = await db.select({ s: visits.reviewStatus }).from(visits).where(inArray(visits.id, family));
+  const locked = visitDeleteBlock(st.map((x) => x.s));
+  if (locked) throw new ConflictError(locked, { reason: "decided" });
+  // D-120: xonadonda fayl barcha qatorlardan ko'rinmay qoladi (bitta nusxa — `files` qatori).
+  const note = (reason ?? "").trim().slice(0, 500) || null;
+  await db.update(files).set({ deletedAt: now, deletedBy: actor.userId, deletedReason: note }).where(and(eq(files.id, r.f.id), isNull(files.deletedAt)));
+  if (r.kind === "photo") await autoReviewVisits(family, now);
+  await audit(actor, { action: "visit.file.delete", entity: "visit", entityId: v.id as string, facultyId: (v.facultyId as string | null) ?? null, before: { fileId: r.f.id, kind: r.kind }, after: { trash: true, reason: note } }, meta);
 }
 
 /** Ko'rish: tashrif scope + sezgir ma'lumot scope; audit majburiy. Yo'q/scope tashqarisi → 404, sezgir huquq yo'q → 403. */

@@ -20,13 +20,17 @@ export function useVisitModal() {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
+  // D-127: modal tab parametri — `/visits` ro'yxatida `mview` (`view` u yerda ro'yxat ko'rinishi), boshqa sahifalarda `view`.
+  const tabParam = pathname.startsWith("/visits") ? "mview" : "view";
   const hrefFor = useCallback(
-    (id: string) => {
+    (id: string, tab?: "act") => {
       const u = new URLSearchParams(sp.toString());
       u.set("visit", id);
+      if (tab) u.set(tabParam, tab);
+      else if (u.get(tabParam) === "act") u.delete(tabParam);
       return `${pathname}?${u.toString()}`;
     },
-    [pathname, sp],
+    [pathname, sp, tabParam],
   );
   const open = useCallback(
     (id: string) => {

@@ -5,8 +5,8 @@
  *                                            └─rais: reject (sabab)──────────────────▶ rejected
  *
  * - Tyutor: natija e'lon qilingandan (`kpi_periods.closed_at`) keyin `fileDays` (standart 5) kalendar kun ichida, ballangan
- *   mezon bo'yicha (A — Nizom, B — Ish beruvchi), bitta mezonga bitta e'tiroz. Sabab (≥ 20 belgi) + ≤ 4 fayl (har biri ≤ 5 MB,
- *   tavsif majburiy) — dalil fayl qoidasi (`files.ts`).
+ *   mezon bo'yicha (A — Nizom, B — Ish beruvchi), bitta mezonga bitta e'tiroz. Sabab (≥ 20 belgi) + ≤ 5 fayl (D-129: har biri ≤ 2 MB,
+ *   tavsif ixtiyoriy) — dalil fayl qoidasi (`evidence-rules.ts`).
  * - Komissiya raisi (`commission_chair`): `decideDays` (standart 5) kalendar kun ichida; muddat o'tsa — "muddati o'tgan" ogohlantirish.
  * - Qanoatlantirilsa: `recalcTutors(..., { appeal: true })` — yakuniy natija saqlangan kirish + override bilan qayta hisoblanadi,
  *   reyting snapshoti yangi versiya (`reason = appeal`). Tyutorga bildirishnoma (`@/server/notify`).
@@ -21,12 +21,14 @@ import { files, kpiEvidenceItems, kpiReviews, kpiSubmissionEvents, kpiSubmission
 import { departments } from "../../db/schema/org";
 import { employees, tutors } from "../../db/schema/people";
 import { appSettings } from "../../db/schema/settings";
-import { ConflictError, ForbiddenError, InvalidTransitionError, NotFoundError, PayloadTooLargeError, UnsupportedMediaTypeError, ValidationError } from "../http/errors";
+import { ConflictError, ForbiddenError, InvalidTransitionError, NotFoundError, ValidationError } from "../http/errors";
 import { assertUuid, audit, type Actor, type RequestMeta } from "../http/service";
 import { hasPermission, requirePermission } from "../rbac";
-import { EVIDENCE_MAX_BYTES, FILE_NOTE_MAX, FILE_NOTE_MIN, MAX_FILES_PER_SUBMISSION, sniffMime, storeFile, uploadMaxBytes } from "./files";
+import { checkedBytes, storeFile } from "./files";
+import { fileTitle, MAX_FILES_PER_APPEAL } from "./evidence-rules";
 import { listCriteria, type CriterionRow } from "./model";
 import { toDtos, type SubmissionDto } from "./submissions";
+import { decidedBlock } from "../trash/rules";
 
 export const APPEAL_SETTINGS_KEY = "kpi.appeals";
 export type AppealSettings = { fileDays: number; decideDays: number };
@@ -186,20 +188,15 @@ export async function uploadAppealFile(actor: Actor, appealId: string, file: Fil
   const row = await ownAppeal(actor, appealId);
   if (row.status !== "draft") throw new InvalidTransitionError(row.status, "upload", [], "Yuborilgan e'tirozga fayl qo'shib bo'lmaydi");
   await assertWindowOpen(await periodRow(row.periodId));
-  const note = (description ?? "").trim().replace(/\s+/g, " ");
-  if (note.length < FILE_NOTE_MIN) throw new ValidationError("Fayl tavsifini yozing", { description: `Kamida ${FILE_NOTE_MIN} belgi` });
-  if (note.length > FILE_NOTE_MAX) throw new ValidationError("Tavsif juda uzun", { description: `Ko'pi bilan ${FILE_NOTE_MAX} belgi` });
+  // D-129: e'tiroz fayllari — dalil qoidasi (≤ 5 fayl, ≤ 2 MB, magic bytes), tavsif ixtiyoriy (standart — asl fayl nomi).
+  const note = fileTitle(description, file.name);
   const [{ n }] = await db
     .select({ n: count() })
     .from(kpiEvidenceItems)
     .innerJoin(files, and(eq(files.id, kpiEvidenceItems.fileId), isNull(files.deletedAt)))
     .where(eq(kpiEvidenceItems.submissionId, row.id));
-  if (n >= MAX_FILES_PER_SUBMISSION) throw new ValidationError(`Ko'pi bilan ${MAX_FILES_PER_SUBMISSION} ta fayl`, { file: `Ko'pi bilan ${MAX_FILES_PER_SUBMISSION} ta fayl` });
-  if (file.size > Math.min(EVIDENCE_MAX_BYTES, uploadMaxBytes())) throw new PayloadTooLargeError("Fayl 5 MB dan katta");
-  if (file.size === 0) throw new ValidationError("Fayl bo'sh", { file: "Fayl bo'sh" });
-  const buf = new Uint8Array(await file.arrayBuffer());
-  const mime = sniffMime(buf, file.name);
-  if (!mime) throw new UnsupportedMediaTypeError("Fayl turi qo'llab-quvvatlanmaydi (PDF, JPG, PNG, WebP, DOCX, XLSX)");
+  if (n >= MAX_FILES_PER_APPEAL) throw new ValidationError(`Ko'pi bilan ${MAX_FILES_PER_APPEAL} ta fayl`, { file: `Ko'pi bilan ${MAX_FILES_PER_APPEAL} ta fayl` });
+  const { buf, mime } = await checkedBytes(file);
   const f = await storeFile(actor, buf, file.name, mime, "kpi");
   await db.insert(kpiEvidenceItems).values({ submissionId: row.id, kind: "file", fileId: f.id, textValue: note });
   await audit(actor, { action: "kpi.appeal.file_add", entity: "kpi_submission", entityId: row.id, after: { fileId: f.id, mime, size: buf.length, description: note } }, meta);
@@ -212,15 +209,23 @@ export async function isAppealSubmission(id: string): Promise<boolean> {
   return r?.type === "appeal";
 }
 
-export async function deleteAppealFile(actor: Actor, appealId: string, fileId: string, meta: RequestMeta = {}): Promise<void> {
+/** D-128: fayl savatga (bog'lanish saqlanadi); qaror qilingan e'tiroz fayli — 409, yuborilgan — o'chirilmaydi. */
+export async function deleteAppealFile(actor: Actor, appealId: string, fileId: string, meta: RequestMeta = {}, reason: string | null = null): Promise<void> {
   const row = await ownAppeal(actor, appealId);
+  const locked = decidedBlock(row.status);
+  if (locked) throw new ConflictError(locked, { reason: "decided" });
   if (row.status !== "draft") throw new InvalidTransitionError(row.status, "delete_file", [], "Yuborilgan e'tirozdan fayl o'chirib bo'lmaydi");
   const fid = assertUuid(fileId);
-  const [item] = await db.select({ id: kpiEvidenceItems.id }).from(kpiEvidenceItems).where(and(eq(kpiEvidenceItems.submissionId, row.id), eq(kpiEvidenceItems.fileId, fid))).limit(1);
+  const [item] = await db
+    .select({ id: kpiEvidenceItems.id })
+    .from(kpiEvidenceItems)
+    .innerJoin(files, and(eq(files.id, kpiEvidenceItems.fileId), isNull(files.deletedAt)))
+    .where(and(eq(kpiEvidenceItems.submissionId, row.id), eq(kpiEvidenceItems.fileId, fid)))
+    .limit(1);
   if (!item) throw new NotFoundError();
-  await db.delete(kpiEvidenceItems).where(eq(kpiEvidenceItems.id, item.id));
-  await db.update(files).set({ deletedAt: new Date() }).where(eq(files.id, fid));
-  await audit(actor, { action: "kpi.appeal.file_delete", entity: "kpi_submission", entityId: row.id, before: { fileId: fid } }, meta);
+  const note = (reason ?? "").trim().slice(0, 500) || null;
+  await db.update(files).set({ deletedAt: new Date(), deletedBy: actor.userId, deletedReason: note }).where(eq(files.id, fid));
+  await audit(actor, { action: "kpi.appeal.file_delete", entity: "kpi_submission", entityId: row.id, before: { fileId: fid }, after: { trash: true, reason: note } }, meta);
 }
 
 /** Yuborish: muddat ichida, tasdiq bilan; rais muddati = hozir + `decideDays`. */

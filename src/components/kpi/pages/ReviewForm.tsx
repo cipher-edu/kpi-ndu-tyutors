@@ -2,13 +2,15 @@
 
 import { useActionState, useEffect, useState, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Button, Input, Modal, Textarea, cn, formatDateTime, formatNumber } from "@/components/ui";
+import { Badge, Button, Input, Modal, Textarea, cn, formatDate, formatDateTime, formatFileSize, formatNumber } from "@/components/ui";
 import type { ActionState } from "@/app/(app)/kpi/my/actions";
 import type { SubmissionDto } from "@/server/kpi/submissions";
 
 /*
  * K1 · Baholash paneli (KP §P6): olish → tasdiqlash (ball/miqdor) / qaytarish (izoh*) / rad (modal, izoh*) / qo'yib yuborish.
  * Dekan (`kpi.dean_precheck`) — faqat izoh va qaytarish. Avtomatik tasdiqlash yo'q.
+ * D-129: dalil yozuvlar bo'yicha guruhlangan (sarlavha, sana, izoh, fayllar); quantity_capped — har yozuv "hisoblanadi/hisoblanmaydi",
+ * tasdiqlangan miqdor = belgilangan yozuvlar soni (server ham tekshiradi).
  */
 type Act = (prev: ActionState, form: FormData) => Promise<ActionState>;
 type Crit = { code: string; name: string; kind: string; maxScore: number; config: Record<string, unknown>; description: string | null };
@@ -31,7 +33,7 @@ export function ReviewForm({
   closed: boolean;
   action: Act;
   /** D-123: chorak bajarish normasi ("kerak N · tyutor ko'rsatkichi M") va tavsiya ball. */
-  norm?: { target: string; actual: number | null; unit: "count" | "pct"; rule: string; note: string | null; suggest: number | null } | null;
+  norm?: { target: string; actual: number | null; unit: "count" | "pct"; rule: string; note: string | null; suggest: number | null; actualSource?: "tutor" | "system" } | null;
 }) {
   const router = useRouter();
   const [state, run, pending] = useActionState(action, null);
@@ -39,17 +41,22 @@ export function ReviewForm({
   const [score, setScore] = useState(s.approvedScore !== null ? String(s.approvedScore) : "");
   const [qty, setQty] = useState(s.quantity !== null ? String(s.quantity) : "");
   const [rejectOpen, setRejectOpen] = useState(false);
+  const entries = s.entries ?? [];
+  const [counted, setCounted] = useState<Set<string>>(() => new Set(entries.filter((e) => e.counted !== false).map((e) => e.id)));
   const cfg = criterion.config as { step?: number; perUnit?: number; cap?: number; levels?: { score: number; label: { uz: string } }[] };
   const isDispute = s.type === "dispute";
   const step = isDispute ? 0.01 : (cfg.step ?? 0.5);
   const needScore = isDispute || criterion.kind === "manual_scale" || criterion.kind === "range";
   const needQty = !isDispute && criterion.kind === "quantity_capped";
+  /** D-129: yozuvlar bo'yicha belgilash rejimi (quantity_capped + yozuvlar bor). */
+  const byEntries = needQty && entries.length > 0;
+  const qtyValue = byEntries ? String(counted.size) : qty;
   const filedScore = isDispute ? (s.fields as { scoreAtFiling?: number | null } | null)?.scoreAtFiling : undefined;
   const status = s.status;
   const active = status === "submitted" || status === "in_review";
   const canDecide = access === "full" && status === "in_review" && mine && !closed;
   const scoreOk = !needScore || (score !== "" && Number(score.replace(",", ".")) >= 0 && Number(score.replace(",", ".")) <= criterion.maxScore);
-  const qtyOk = !needQty || (qty !== "" && Number(qty) >= 0);
+  const qtyOk = !needQty || (qtyValue !== "" && Number(qtyValue) >= 0);
 
   useEffect(() => {
     if (state?.ok) {
@@ -111,8 +118,63 @@ export function ReviewForm({
           ) : null}
         </dl>
         {s.note ? <p className="m-0 whitespace-pre-wrap rounded-md border border-line bg-sunken p-3 text-sm text-fg">{s.note}</p> : <p className="m-0 text-sm text-muted">Izoh yo&apos;q.</p>}
+        {entries.length ? (
+          <ol className="m-0 flex list-none flex-col gap-2 p-0" aria-label="Yozuvlar" data-testid="review-entries">
+            {entries.map((e, idx) => (
+              <li key={e.id} className="flex flex-col gap-1.5 rounded-md border border-line p-3" data-testid="review-entry">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="m-0 min-w-0 flex-1 break-words text-sm font-semibold text-fg">
+                    <span className="te-num text-muted">{idx + 1}.</span> {e.title}
+                    {e.eventDate ? <span className="ml-2 text-xs font-normal text-muted">{formatDate(e.eventDate)}</span> : null}
+                  </p>
+                  {byEntries ? (
+                    canDecide ? (
+                      <label className="flex shrink-0 items-center gap-1.5 text-xs text-fg">
+                        <input
+                          type="checkbox"
+                          checked={counted.has(e.id)}
+                          onChange={(ev) =>
+                            setCounted((prev) => {
+                              const n = new Set(prev);
+                              if (ev.target.checked) n.add(e.id);
+                              else n.delete(e.id);
+                              return n;
+                            })
+                          }
+                          aria-label={`Hisoblanadi: ${e.title}`}
+                        />
+                        Hisoblanadi
+                      </label>
+                    ) : e.counted !== null ? (
+                      <Badge size="sm" tone={e.counted ? "success" : "neutral"}>{e.counted ? "Hisoblandi" : "Hisoblanmadi"}</Badge>
+                    ) : null
+                  ) : null}
+                </div>
+                {e.note ? <p className="m-0 whitespace-pre-wrap text-sm text-fg">{e.note}</p> : null}
+                {e.files.length ? (
+                  <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                    {e.files.map((f) => (
+                      <li key={f.id} className="flex flex-wrap items-center justify-between gap-x-2 text-sm">
+                        <a href={`/api/v1/files/${f.fileId}`} className="min-w-0 truncate text-link hover:underline">
+                          📎 {f.text && f.text !== e.title ? f.text : f.fileName}
+                        </a>
+                        <span className="shrink-0 text-xs text-muted">
+                          {f.text && f.text !== e.title && f.text !== f.fileName ? `${f.fileName} · ` : ""}
+                          {f.fileSize ? formatFileSize(f.fileSize) : ""}
+                          {f.scan === "infected" ? " · xavfli" : ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="m-0 text-xs text-warning-fg">Fayl yo&apos;q</p>
+                )}
+              </li>
+            ))}
+          </ol>
+        ) : null}
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-          {s.items.map((i) => (
+          {s.items.filter((i) => !i.entryId).map((i) => (
             <li key={i.id} className="flex items-center justify-between gap-2 rounded-md border border-line px-3 py-2 text-sm">
               {i.kind === "file" ? (
                 <span className="flex min-w-0 flex-col">
@@ -138,7 +200,7 @@ export function ReviewForm({
               {i.eventDate ? <span className="shrink-0 text-xs text-muted">{i.eventDate}</span> : null}
             </li>
           ))}
-          {s.items.length === 0 ? <li className="text-sm text-muted">Fayl yoki havola biriktirilmagan.</li> : null}
+          {s.items.length === 0 && entries.length === 0 ? <li className="text-sm text-muted">Fayl yoki havola biriktirilmagan.</li> : null}
         </ul>
       </section>
 
@@ -163,6 +225,7 @@ export function ReviewForm({
             <div className="rounded-md border border-info-line bg-info-soft px-3 py-2 text-sm text-fg" data-testid="review-norm">
               Norma: kerak <b className="te-num">{norm.target}</b> · tyutor ko&apos;rsatkichi{" "}
               <b className="te-num">{norm.actual === null ? "ko'rsatilmagan" : `${formatNumber(norm.actual)}${norm.unit === "pct" ? "%" : ""}`}</b>
+              {norm.actualSource === "system" ? <span className="text-xs text-muted" data-testid="review-norm-system"> (tizim: ota-ona aloqa jurnali)</span> : null}
               <span className="block text-xs text-muted">{norm.rule}{norm.note ? ` · ${norm.note}` : ""}</span>
               {norm.suggest !== null ? (
                 <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
@@ -188,8 +251,22 @@ export function ReviewForm({
           {needQty ? (
             <label className="flex flex-col gap-1 text-sm text-fg">
               Tasdiqlangan soni*{cfg.perUnit ? ` (har biri ${cfg.perUnit} ball, ko'pi bilan ${cfg.cap ?? criterion.maxScore})` : ""}
-              <Input name="approvedQuantity" type="number" min={0} step={1} value={qty} onChange={(e) => setQty(e.target.value)} invalid={!!state?.fields?.approvedQuantity} />
+              <Input name="approvedQuantity" type="number" min={0} step={1} value={qtyValue} onChange={(e) => setQty(e.target.value)} readOnly={byEntries} invalid={!!state?.fields?.approvedQuantity} data-testid="approved-qty" />
+              {byEntries ? (
+                <span className="text-xs text-muted">
+                  Yozuvlar bo&apos;yicha: {counted.size} / {entries.length} hisoblanadi{s.quantity !== null ? ` · tyutor taklifi ${s.quantity}` : ""}
+                </span>
+              ) : null}
+              {state?.fields?.approvedQuantity ? <span className="text-xs text-danger-fg">{state.fields.approvedQuantity}</span> : null}
             </label>
+          ) : null}
+          {byEntries ? (
+            <>
+              <input type="hidden" name="countedMode" value="1" />
+              {[...counted].map((id) => (
+                <input key={id} type="hidden" name="countedEntryIds" value={id} />
+              ))}
+            </>
           ) : null}
           <label className="flex flex-col gap-1 text-sm text-fg">
             {isDispute ? "Komissiya xulosasi (majburiy)*" : "Izoh (tasdiqlashda ixtiyoriy)"}

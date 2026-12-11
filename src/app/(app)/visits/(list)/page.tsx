@@ -4,7 +4,8 @@ import { isTutorOnly } from "@/components/tutors/data.server";
 import { one, oneOf, type SearchParams } from "@/components/tutors/list";
 import { fetchTutorStudentVisits, fetchVisits, type VisitView } from "@/components/visits/data.server";
 import { VisitsView } from "@/components/visits/VisitsView";
-import { loadVisitModal } from "@/components/visits/visitModal.server";
+import { loadModalAct, loadVisitModal } from "@/components/visits/visitModal.server";
+import { OfflineQueuePanel } from "@/components/visits/offline/OfflineQueuePanel";
 
 export const metadata: Metadata = { title: "Tashriflar" };
 export const dynamic = "force-dynamic";
@@ -24,5 +25,7 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
   // D-124: tashrif modali (`?visit=<id>`) — sahifadan chiqmasdan.
   const visitId = one(sp, "visit");
   const modal = visitId ? await loadVisitModal(ctx, visitId, res.ok ? res.data.queue : {}) : null;
-  return <VisitsView res={res} students={st && st.ok ? st.data : null} sp={sp} path="/visits" tutorMode={tutorMode} canCreate={hasPermission(ctx, "visits.create") && !!ctx.tutorId} modal={modal} />;
+  // D-127: modal "Akt" tabi — `?mview=act` (`view` bu sahifada ro'yxat ko'rinishi).
+  const modalAct = await loadModalAct(ctx, modal, one(sp, "mview") === "act" ? "act" : "info");
+  return <VisitsView res={res} students={st && st.ok ? st.data : null} sp={sp} path="/visits" tutorMode={tutorMode} canCreate={hasPermission(ctx, "visits.create") && !!ctx.tutorId} modal={modal} modalAct={modalAct} offlineSlot={tutorMode && ctx.tutorId ? <OfflineQueuePanel userId={ctx.userId} /> : null} />;
 }

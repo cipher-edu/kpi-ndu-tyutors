@@ -3,7 +3,7 @@
  * Holat mashinasi — `src/server/kpi/submissions.ts`. `kpi_reviews` va `kpi_submission_events` — o'zgarmas (append-only).
  */
 import { sql } from "drizzle-orm";
-import { bigint, check, date, index, integer, jsonb, numeric, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, index, integer, jsonb, numeric, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { editable, inList, pk, score, timestamps, tstz } from "./_shared";
 import { kpiCriteria, kpiPeriods } from "./kpi";
 import { tutors } from "./people";
@@ -30,6 +30,9 @@ export const files = pgTable(
     uploadedBy: uuid("uploaded_by"),
     createdAt: tstz("created_at").notNull().defaultNow(),
     deletedAt: tstz("deleted_at"),
+    /** D-128: savat — kim o'chirgan va sabab (tashrif/dalil fayli; bog'lanish qatori saqlanadi, tiklash mumkin). */
+    deletedBy: uuid("deleted_by"),
+    deletedReason: text("deleted_reason"),
   },
   (t) => [check("files_scan_chk", inList(t.scanStatus, FILE_SCAN_STATUSES)), index("files_sha256_idx").on(t.sha256)],
 );
@@ -63,6 +66,9 @@ export const kpiSubmissions = pgTable(
     approvedScore: score("approved_score"),
     approvedQuantity: integer("approved_quantity"),
     decidedAt: tstz("decided_at"),
+    /** D-128: savat — kim o'chirgan va sabab. */
+    deletedBy: uuid("deleted_by"),
+    deletedReason: text("deleted_reason"),
     ...editable,
   },
   (t) => [
@@ -74,6 +80,31 @@ export const kpiSubmissions = pgTable(
   ],
 );
 
+/**
+ * D-129: dalil YOZUVLARI (har bir tadbir/hujjat) — sarlavha, izoh, sana, tartib; fayllar `kpi_evidence_items.entry_id` orqali.
+ * Yumshoq o'chirish (`deleted_at/by/reason`, savat turi `kpi_entry`; fayllar yozuv bilan birga yashirinadi va tiklanadi); `counted` — komissiya belgisi (quantity_capped: hisoblanadi/hisoblanmaydi), tasdiqda yoziladi.
+ */
+export const kpiEvidenceEntries = pgTable(
+  "kpi_evidence_entries",
+  {
+    id: pk(),
+    submissionId: uuid("submission_id")
+      .notNull()
+      .references(() => kpiSubmissions.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    note: text("note"),
+    eventDate: date("event_date"),
+    sort: integer("sort").notNull().default(0),
+    counted: boolean("counted"),
+    createdBy: uuid("created_by"),
+    ...timestamps,
+    deletedAt: tstz("deleted_at"),
+    deletedBy: uuid("deleted_by"),
+    deletedReason: text("deleted_reason"),
+  },
+  (t) => [check("kpi_evidence_entries_title_chk", sql`char_length(${t.title}) between 1 and 150`), index("kpi_evidence_entries_sub_idx").on(t.submissionId, t.sort)],
+);
+
 export const kpiEvidenceItems = pgTable(
   "kpi_evidence_items",
   {
@@ -81,6 +112,8 @@ export const kpiEvidenceItems = pgTable(
     submissionId: uuid("submission_id")
       .notNull()
       .references(() => kpiSubmissions.id, { onDelete: "cascade" }),
+    /** D-129: fayl qaysi yozuvga tegishli (e'tiroz/havola — null). */
+    entryId: uuid("entry_id").references(() => kpiEvidenceEntries.id, { onDelete: "cascade" }),
     kind: text("kind").notNull(),
     fileId: uuid("file_id").references(() => files.id, { onDelete: "set null" }),
     url: text("url"),
@@ -89,7 +122,7 @@ export const kpiEvidenceItems = pgTable(
     eventDate: date("event_date"),
     ...timestamps,
   },
-  (t) => [check("kpi_evidence_items_kind_chk", inList(t.kind, ["file", "url", "number", "text"])), index("kpi_evidence_items_sub_idx").on(t.submissionId)],
+  (t) => [check("kpi_evidence_items_kind_chk", inList(t.kind, ["file", "url", "number", "text"])), index("kpi_evidence_items_sub_idx").on(t.submissionId), index("kpi_evidence_items_entry_idx").on(t.entryId)],
 );
 
 export const kpiReviews = pgTable(

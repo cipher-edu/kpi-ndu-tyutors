@@ -69,6 +69,8 @@ export const INTEGRATION_SECRET_KEYS = [
   "smtp",
   "ai.api_key",
   "yandex.maps",
+  /** D-127: Yandex Geocoder HTTP API (akt — tashrif nuqtasi manzili; server-side). */
+  "yandex.geocoder",
 ] as const;
 export type IntegrationSecretKey = (typeof INTEGRATION_SECRET_KEYS)[number];
 

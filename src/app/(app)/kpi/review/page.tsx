@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Alert, Badge, Card, EmptyState, LinkTabs, PageHeader, StatCard, Table, controlClasses, cn, formatDateTime, type Column } from "@/components/ui";
 import { ReviewForm } from "@/components/kpi/pages/ReviewForm";
+import { entriesSummary } from "@/server/kpi/evidence-rules";
 import { UrlDrawer } from "@/components/kpi/pages/UrlDrawer";
 import { AutoRefresh } from "@/components/kpi/pages/AutoRefresh";
 import { Forbidden, KpiNotConfigured, PeriodMeta, SUB_STATUS_TONE, href, one, type SP } from "@/components/kpi/pages/common";
@@ -114,7 +115,8 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
       ),
     },
     { id: "offer", header: "Taklif", align: "end", cell: (i) => (i.quantity !== null ? <span className="te-num">{i.quantity} ta</span> : i.claimedValue !== null ? <span className="te-num">{i.claimedValue}</span> : <span className="text-subtle">—</span>) },
-    { id: "files", header: "Fayllar", align: "end", cell: (i) => <span className="te-num">{i.fileCount}</span> },
+    // D-129: dalil sanog'i yozuvlar bo'yicha (yozuv · fayl).
+    { id: "files", header: "Yozuv / fayl", align: "end", cell: (i) => <span className="te-num whitespace-nowrap" title={entriesSummary(i.entryCount, i.fileCount)}>{i.entryCount ? `${i.entryCount} / ${i.fileCount}` : `— / ${i.fileCount}`}</span> },
     { id: "att", header: "Urinish", align: "end", cell: (i) => <span className="te-num">{i.attempt}</span> },
     { id: "sub", header: "Yuborilgan", cell: (i) => <span className="te-num text-xs">{formatDateTime(i.submittedAt)}</span> },
     { id: "st", header: "Holat", cell: (i) => <Badge tone={SUB_STATUS_TONE[i.status] ?? "neutral"} size="sm" dot>{i.statusLabel}</Badge> },
