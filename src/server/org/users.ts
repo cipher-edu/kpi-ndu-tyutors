@@ -18,7 +18,7 @@ import { canAssignRole, canManageUser, isValidGrant, requirePermission, resolveS
 
 export const USER_LIST_OPTIONS: ListQueryOptions = {
   sortable: ["name", "login", "createdAt", "lastLoginAt"],
-  filterable: ["status", "role"],
+  filterable: ["status", "role", "dev"],
   defaultSort: "name",
 };
 
@@ -130,6 +130,9 @@ const SORT: Record<string, SQL> = {
 export async function listUsers(actor: Actor, q: ListQuery): Promise<{ items: UserDto[]; total: number }> {
   requirePermission(actor, "users.read");
   const w: (SQL | undefined)[] = [userScopeWhere(actor)];
+  // I-QX07: dev `login-as` hisoblari (`dev:`) real ro'yxatga kirmaydi; `filter[dev]=true` — faqat development'da, alohida.
+  const devOnly = q.filter.dev?.[0] === "true" && process.env.NODE_ENV === "development";
+  w.push(devOnly ? sql`${users.login} like 'dev:%'` : sql`${users.login} not like 'dev:%'`);
   if (q.filter.status) w.push(inArray(users.status, q.filter.status as (typeof USER_STATUSES)[number][]));
   if (q.filter.role) {
     const roles = q.filter.role.filter((r): r is Role => (ROLES as readonly string[]).includes(r));

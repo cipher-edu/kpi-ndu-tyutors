@@ -27,7 +27,7 @@ const NOTE_TEXT: Record<string, string> = {
   SERVER_ERROR: "HEMIS server xatosi (5xx)",
   ABORTED: "To'xtatildi",
   stale: "Jarayon to'xtab qolgan (heartbeat yo'q)",
-  outside_full_window: "To'liq sinxron oynasidan tashqari (02:00–05:00)",
+  outside_full_window: "To'liq sinxron oynasidan tashqari (00:00–06:00)",
   CLIENT_ERROR: "HEMIS so'rovni rad etdi (4xx)",
   BAD_RESPONSE: "HEMIS javobi noto'g'ri formatda",
   SYNC_BUSY: "Boshqa sinxron ishlayotgan edi",

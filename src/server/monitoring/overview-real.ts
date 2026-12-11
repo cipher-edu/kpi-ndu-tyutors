@@ -20,6 +20,7 @@ import { students } from "../../db/schema/students";
 import type { Permission, RbacContext } from "../rbac";
 import { requirePermission, resolveScope } from "../rbac";
 import { studentScopeWhere } from "../students";
+import { tutorScopeWhere } from "../org";
 import { effectiveGpaSql, LOW_GPA } from "./academic";
 import { getDashboardOverview } from "./dashboard";
 import { classifierAll, GENDER, isContractPayment, labelsOf } from "./labels";
@@ -217,8 +218,9 @@ export async function getRealOverview(ctx: RbacContext, f: OverviewFilters) {
         .from(students)
         .where(active)
         .groupBy(students.levelCode, students.paymentFormCode),
-      tutorLinkCoverage(),
-      tutorApiCoverage(),
+      // I-QW22: tyutor qamrovi scope (dekan — o'z fakulteti) + fakultet filtri bo'yicha.
+      tutorLinkCoverage(and(tutorScopeWhere(ctx, "dashboard.read"), f.facultyId ? sql`tutors.faculty_id = ${f.facultyId}` : undefined)),
+      tutorApiCoverage(and(tutorScopeWhere(ctx, "dashboard.read"), f.facultyId ? sql`tutors.faculty_id = ${f.facultyId}` : undefined)),
       lastSuccessAt(["students", "tutor_links", "status_events", "contracts", "attendance", "student_gpa"]),
       db
         .select({

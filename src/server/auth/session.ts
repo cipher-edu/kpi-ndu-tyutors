@@ -138,7 +138,9 @@ export async function validateSessionToken(token: unknown, now = new Date()): Pr
     row.expiresAt.getTime() <= t ||
     row.lastSeenAt.getTime() + SESSION_IDLE_MS <= t ||
     row.status === "blocked" ||
-    row.sv !== row.uv
+    row.sv !== row.uv ||
+    // I-QX07: dev `login-as` hisoblari (`dev:` prefiksi) faqat NODE_ENV=development da amal qiladi.
+    (row.login.startsWith("dev:") && process.env.NODE_ENV !== "development")
   ) {
     await db.delete(sessions).where(eq(sessions.id, id));
     return null;

@@ -49,9 +49,9 @@ export async function loadFeatureFlags(): Promise<Loaded<FeatureFlagDto[]>> {
  * Foydalanuvchilar — REAL B3 servisi (`listUsers`, docs/API.md §5; scope: dekan — o'z fakulteti).
  * Server sahifalash: hozir birinchi 200 ta (Sprint 1 oxirida `?page` URL holati bilan).
  */
-export async function loadUsers(actor: SessionContext): Promise<Loaded<{ items: UserDto[]; total: number }>> {
+export async function loadUsers(actor: SessionContext, opts: { dev?: boolean } = {}): Promise<Loaded<{ items: UserDto[]; total: number }>> {
   try {
-    return ok(await listUsers(actor, { page: 1, size: 200, sort: [], filter: {}, format: "json" }));
+    return ok(await listUsers(actor, { page: 1, size: 200, sort: [], filter: opts.dev ? { dev: ["true"] } : {}, format: "json" }));
   } catch (e) {
     return fail("users", e, "Foydalanuvchilar ro'yxatini yuklab bo'lmadi.");
   }

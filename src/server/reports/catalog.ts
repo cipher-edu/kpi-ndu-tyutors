@@ -95,7 +95,7 @@ export const REPORTS: Record<ReportType, ReportDef> = {
       { key: "faculty", header: "Fakultet", kind: "text", width: 34 },
       { key: "students", header: "Talabalar", kind: "int", width: 10 },
       { key: "groups", header: "Guruhlar", kind: "int", width: 9 },
-      { key: "tutors", header: "Tyutorlar", kind: "int", width: 9 },
+      { key: "tutors", header: "Tyutorlar (faol, fakultet bo'yicha)", kind: "int", width: 12 },
       { key: "linkedPct", header: "Tyutorga biriktirilgan, %", kind: "pct", width: 12 },
       { key: "avgGpa", header: "O'rtacha GPA", kind: "num2", width: 10 },
       { key: "lowGpa", header: "Past GPA (< 3.0)", kind: "int", width: 10 },

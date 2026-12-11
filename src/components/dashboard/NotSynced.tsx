@@ -22,17 +22,37 @@ export const REASON_TEXT: Record<ReasonCode, string> = {
 
 export const reasonText = (r: ReasonCode | null | undefined): string => (r ? (REASON_TEXT[r] ?? r) : "");
 
-/** Blok/sahifa darajasidagi bo'sh holat: "Sinxronlanmagan: <sabab>" + `/settings/sync` havolasi (faqat `sync.run` egasiga). */
+/**
+ * Sabab bo'yicha keyingi qadam (I-QW12): faqat HEMIS ma'lumoti yo'q/eskirgan bo'lsa "Sinxronlash holati" tugmasi;
+ * ERP ichida hisoblanadigan (KPI, risk) yoki tyutor kirishiga bog'liq sabablarda — sinxron emas, haqiqiy sabab.
+ */
+const HINT: Partial<Record<ReasonCode, string>> = {
+  not_synced: "Ma'lumot navbatdagi tungi HEMIS sinxronidan keyin paydo bo'ladi.",
+  stale: "Ma'lumot navbatdagi tungi HEMIS sinxronidan keyin yangilanadi.",
+  module_not_configured: "KPI modeli va davri KPI bo'limida sozlanadi — HEMIS sinxroniga bog'liq emas.",
+  not_computed: "Ko'rsatkich ERP ichida hisoblanadi (hisoblash ishga tushirilgach paydo bo'ladi) — HEMIS sinxroniga bog'liq emas.",
+  tutor_api_not_connected: "Tyutor HEMIS login/paroli bilan ERP'ga kirganda yuklanadi.",
+  partial_tutor_api: "Har bir tyutor HEMIS login/paroli bilan ERP'ga kirganda yuklanadi.",
+  no_tutor_links: "Biriktirishlar tyutor HEMIS orqali ERP'ga kirganda yoki administrator biriktirganda paydo bo'ladi.",
+  no_erp_account: "Tyutor ERP'ga birinchi marta kirgach paydo bo'ladi.",
+  hemis_field_absent: "HEMIS API bu ma'lumotni bermaydi.",
+  mapping_missing: "Administrator klassifikator moslamasini sozlashi kerak.",
+  semester_not_closed: "Semestr yopilgach HEMIS'da paydo bo'ladi.",
+};
+const SYNC_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>(["not_synced", "stale"]);
+
+/** Blok/sahifa darajasidagi bo'sh holat: "<holat>: <sabab>" + keyingi qadam; `/settings/sync` havolasi faqat sinxron sababida va `sync.run` egasiga. */
 export function NotSynced({ reason, title, canSync = false, compact = true }: { reason: ReasonCode; title?: string; canSync?: boolean; compact?: boolean }) {
   const computed = reason === "not_computed" || reason === "module_not_configured";
+  const showSync = canSync && SYNC_REASONS.has(reason);
   return (
     <EmptyState
       icon="refresh"
       compact={compact}
       title={title ?? `${computed ? "Hisoblanmagan" : "Sinxronlanmagan"}: ${reasonText(reason)}`}
-      description={canSync ? undefined : "Administrator HEMIS sinxronini sozlashi kerak."}
+      description={showSync ? undefined : HINT[reason]}
       action={
-        canSync ? (
+        showSync ? (
           <ButtonLink href="/settings/sync" size="sm" variant="secondary">
             Sinxronlash holati
           </ButtonLink>
@@ -44,7 +64,8 @@ export function NotSynced({ reason, title, canSync = false, compact = true }: { 
 
 /** Katak/karta ichidagi "—" + sabab (tooltip va ekran o'quvchi matni). */
 export function Dash({ reason }: { reason?: ReasonCode | null }) {
-  const t = reason ? `Sinxronlanmagan: ${reasonText(reason)}` : "Ma'lumot yo'q";
+  const state = reason === "not_computed" || reason === "module_not_configured" ? "Hisoblanmagan" : reason === "hemis_field_absent" ? "Ma'lumot yo'q" : "Sinxronlanmagan";
+  const t = reason ? `${state}: ${reasonText(reason)}` : "Ma'lumot yo'q";
   return (
     <span className="text-subtle" title={t}>
       —<span className="sr-only"> ({t})</span>

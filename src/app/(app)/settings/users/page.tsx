@@ -49,7 +49,10 @@ async function searchStaff(q: string, onlyTutors: boolean) {
 export default async function UsersPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const session = await requirePageUser("users.read", "/settings/users");
   const sp = await searchParams;
-  const [users, faculties] = await Promise.all([loadUsers(session), loadFaculties(session)]);
+  // I-QX07: dev `login-as` hisoblari faqat development'da, alohida ko'rinishda (`?dev=1`); real ro'yxat va hisoblarga kirmaydi.
+  const devEnv = process.env.NODE_ENV === "development";
+  const showDev = devEnv && sp.dev === "1";
+  const [users, faculties] = await Promise.all([loadUsers(session, { dev: showDev }), loadFaculties(session)]);
   const canManage = hasPermission(session, "users.manage");
   const isSuper = session.grants.some((g) => g.role === "superadmin");
   // D-61: admin `admin`/`commission_chair` bera olmaydi.
@@ -62,7 +65,17 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Foydalanuvchilar va rollar" description="Kutilayotganlar birinchi. Rol berish, bloklash va identifikatsiyani tasdiqlash audit jurnaliga yoziladi." />
+      <PageHeader
+        title={showDev ? "Dev akkauntlar (faqat development)" : "Foydalanuvchilar va rollar"}
+        description={showDev ? "Lokal `login-as` hisoblari — real foydalanuvchilar ro'yxati va ko'rsatkichlariga kirmaydi." : "Kutilayotganlar birinchi. Rol berish, bloklash va identifikatsiyani tasdiqlash audit jurnaliga yoziladi."}
+        actions={
+          devEnv ? (
+            <a href={showDev ? "/settings/users" : "/settings/users?dev=1"} className="text-sm font-medium text-primary hover:underline">
+              {showDev ? "Real foydalanuvchilar" : "Dev akkauntlar"}
+            </a>
+          ) : undefined
+        }
+      />
 
       {canManage ? (
         <section className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4" aria-labelledby="staff-h">

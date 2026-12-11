@@ -34,7 +34,10 @@ export type MonitoringRow = { tutorId: string; fullName: string; facultyId: stri
 /** Ustunlar (sort uchun ham kerak) — route avval shuni oladi. */
 export async function monitoringColumns(tab: MonitoringTab): Promise<MetricColumn[]> {
   const rows = await db.select().from(metricDefs).where(eq(metricDefs.tab, tab)).orderBy(asc(metricDefs.key));
-  if (rows.length) return rows.map((m) => ({ key: m.key, name: m.name, unit: m.unit, higherIsBetter: m.higherIsBetter }));
+  // I-QW20: nom/birlik — kod manbai (seed `onConflictDoUpdate` bilan bir xil qoida); baza eski seed'da qolgan bo'lsa ham
+  // yorliq raqam bilan zid bo'lmaydi (masalan eski "GPA < 2.4" → "GPA < 3.0", D-65d).
+  const code = new Map(METRIC_DEFS.map((m) => [m.key, m]));
+  if (rows.length) return rows.map((m) => ({ key: m.key, name: code.get(m.key)?.name ?? m.name, unit: code.get(m.key)?.unit ?? m.unit, higherIsBetter: code.get(m.key)?.higherIsBetter ?? m.higherIsBetter }));
   // metric_defs seed qilinmagan baza: B1 seed ro'yxati (kalitlar bir xil)
   return METRIC_DEFS.filter((m) => m.tab === tab)
     .map((m) => ({ key: m.key, name: m.name, unit: m.unit, higherIsBetter: m.higherIsBetter }))
@@ -135,7 +138,9 @@ export async function getMonitoringTab(actor: Actor, tab: string, q: ListQuery, 
     return a.tutorId.localeCompare(b.tutorId);
   });
   const start = offsetOf(q);
-  const [links, tutorApi] = await Promise.all([tutorLinkCoverage(), tutorApiCoverage()]);
+  // I-QW10/22: qamrov ham shu scope + fakultet filtri bo'yicha (dekan — o'z fakulteti), global son emas.
+  const scopeW = and(tutorScopeWhere(actor, "monitoring.read"), q.filter.facultyId ? inArray(tutors.facultyId, q.filter.facultyId) : undefined);
+  const [links, tutorApi] = await Promise.all([tutorLinkCoverage(scopeW), tutorApiCoverage(scopeW)]);
   return {
     tab,
     columns: outCols,

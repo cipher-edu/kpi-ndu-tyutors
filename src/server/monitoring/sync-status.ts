@@ -19,6 +19,7 @@ import type { CronSpec } from "../jobs/cron";
 import { devInprocEnabled, inprocState } from "../org";
 import { hasPermission } from "../rbac";
 import { DEFAULT_SYNC_SCHEDULE, SYNC_RESOURCES, syncScheduleValue, type SyncScheduleValue } from "../sync";
+import { describeConflicts } from "../sync/conflicts";
 import { getHemisRequests } from "./hemis-requests";
 
 export const SYNC_RESOURCE_LABELS: Record<string, string> = {
@@ -200,7 +201,8 @@ export async function getSyncStatus(actor: Actor, opts: { now?: Date } = {}) {
   const queued = new Map(queuedRes.map((r) => [String(r.kind).slice(5), r]));
 
   const resources: SyncResourceStatus[] = keys.map((key) => {
-    const entries = schedule.entries.filter((e) => e.resource === key && e.enabled !== false);
+    // D-74: `all` yozuvi (tungi to'liq zanjir) har bir resursga tegishli
+    const entries = schedule.entries.filter((e) => (e.resource === key || e.resource === "all") && e.enabled !== false);
     const sch = entries.map((e) => ({ cron: e.cron, mode: e.mode ?? null, text: scheduleText(e.cron, e.mode), nextRunAt: iso(nextCronRun(e.cron, now)) }));
     const nextRunAt = sch.map((s) => s.nextRunAt).filter((x): x is string => !!x).sort()[0] ?? null;
     const lr = lastRun.get(key) ?? null;
@@ -247,7 +249,7 @@ export async function getSyncStatus(actor: Actor, opts: { now?: Date } = {}) {
       select e.id, r.resource, e.page, e.hemis_id, e.code, e.message, e.created_at
         from sync_errors e join sync_runs r on r.id = e.run_id
        order by e.created_at desc limit 20`),
-    db.execute(sql`select id, resource, hemis_id, kind, created_at from sync_conflicts where resolved_at is null order by created_at desc limit 20`),
+    db.execute(sql`select id, resource, hemis_id, kind, details, created_at from sync_conflicts where resolved_at is null order by created_at desc limit 50`),
     db.execute(sql`select count(*)::int as c from sync_conflicts where resolved_at is null`),
     hasPermission(actor, "integrations.read") ? getHemisRequests(actor, { minutes: 60 }, { now }) : Promise.resolve(null),
   ]);
@@ -274,7 +276,8 @@ export async function getSyncStatus(actor: Actor, opts: { now?: Date } = {}) {
     })),
     conflicts: {
       open: num(rowsOf(openConflictsRes)[0]?.c),
-      items: rowsOf(conflictsRes).map((r) => ({ id: String(r.id), resource: String(r.resource), hemisId: r.hemis_id == null ? null : num(r.hemis_id), kind: String(r.kind), at: iso(r.created_at) })),
+      // I-QX08: obyekt nomi, tyutorlar, tushunarli sabab (xom kod emas)
+      items: await describeConflicts(rowsOf(conflictsRes)),
     },
     hemis: hemis
       ? {

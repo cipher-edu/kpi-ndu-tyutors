@@ -37,7 +37,8 @@ async function openConflict(db: Exec, hemisId: number | null, kind: "no_match" |
         eq(syncConflicts.resource, "tutor_links"),
         hemisId === null ? isNull(syncConflicts.hemisId) : eq(syncConflicts.hemisId, hemisId),
         eq(syncConflicts.kind, kind),
-        isNull(syncConflicts.resolvedAt),
+        // I-QX08: admin yechgan (tanlagan / e'tiborsiz qoldirgan) konflikt qayta ochilmaydi
+        sql`(${syncConflicts.resolvedAt} is null or ${syncConflicts.details}->>'resolution' in ('chosen', 'ignored'))`,
       ),
     )
     .limit(1);

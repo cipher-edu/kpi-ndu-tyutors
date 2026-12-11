@@ -375,9 +375,11 @@ async function facultyRows(actor: Actor, p: ReportParams): Promise<ReportRow[]> 
       where v.deleted_at is null and ${studentWhere(actor, p, "s")}
         and v.visited_at >= (${p.from}::date)::timestamp at time zone 'Asia/Tashkent'
         and v.visited_at < ((${p.to}::date + 1))::timestamp at time zone 'Asia/Tashkent'
-      group by 1)
+      group by 1),
+    -- I-QX05: "Tyutorlar" — /tutors va monitoring bilan bir xil manba: faol tyutorlar, tyutorning fakulteti bo'yicha
+    tf as (select faculty_id, count(*)::int as n from tutors where active group by 1)
     select coalesce(dep.name->>'uz', 'Fakultet ko''rsatilmagan') as faculty, count(*)::int as students,
-      count(distinct st.group_id)::int as groups, count(distinct st.tutor_id)::int as tutors,
+      count(distinct st.group_id)::int as groups, coalesce(max(tf.n), 0)::int as tutors,
       round(100.0 * count(st.tutor_id) / nullif(count(*), 0), 1) as linked_pct,
       round(avg(st.gpa)::numeric, 2) as avg_gpa, count(*) filter (where st.gpa < 3)::int as low_gpa,
       ${hasAcademic && closedYear ? sql`count(*) filter (where st.debt > 0)::int` : sql`null::int`} as debtors,
@@ -387,6 +389,7 @@ async function facultyRows(actor: Actor, p: ReportParams): Promise<ReportRow[]> 
       ${hasContracts ? sql`sum(st.cdebt)` : sql`null::numeric`} as c_debt,
       coalesce(max(vs.n), 0)::int as visits
     from st left join departments dep on dep.id = st.faculty_id left join vs on vs.faculty_id is not distinct from st.faculty_id
+      left join tf on tf.faculty_id is not distinct from st.faculty_id
     group by dep.name->>'uz' order by 1`);
   return rowsOf(res).map((r) => ({
     faculty: str(r.faculty),

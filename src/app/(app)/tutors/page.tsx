@@ -60,7 +60,7 @@ const COLUMNS: Column<TutorDto>[] = [
         <Badge tone={LOAD_LABEL[t.load].tone}>{LOAD_LABEL[t.load].text}</Badge>
       ),
   },
-  { id: "hemis", header: "ERP'ga kirgan", cell: (t) => (t.userId ? <Badge tone="success">Ha</Badge> : <Badge tone="neutral">Hali kirmagan</Badge>) },
+  { id: "hemis", header: "ERP'ga kirgan", cell: (t) => (t.erpUser ? <Badge tone="success">Ha</Badge> : <Badge tone="neutral">Hali kirmagan</Badge>) },
   { id: "kpi", header: "KPI ishtirokchisi", cell: (t) => (t.kpiParticipant ? "Ha" : <span className="text-subtle">Yo&apos;q</span>) },
 ];
 
@@ -84,26 +84,32 @@ export default async function TutorsPage({ searchParams }: { searchParams: Promi
     facultyOptions(ctx, "tutors.read"),
     listTutors(ctx, parseListQuery(new URLSearchParams({ size: "200" }), TUTOR_LIST_OPTIONS)),
   ]);
-  const linked = all.items.filter((t) => t.studentCount > 0 || t.groupCount > 0).length;
-  const loggedIn = all.items.filter((t) => t.userId).length;
-  const over = all.items.filter((t) => t.load === "over").length;
+  // I-QW22: "biriktirilgan" ta'rifi dashboard/monitoring bilan bir xil — kamida bitta faol talaba biriktirilgan.
+  // Kartalar — faol tyutorlar (dashboard/monitoring/KPI bilan bir xil asos); nofaollar faqat ro'yxatda.
+  const act = all.items.filter((t) => t.active);
+  const inactive = all.total - act.length;
+  const linked = act.filter((t) => t.studentCount > 0).length;
+  // I-QX07: dev `login-as` hisoblari real kirish emas.
+  const loggedIn = act.filter((t) => t.erpUser).length;
+  const filtered = Boolean(faculty || load || one(sp, "q"));
+  const over = act.filter((t) => t.load === "over").length;
   const sel = cn(controlClasses, "h-9 px-2.5 text-sm text-fg");
   const syncedAt = await lastSync(PAGE_SOURCES.tutors);
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Tyutorlar" description="HEMIS'dagi barcha tyutorlar: fakulteti, guruhlari, talabalari va yuklamasi." meta={<DataMeta asOf={syncedAt}>{`${formatNumber(all.total)} ta tyutor`}</DataMeta>} />
+      <PageHeader title="Tyutorlar" description="HEMIS'dagi barcha tyutorlar: fakulteti, guruhlari, talabalari va yuklamasi." meta={<DataMeta asOf={syncedAt}>{filtered ? `${formatNumber(total)} / ${formatNumber(all.total)} ta tyutor (filtr)` : `${formatNumber(all.total)} ta tyutor`}</DataMeta>} />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Jami tyutorlar" value={formatNumber(all.total)} icon="users" />
-        <StatCard label="Talabalar biriktirilgan" value={`${formatNumber(linked)} / ${formatNumber(all.total)}`} icon="graduation" tone={linked === all.total ? "success" : "warning"} />
-        <StatCard label="ERP'ga kirgan" value={`${formatNumber(loggedIn)} / ${formatNumber(all.total)}`} icon="checkCircle" tone="violet" />
+        <StatCard label="Faol tyutorlar" value={formatNumber(act.length)} unit={inactive > 0 ? `+ ${formatNumber(inactive)} nofaol` : undefined} icon="users" />
+        <StatCard label="Talabalar biriktirilgan" value={`${formatNumber(linked)} / ${formatNumber(act.length)}`} icon="graduation" tone={linked === act.length ? "success" : "warning"} />
+        <StatCard label="ERP'ga kirgan" value={`${formatNumber(loggedIn)} / ${formatNumber(act.length)}`} icon="checkCircle" tone="violet" />
         <StatCard label="Me'yordan ortiq yuklama" value={formatNumber(over)} icon="alert" tone="danger" href="/tutors?load=over" />
       </div>
 
-      {linked < all.total ? (
+      {linked < act.length ? (
         <Alert tone="info">
-          Tyutor ↔ guruh ↔ talaba bog&apos;lanishi tyutor HEMIS orqali ERP&apos;ga birinchi marta kirganda avtomatik yuklanadi (D-67). Hozir {formatNumber(all.total - linked)} ta tyutorda bog&apos;lanish yo&apos;q.
+          Tyutor ↔ guruh ↔ talaba bog&apos;lanishi tyutor HEMIS orqali ERP&apos;ga birinchi marta kirganda avtomatik yuklanadi (D-67). Hozir {formatNumber(act.length - linked)} ta faol tyutorda bog&apos;lanish yo&apos;q.
         </Alert>
       ) : null}
 

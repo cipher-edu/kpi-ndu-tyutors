@@ -20,7 +20,7 @@ export type CriterionDecision = { by: string; at: string };
 
 export type KpiFlagView = {
   id: string;
-  kind: "falseData" | "seriousOffense" | "studentWinners";
+  kind: "falseData" | "seriousOffense" | "studentWinners" | "overNorm";
   status: "proposed" | "confirmed" | "revoked";
   note: string;
 };

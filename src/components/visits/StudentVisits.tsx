@@ -116,7 +116,8 @@ export function StudentVisitsPanel({ data, density = "comfortable" }: { data: St
     <div className="flex flex-col gap-3" aria-busy={pending || undefined}>
       <div role="group" aria-label="Talabalar filtri" className="flex flex-wrap items-center gap-1.5">
         {SHOW_ITEMS.map((it) => (
-          <Chip key={it.id} selected={data.show === it.id} count={counts[it.id]} tone={it.id === "visited" ? "success" : it.id === "not_visited" ? "warning" : undefined} onClick={() => update({ show: it.id === "all" ? undefined : it.id }, { keepPage: true })}>
+          // I-QX10: drawer ochilganda fokus tanlangan chipga tushadi ("Hammasi" emas) — ikkita "faol" ko'rinmaydi
+          <Chip key={it.id} data-autofocus={data.show === it.id ? "" : undefined} selected={data.show === it.id} count={counts[it.id]} tone={it.id === "visited" ? "success" : it.id === "not_visited" ? "warning" : undefined} onClick={() => update({ show: it.id === "all" ? undefined : it.id }, { keepPage: true })}>
             {it.label}
           </Chip>
         ))}

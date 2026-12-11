@@ -6,7 +6,7 @@
  *    toifalar `app_settings.rating.gpa_bands` (standart: a'lo ≥ 4.5, yaxshi ≥ 3.5, qoniqarli ≥ 3.0, past < 3.0).
  *  - risk: `student_risk_scores` (risk:score). Bo'sh → `not_computed`.
  *  - social: ijtimoiy himoya toifalari (`social_category_code` + h_social_category, real); ijtimoiy faollik (T4) → Tutor API sababi.
- *  - tutor-kpi: KPI jadvallari hali yo'q → `module_not_configured`; KPI ishtirokchilari soni (real `tutors.kpi_participant`).
+ *  - tutor-kpi: faol KPI modeli yo'q → `module_not_configured`; ishtirokchilar — ochiq davr `kpi_participants`, davr yo'q → faol tyutorlar (I-QX02).
  */
 import "server-only";
 import { and, eq, sql, type SQL } from "drizzle-orm";
@@ -252,7 +252,7 @@ export async function getDashboardSocial(actor: Actor, sp: URLSearchParams | Rec
       .from(students)
       .where(where)
       .groupBy(students.socialCategoryCode),
-    tutorApiCoverage(),
+    tutorApiCoverage(and(tutorScopeWhere(actor, PERM), q.faculty ? sql`tutors.faculty_id = ${q.faculty}` : undefined)),
     db.execute(sql`select count(*)::int as c from social_applications`).then(rowsOf),
     lastSuccessAt(["students"]),
   ]);
@@ -271,6 +271,8 @@ export async function getDashboardSocial(actor: Actor, sp: URLSearchParams | Rec
     students: total,
     /** Ijtimoiy himoya (HEMIS socialCategory) — real; kalit mapping `app_settings.social_map` yoki klassifikator nomi. */
     protection: map.size ? have(protection) : missing<Record<SocialKey, number>>("mapping_missing"),
+    /** I-QW07: HEMIS klassifikatorida mos kodi yo'q toifalar — soni 0 emas, "HEMIS bu maydonni bermaydi". */
+    absent: SOCIAL_KEYS.filter((k) => map.size > 0 && ![...map.values()].includes(k)),
     categories: byCode
       .map((r) => ({ key: r.code ?? "none", label: r.code ? (names.get(r.code) ?? `Kod ${r.code}`) : "Ko'rsatilmagan", value: Number(r.count) }))
       .sort((a, b) => b.value - a.value),
@@ -288,15 +290,40 @@ export async function getDashboardTutorKpi(actor: Actor, sp: URLSearchParams | R
   requirePermission(actor, "kpi.read");
   const q = parseInput(BaseQuery.extend({ periodId: zId.optional() }), input(sp));
   const tw = and(tutorScopeWhere(actor, "kpi.read"), sql`tutors.active`, q.faculty ? sql`tutors.faculty_id = ${q.faculty}` : undefined) ?? sql`true`;
-  const [r] = await db.execute(sql`select count(*)::int as tutors, (count(*) filter (where tutors.kpi_participant))::int as participants from tutors where ${tw}`).then(rowsOf);
-  // KPI jadvallari (kpi_models/kpi_results, ARCH §6) hali sxemada yo'q (B1) — soxta natija ko'rsatilmaydi.
-  const kpiTables = rowsOf(await db.execute(sql`select to_regclass('public.kpi_results') is not null as ok`))[0]?.ok === true;
+  const [r] = await db.execute(sql`select count(*)::int as tutors from tutors where ${tw}`).then(rowsOf);
+  const tutorsN = n(r?.tutors);
+  // I-QX02: yagona manba — ochiq davr bo'lsa `kpi_participants` (davr ro'yxati), aks holda faol tyutorlar (yorliqda aniq).
+  const [model] = await db.execute(sql`select id from kpi_models where is_active and deleted_at is null limit 1`).then(rowsOf);
+  const [period] = await db
+    .execute(
+      sql`select id, name from kpi_periods
+           where deleted_at is null and ${q.periodId ? sql`id = ${q.periodId}` : sql`status in ('open', 'review')`}
+           order by (current_date between starts_on and ends_on) desc, (kind = 'quarter') desc, starts_on desc
+           limit 1`,
+    )
+    .then(rowsOf);
+  let participants = tutorsN;
+  let computed = 0;
+  if (period) {
+    const [p] = await db
+      .execute(
+        sql`select (select count(*)::int from kpi_participants kp join tutors on tutors.id = kp.tutor_id where kp.period_id = ${period.id} and kp.included and ${tw}) as participants,
+                   (select count(*)::int from kpi_results kr join tutors on tutors.id = kr.tutor_id where kr.period_id = ${period.id} and ${tw}) as computed`,
+      )
+      .then(rowsOf);
+    participants = n(p?.participants);
+    computed = n(p?.computed);
+  }
+  const reason: ReasonCode | null = !model ? "module_not_configured" : computed === 0 ? "not_computed" : null;
   return {
     asOf: null,
-    tutors: n(r?.tutors),
-    participants: n(r?.participants),
-    results: kpiTables ? missing<never[]>("not_computed") : missing<never[]>("module_not_configured"),
-    reasons: { results: (kpiTables ? "not_computed" : "module_not_configured") as ReasonCode },
+    tutors: tutorsN,
+    participants,
+    /** `period` — ishtirokchilar shu davr ro'yxatidan; `active_tutors` — ochiq davr yo'q, faol tyutorlar soni. */
+    participantsSource: (period ? "period" : "active_tutors") as "period" | "active_tutors",
+    period: period ? { id: String(period.id), name: String(period.name) } : null,
+    results: reason ? missing<{ computed: number }>(reason) : have({ computed }),
+    reasons: reason ? { results: reason } : ({} as Record<string, ReasonCode>),
   };
 }
 

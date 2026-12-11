@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Alert,
@@ -61,12 +61,18 @@ function RoleChips({ roles, faculties }: { roles: UserRoleDto[]; faculties: Facu
   if (!roles.length) return <span className="text-xs text-subtle">rol yo&apos;q</span>;
   return (
     <span className="flex flex-wrap gap-1">
-      {roles.map((r) => (
-        <Badge key={r.id} size="sm" tone={r.role === "superadmin" || r.role === "admin" ? "primary" : "neutral"}>
-          {roleName(r)}
-          {r.scopeKind === "faculty" ? ` · ${scopeText(r, faculties)}` : ""}
-        </Badge>
-      ))}
+      {roles.map((r) => {
+        // I-QX11: uzun fakultet nomi karta chetidan kesilmasin — chip kengligi cheklangan, to'liq matn tooltip'da.
+        const text = `${roleName(r)}${r.scopeKind === "faculty" ? ` · ${scopeText(r, faculties)}` : ""}`;
+        return (
+          // `Badge` ichida `max-w-full` bor (cn — oddiy join) — kenglik cheklovi o'rovchi span'da
+          <span key={r.id} className="flex min-w-0 max-w-[10rem]">
+            <Badge size="sm" tone={r.role === "superadmin" || r.role === "admin" ? "primary" : "neutral"} title={text}>
+              {text}
+            </Badge>
+          </span>
+        );
+      })}
     </span>
   );
 }
@@ -77,7 +83,7 @@ export function UsersView({ users, total, canManage, viewerIsSuperadmin, assigna
   const [kind, setKind] = useState<string[]>([]);
   const [q, setQ] = useState("");
   const [activeId, setActiveId] = useState<string | null>(initialActiveId);
-  const isTutor = (u: UserDto) => !!(u.employeeId && staff[u.employeeId]?.isTutor);
+  const isTutor = useCallback((u: UserDto) => !!(u.employeeId && staff[u.employeeId]?.isTutor), [staff]);
   const activeRoles = (u: UserDto) => u.roles.filter((r) => !r.validTo);
   const roleCounts = useMemo(() => {
     const c: Record<string, number> = { none: 0 };
@@ -107,7 +113,7 @@ export function UsersView({ users, total, canManage, viewerIsSuperadmin, assigna
         return `${u.name} ${u.login} ${st?.department ?? ""} ${st?.position ?? ""}`.toLocaleLowerCase("uz").includes(needle);
       })
       .sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) || a.name.localeCompare(b.name, "uz"));
-  }, [users, status, roleF, kind, q, staff]);
+  }, [users, status, roleF, kind, q, staff, isTutor]);
 
   const active = users.find((u) => u.id === activeId) ?? null;
   const isSuperRow = !!active?.roles.some((r) => r.role === "superadmin");
@@ -121,9 +127,9 @@ export function UsersView({ users, total, canManage, viewerIsSuperadmin, assigna
       cell: (u) => (
         <span className="flex items-center gap-2.5">
           <Avatar name={u.name} src={u.pictureUrl ?? undefined} size="sm" />
-          <span className="min-w-0">
-            <span className="block truncate font-medium text-fg">{u.name}</span>
-            <span className="block truncate text-xs text-muted">{u.login}</span>
+          <span className="min-w-0 max-w-[18rem]">
+            <span className="block truncate font-medium text-fg" title={u.name}>{u.name}</span>
+            <span className="block truncate text-xs text-muted">{u.login.startsWith("dev:") ? "dev login-as (lokal)" : u.login}</span>
           </span>
         </span>
       ),
@@ -146,7 +152,7 @@ export function UsersView({ users, total, canManage, viewerIsSuperadmin, assigna
         );
       },
     },
-    { id: "roles", header: "Rollar", cell: (u) => <RoleChips roles={u.roles} faculties={faculties} /> },
+    { id: "roles", header: "Rollar", minWidth: 180, cell: (u) => <RoleChips roles={u.roles} faculties={faculties} /> },
     { id: "status", header: "Holat", cell: (u) => <StatusPill domain="user" status={u.status} size="sm" /> },
     { id: "last", header: "Oxirgi kirish", align: "end", cell: (u) => <span className="te-num">{formatDateTime(u.lastLoginAt)}</span> },
   ];
@@ -295,7 +301,7 @@ function UserDrawer({
       onClose={onClose}
       size="md"
       title={user?.name ?? ""}
-      description={user ? `${user.login}${user.lastLoginAt ? ` · oxirgi kirish ${formatDateTime(user.lastLoginAt)}` : ""}` : undefined}
+      description={user ? `${user.login.startsWith("dev:") ? "dev login-as (lokal)" : user.login}${user.lastLoginAt ? ` · oxirgi kirish ${formatDateTime(user.lastLoginAt)}` : ""}` : undefined}
       headerExtra={user ? <StatusPill domain="user" status={user.status} /> : null}
     >
       {user ? (

@@ -35,7 +35,9 @@ const riskAny = sql<number>`(select count(*)::int from tutor_students ts join st
 const visitedSince = (since: Date) =>
   sql<number>`(select count(*)::int from tutor_students ts where ts.tutor_id = ${tutors.id} and ts.valid_to is null
     and exists (select 1 from visits v where v.student_id = ts.student_id and v.deleted_at is null and v.visited_at >= ${since.toISOString()}::timestamptz))`;
-const lastLoginAt = sql<string | null>`(select u.last_login_at from users u where u.id = ${tutors.userId})`;
+// I-QX07: dev `login-as` hisoblari (`dev:` prefiksi, D-75) real kirish emas — "ERP'ga kirgan"/oxirgi kirish hisobiga kirmaydi.
+const lastLoginAt = sql<string | null>`(select u.last_login_at from users u where u.id = ${tutors.userId} and u.login not like 'dev:%')`;
+const erpUser = sql<boolean>`exists (select 1 from users u where u.id = ${tutors.userId} and u.login not like 'dev:%')`;
 const hasHemisToken = sql<boolean>`exists (select 1 from hemis_tutor_tokens h where h.user_id = ${tutors.userId})`;
 
 export function tutorScopeWhere(actor: Actor, perm: Permission): SQL | undefined {
@@ -65,6 +67,7 @@ const cols = {
   riskAny,
   lastLoginAt,
   hasHemisToken,
+  erpUser,
   updatedAt: tutors.updatedAt,
 };
 
@@ -97,6 +100,8 @@ export type TutorDto = {
   kpi: { total: number; category: string; status: "provisional" | "final" } | null;
   lastLoginAt: string | null;
   hasHemisToken: boolean;
+  /** Tyutor o'z (real) hisobi bilan ERP'ga kirgan; dev `login-as` hisobi hisoblanmaydi (I-QX07). */
+  erpUser: boolean;
   /** Manbasiz maydonlar sababi (SOURCE-MAP §7). */
   reasons?: Partial<Record<"students" | "risk" | "coverage" | "kpi" | "lastLoginAt", ReasonCode>>;
   updatedAt: string;
@@ -133,11 +138,12 @@ function toDto(r: Row): TutorDto {
     kpi: null,
     lastLoginAt: r.lastLoginAt == null ? null : new Date(r.lastLoginAt as string).toISOString(),
     hasHemisToken: r.hasHemisToken === true,
+    erpUser: r.erpUser === true,
     reasons: {
       ...(n === 0 ? { students: "no_tutor_links" as const, coverage: "no_tutor_links" as const } : {}),
       ...(Number(r.riskAny ?? 0) > 0 ? {} : { risk: (n === 0 ? "no_tutor_links" : "not_computed") as ReasonCode }),
       kpi: "module_not_configured" as const,
-      ...(r.userId ? {} : { lastLoginAt: "no_erp_account" as const }),
+      ...(r.erpUser === true ? {} : { lastLoginAt: "no_erp_account" as const }),
     },
     updatedAt: (r.updatedAt as Date).toISOString(),
   };

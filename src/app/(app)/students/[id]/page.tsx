@@ -170,9 +170,9 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
         <StatCard label="GPA" value={s.gpa == null ? "—" : formatScore(s.gpa)} unit={s.gpa == null ? "hisoblanmagan" : "/ 5"} icon="star" tone={gpaTone} />
         <StatCard
-          label="Davomat (2026/2027 o'quv yili)"
+          label="Guruh davomati (2026/2027 o'quv yili)"
           value={s.attendancePct == null ? "—" : formatPercent(s.attendancePct)}
-          unit={s.attendancePct == null ? "sinxronlanmagan" : undefined}
+          unit={s.attendancePct == null ? "sinxronlanmagan" : "guruh bo'yicha (HEMIS)"}
           split={s.attendancePct == null ? undefined : [{ label: "Qoldirish", value: formatPercent(100 - s.attendancePct) }]}
           icon="calendar"
           tone={s.attendancePct == null ? "neutral" : s.attendancePct < 75 ? "danger" : s.attendancePct < 85 ? "warning" : "success"}
@@ -285,6 +285,9 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
           <div className="overflow-x-auto rounded-card border border-line bg-surface">
             <Table caption="Davomat tarixi" columns={ABS_COLS} rows={s.absenceHistory} getRowId={(a) => `${a.educationYear}-${a.semester}`} />
           </div>
+        ) : s.absenceReason == null ? (
+          // I-QW21: semestr sinxronlangan, talaba HEMIS qoldirishlar ro'yxatida yo'q — 0 soat (yuqoridagi kartalar bilan bir xil)
+          <p className="text-sm text-muted">Joriy semestrda qoldirilgan soat qayd etilmagan (HEMIS davomat ro&apos;yxatida bu talaba yo&apos;q — sababli 0, sababsiz 0).</p>
         ) : (
           <Alert tone="info">Davomat ma&apos;lumotlari HEMIS&apos;dan hali yuklanmagan — sinxronlangach shu yerda semestrlar bo&apos;yicha ko&apos;rinadi.</Alert>
         )}

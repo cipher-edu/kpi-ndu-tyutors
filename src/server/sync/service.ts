@@ -1,7 +1,7 @@
 /**
  * B1 — sinxron ishga tushirish: qulf → `version-info` tekshiruvi → resurs → yakun (+ kursor).
  *
- * Vaqt qoidasi (BRIEF 3): to'liq sinxron faqat 02:00–05:00 (Toshkent) yoki qo'lda. Cron kunduzi full so'rasa:
+ * Vaqt qoidasi (BRIEF 3): to'liq sinxron faqat 00:00–06:00 (Toshkent, D-74) yoki qo'lda. Cron kunduzi full so'rasa:
  * `students` → incremental'ga tushiriladi, qolganlari (faqat full) → `skipped: outside_full_window`.
  * 401/403 → run `failed`, xato qayta urinilmaydi (worker: `retryable:false`). 429/CIRCUIT_OPEN → job ≥ 60 s dan keyin.
  */

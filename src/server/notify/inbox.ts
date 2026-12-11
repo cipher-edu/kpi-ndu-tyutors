@@ -6,7 +6,8 @@
  *  - `sync_error`  — oxirgi 7 kundagi muvaffaqiyatsiz/qisman sinxronlar (`sync_runs`) — faqat `integrations.read`/`sync.run`;
  *  - `anomaly`     — ochiq anomaliyalar (`anomalies`) — faqat `settings.manage`;
  *  - `system`      — tyutorga: biriktirilgan talaba yo'q (Q-02) — real holat.
- * O'qilgan belgisi saqlanmaydi (jadval yo'q) → `readAt: null`, `meta.readTracking: false`. Hech qanday PII/token yo'q.
+ * O'qilgan belgisi saqlanmaydi (jadval yo'q) → `readAt: null`, `meta.readTracking: false`. Istisno: hal bo'lgan sinxron xatosi
+ * (keyin shu resurs muvaffaqiyatli sinxronlangan) — `readAt` = hal bo'lgan vaqt, sarlavhada "hal qilindi" (I-QX06). PII/token yo'q.
  */
 import "server-only";
 import { sql } from "drizzle-orm";
@@ -78,21 +79,26 @@ export async function listNotifications(actor: Actor, input: URLSearchParams | R
   if (hasPermission(actor, "integrations.read") || hasPermission(actor, "sync.run")) {
     const runs = rowsOf(
       await db.execute(sql`
-        select id, resource, status, error, errors_count, coalesce(finished_at, started_at, created_at) as at from sync_runs
-         where status in ('failed', 'partial') and created_at >= ${new Date(now.getTime() - 7 * day).toISOString()}::timestamptz
-         order by created_at desc limit 50`),
+        select r.id, r.resource, r.status, r.error, r.errors_count, coalesce(r.finished_at, r.started_at, r.created_at) as at,
+               (select min(coalesce(s2.finished_at, s2.created_at)) from sync_runs s2
+                 where s2.resource = r.resource and s2.status = 'success' and s2.created_at > r.created_at) as resolved_at
+          from sync_runs r
+         where r.status in ('failed', 'partial') and r.created_at >= ${new Date(now.getTime() - 7 * day).toISOString()}::timestamptz
+         order by r.created_at desc limit 50`),
     );
     for (const r of runs) {
       const label = RESOURCE_LABEL[String(r.resource)] ?? String(r.resource);
       const failed = r.status === "failed";
+      // I-QX06: keyingi muvaffaqiyatli run hodisani yopadi → "hal qilindi" (faol emas, qo'ng'iroqcha hisobiga kirmaydi).
+      const resolvedAt = r.resolved_at ? iso(r.resolved_at) : null;
       out.push({
         id: `sync_run:${r.id}`,
         kind: "sync_error",
-        title: failed ? `Sinxron xatosi: ${label}` : `Sinxron qisman bajarildi: ${label}`,
+        title: `${failed ? `Sinxron xatosi: ${label}` : `Sinxron qisman bajarildi: ${label}`}${resolvedAt ? " — hal qilindi" : ""}`,
         // `error` — qisqa kod (RATE_LIMITED, no_tutor_pin…), PII yo'q
         body: [r.error ? `Kod: ${String(r.error).slice(0, 60)}` : null, Number(r.errors_count) ? `Rad etilgan yozuvlar: ${Number(r.errors_count)}` : null].filter(Boolean).join(" · ") || null,
         link: "/settings/sync",
-        readAt: null,
+        readAt: resolvedAt,
         createdAt: iso(r.at),
       });
     }
@@ -126,7 +132,8 @@ export async function listNotifications(actor: Actor, input: URLSearchParams | R
   return {
     items: filtered.slice((q.page - 1) * q.size, q.page * q.size),
     total: filtered.length,
-    unread: out.length,
+    /** Faol (hal bo'lmagan) hodisalar — hal qilingan sinxron xatolari (`readAt` = hal bo'lgan vaqt) kirmaydi. */
+    unread: out.filter((x) => !x.readAt).length,
     page: q.page,
     size: q.size,
     readTracking: false as const,

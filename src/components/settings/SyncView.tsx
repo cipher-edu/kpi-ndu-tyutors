@@ -1,5 +1,19 @@
 import Link from "next/link";
-import { Alert, ButtonLink, Card, EmptyState, LinkTabs, Progress, StatCard, StatGrid, StatusPill, Table, formatDateTime, formatNumber, type Column } from "@/components/ui";
+import {
+  Alert,
+  ButtonLink,
+  Card,
+  EmptyState,
+  LinkTabs,
+  Progress,
+  StatCard,
+  StatGrid,
+  StatusPill,
+  Table,
+  formatDateTime,
+  formatNumber,
+  type Column,
+} from "@/components/ui";
 import { HemisRequestsPanel } from "./HemisRequestsPanel";
 import { relativeTime } from "./relative";
 import { RunSyncButton } from "./RunSyncButton";
@@ -25,6 +39,10 @@ export type SyncViewProps = {
   minutes: number;
   canRun: boolean;
   now?: number;
+  /** I-QX08: konflikt yechish server action'i (yo'q bo'lsa — faqat ko'rish). */
+  resolveAction?: (form: FormData) => Promise<void>;
+  /** Oxirgi amal natijasi (`?msg=`). */
+  msg?: string;
 };
 
 function ErrorBox({ l, retryHref }: { l: Extract<Loaded<unknown>, { ok: false }>; retryHref: string }) {
@@ -50,24 +68,41 @@ function Banners({ o, canRun }: { o: SyncOverviewDto; canRun: boolean }) {
   return (
     <>
       {!o.hemisEnabled ? (
-        <Alert tone="warning" title="HEMIS integratsiyasi o'chirilgan" action={<Link className="text-link text-sm" href="/settings/features">Funksiya kalitlari</Link>}>
+        <Alert
+          tone="warning"
+          title="HEMIS integratsiyasi o'chirilgan"
+          action={
+            <Link className="text-link text-sm" href="/settings/features">
+              Funksiya kalitlari
+            </Link>
+          }
+        >
           Sinxron jadvali to&apos;xtatilgan, qo&apos;lda ishga tushirish ham o&apos;chiq.
         </Alert>
       ) : null}
       {o.hemis?.circuit === "open" ? (
         <Alert tone="danger" title="HEMIS so'rovlari vaqtincha to'xtatilgan (429)">
-          {o.hemis.pausedUntil ? `${formatDateTime(o.hemis.pausedUntil)} gacha. ` : ""}Hech narsa qilish shart emas — sinxron avtomatik davom etadi.
+          {o.hemis.pausedUntil ? `${formatDateTime(o.hemis.pausedUntil)} gacha. ` : ""}
+          Hech narsa qilish shart emas — sinxron avtomatik davom etadi.
         </Alert>
       ) : null}
       {s.tokenInvalid ? (
-        <Alert tone="danger" title="Backend API tokeni noto'g'ri (401/403)" action={<Link className="text-link text-sm" href="/settings/integrations">Integratsiyalar</Link>}>
+        <Alert
+          tone="danger"
+          title="Backend API tokeni noto'g'ri (401/403)"
+          action={
+            <Link className="text-link text-sm" href="/settings/integrations">
+              Integratsiyalar
+            </Link>
+          }
+        >
           Oxirgi sinxron token xatosi bilan to&apos;xtadi. Tokenni yangilang, keyin qayta ishga tushiring.
         </Alert>
       ) : null}
       {s.neverRan ? (
         <Alert tone="info" title="Hali birorta sinxron bo'lmagan">
           Ma&apos;lumotlar HEMIS&apos;dan hali yuklanmagan — sahifalardagi ko&apos;rsatkichlar &quot;sinxronlanmagan&quot; holatida bo&apos;ladi.
-          {canRun ? " Quyidagi \"Hammasini sinxronlash\" tugmasi bilan boshlang." : ""}
+          {canRun ? ' Quyidagi "Hammasini sinxronlash" tugmasi bilan boshlang.' : ""}
         </Alert>
       ) : null}
     </>
@@ -87,11 +122,29 @@ function CurrentRun({ o, now }: { o: SyncOverviewDto; now: number }) {
         {pct !== null ? <Progress value={pct} label={`Taxminiy progress (oldingi run ${formatNumber(prev!.pagesDone)} sahifa)`} /> : null}
         {c ? (
           <dl className="m-0 grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
-            <div><dt className="text-xs text-muted">Sahifa</dt><dd className="te-num m-0 font-medium">{formatNumber(c.pagesDone)}{prev ? ` / ~${formatNumber(prev.pagesDone)}` : ""}</dd></div>
-            <div><dt className="text-xs text-muted">Ko&apos;rildi</dt><dd className="te-num m-0 font-medium">{formatNumber(c.itemsSeen)}</dd></div>
-            <div><dt className="text-xs text-muted">Yozildi</dt><dd className="te-num m-0 font-medium">{formatNumber(c.itemsUpserted)}</dd></div>
-            <div><dt className="text-xs text-muted">Xato</dt><dd className={c.errorsCount ? "te-num m-0 font-medium text-danger-fg" : "te-num m-0 font-medium"}>{formatNumber(c.errorsCount)}</dd></div>
-            <div><dt className="text-xs text-muted">Davomiylik</dt><dd className="te-num m-0 font-medium">{formatDuration(elapsedMs(c.startedAt, now))}</dd></div>
+            <div>
+              <dt className="text-xs text-muted">Sahifa</dt>
+              <dd className="te-num m-0 font-medium">
+                {formatNumber(c.pagesDone)}
+                {prev ? ` / ~${formatNumber(prev.pagesDone)}` : ""}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Ko&apos;rildi</dt>
+              <dd className="te-num m-0 font-medium">{formatNumber(c.itemsSeen)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Yozildi</dt>
+              <dd className="te-num m-0 font-medium">{formatNumber(c.itemsUpserted)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Xato</dt>
+              <dd className={c.errorsCount ? "te-num m-0 font-medium text-danger-fg" : "te-num m-0 font-medium"}>{formatNumber(c.errorsCount)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted">Davomiylik</dt>
+              <dd className="te-num m-0 font-medium">{formatDuration(elapsedMs(c.startedAt, now))}</dd>
+            </div>
           </dl>
         ) : null}
         {c?.heartbeatAt ? <p className="m-0 text-2xs text-muted">Oxirgi signal: {relativeTime(c.heartbeatAt, now)}</p> : null}
@@ -147,25 +200,42 @@ function Summary({ o, href, now }: { o: SyncOverviewDto; href: (t: SyncTab) => s
         unit={h ? `limit ${formatNumber(h.limitRps * 60)}/daq` : undefined}
         icon="barChart"
         tone={!h ? "neutral" : h.circuit === "open" || util >= 0.9 ? "danger" : util >= 0.7 ? "warning" : "primary"}
-        split={h ? [
-          { label: "Soatda", value: formatNumber(h.requestsLastHour) },
-          { label: "Oxirgi 429", value: h.last429At ? relativeTime(h.last429At, now) : "yo'q" },
-        ] : undefined}
+        split={
+          h
+            ? [
+                { label: "Soatda", value: formatNumber(h.requestsLastHour) },
+                {
+                  label: "Oxirgi 429",
+                  value: h.last429At ? relativeTime(h.last429At, now) : "yo'q",
+                },
+              ]
+            : undefined
+        }
         href={href("hemis")}
       />
     </StatGrid>
   );
 }
 
-export function SyncView({ tab, basePath, overview, hemis, minutes, canRun, now: nowProp }: SyncViewProps) {
+export function SyncView({ tab, basePath, overview, hemis, minutes, canRun, now: nowProp, resolveAction, msg }: SyncViewProps) {
   const now = nowProp ?? Date.now();
   const href = (t: SyncTab, extra = "") => `${basePath}?tab=${t}${extra}`;
   const o = overview.ok ? overview.data : null;
   const items = [
     { id: "resources", label: "Resurslar", href: href("resources") },
-    { id: "errors", label: "Xatolar", href: href("errors"), count: o?.errors.length || undefined },
+    {
+      id: "errors",
+      label: "Xatolar",
+      href: href("errors"),
+      count: o?.errors.length || undefined,
+    },
     { id: "history", label: "Tarix", href: href("history") },
-    { id: "conflicts", label: "Konfliktlar", href: href("conflicts"), count: o?.conflicts.open || undefined },
+    {
+      id: "conflicts",
+      label: "Konfliktlar",
+      href: href("conflicts"),
+      count: o?.conflicts.open || undefined,
+    },
     { id: "hemis", label: "HEMIS so'rovlari", href: href("hemis") },
   ];
   const disabledReason = o ? runDisabledReason(o) : "Holat yuklanmadi";
@@ -208,17 +278,39 @@ export function SyncView({ tab, basePath, overview, hemis, minutes, canRun, now:
             <When iso={r.lastRun.startedAt} now={now} />
             <span className="flex items-center gap-1">
               <StatusPill domain="sync" status={r.lastRun.status} size="sm" />
-              <span className="text-2xs text-muted">{modeText(r.lastRun.mode)} · {triggerText(r.lastRun.trigger)}</span>
+              <span className="text-2xs text-muted">
+                {modeText(r.lastRun.mode)} · {triggerText(r.lastRun.trigger)}
+              </span>
             </span>
           </span>
         ) : (
           <span className="text-subtle">hali ishlamagan</span>
         ),
     },
-    { id: "dur", header: "Davomiylik", align: "end", cell: (r) => <span className="te-num">{r.lastRun ? formatDuration(r.lastRun.durationMs) : "—"}</span> },
-    { id: "seen", header: "Ko'rildi", align: "end", cell: (r) => (r.lastRun ? num(r.lastRun.itemsSeen) : "—") },
-    { id: "ups", header: "Qo'shildi / yangilandi", align: "end", cell: (r) => (r.lastRun ? num(r.lastRun.itemsUpserted) : "—") },
-    { id: "deact", header: "Nofaol qilindi", align: "end", cell: (r) => (r.lastRun ? num(r.lastRun.itemsDeactivated) : "—") },
+    {
+      id: "dur",
+      header: "Davomiylik",
+      align: "end",
+      cell: (r) => <span className="te-num">{r.lastRun ? formatDuration(r.lastRun.durationMs) : "—"}</span>,
+    },
+    {
+      id: "seen",
+      header: "Ko'rildi",
+      align: "end",
+      cell: (r) => (r.lastRun ? num(r.lastRun.itemsSeen) : "—"),
+    },
+    {
+      id: "ups",
+      header: "Qo'shildi / yangilandi",
+      align: "end",
+      cell: (r) => (r.lastRun ? num(r.lastRun.itemsUpserted) : "—"),
+    },
+    {
+      id: "deact",
+      header: "Nofaol qilindi",
+      align: "end",
+      cell: (r) => (r.lastRun ? num(r.lastRun.itemsDeactivated) : "—"),
+    },
     {
       id: "err",
       header: "Xato",
@@ -232,8 +324,18 @@ export function SyncView({ tab, basePath, overview, hemis, minutes, canRun, now:
           <span className="te-num text-subtle">{r.lastRun ? 0 : "—"}</span>
         ),
     },
-    { id: "note", header: "Izoh", minWidth: 180, cell: (r) => <span className="text-xs text-muted">{noteText(r.lastRun?.note) ?? ""}</span> },
-    { id: "ok", header: "Oxirgi muvaffaqiyat", minWidth: 140, cell: (r) => <When iso={r.lastSuccessAt} now={now} /> },
+    {
+      id: "note",
+      header: "Izoh",
+      minWidth: 180,
+      cell: (r) => <span className="text-xs text-muted">{noteText(r.lastRun?.note) ?? ""}</span>,
+    },
+    {
+      id: "ok",
+      header: "Oxirgi muvaffaqiyat",
+      minWidth: 140,
+      cell: (r) => <When iso={r.lastSuccessAt} now={now} />,
+    },
     {
       id: "next",
       header: "Keyingi (jadval)",
@@ -255,7 +357,14 @@ export function SyncView({ tab, basePath, overview, hemis, minutes, canRun, now:
             header: <span className="sr-only">Amal</span>,
             align: "end" as const,
             cell: (r: SyncResourceDto) => (
-              <RunSyncButton resource={r.key} label={r.label} modeSelectable={MODE_SELECTABLE.has(r.key)} disabledReason={disabledReason} estimate={estimateText(r.lastRun)} limitRps={limitRps} />
+              <RunSyncButton
+                resource={r.key}
+                label={r.label}
+                modeSelectable={MODE_SELECTABLE.has(r.key)}
+                disabledReason={disabledReason}
+                estimate={estimateText(r.lastRun)}
+                limitRps={limitRps}
+              />
             ),
           },
         ]
@@ -263,30 +372,145 @@ export function SyncView({ tab, basePath, overview, hemis, minutes, canRun, now:
   ];
 
   const runCols: Column<SyncRunDto>[] = [
-    { id: "start", header: "Boshlanish", cell: (r) => <When iso={r.startedAt} now={now} /> },
+    {
+      id: "start",
+      header: "Boshlanish",
+      cell: (r) => <When iso={r.startedAt} now={now} />,
+    },
     { id: "res", header: "Resurs", cell: (r) => label(r.resource) },
     { id: "mode", header: "Rejim", cell: (r) => modeText(r.mode) },
     { id: "trig", header: "Trigger", cell: (r) => triggerText(r.trigger) },
-    { id: "dur", header: "Davomiylik", align: "end", cell: (r) => <span className="te-num">{formatDuration(r.durationMs)}</span> },
-    { id: "pages", header: "Sahifa", align: "end", cell: (r) => num(r.pagesDone) },
-    { id: "cnt", header: "Ko'rildi / yozildi / nofaol", align: "end", cell: (r) => <span className="te-num">{`${formatNumber(r.itemsSeen)} / ${formatNumber(r.itemsUpserted)} / ${formatNumber(r.itemsDeactivated)}`}</span> },
-    { id: "err", header: "Xato", align: "end", cell: (r) => <span className={r.errorsCount ? "te-num font-medium text-danger-fg" : "te-num text-subtle"}>{formatNumber(r.errorsCount)}</span> },
-    { id: "st", header: "Holat", cell: (r) => <StatusPill domain="sync" status={r.status} size="sm" /> },
-    { id: "note", header: "Izoh", minWidth: 180, cell: (r) => <span className="text-xs text-muted">{noteText(r.note) ?? ""}</span> },
+    {
+      id: "dur",
+      header: "Davomiylik",
+      align: "end",
+      cell: (r) => <span className="te-num">{formatDuration(r.durationMs)}</span>,
+    },
+    {
+      id: "pages",
+      header: "Sahifa",
+      align: "end",
+      cell: (r) => num(r.pagesDone),
+    },
+    {
+      id: "cnt",
+      header: "Ko'rildi / yozildi / nofaol",
+      align: "end",
+      cell: (r) => <span className="te-num">{`${formatNumber(r.itemsSeen)} / ${formatNumber(r.itemsUpserted)} / ${formatNumber(r.itemsDeactivated)}`}</span>,
+    },
+    {
+      id: "err",
+      header: "Xato",
+      align: "end",
+      cell: (r) => <span className={r.errorsCount ? "te-num font-medium text-danger-fg" : "te-num text-subtle"}>{formatNumber(r.errorsCount)}</span>,
+    },
+    {
+      id: "st",
+      header: "Holat",
+      cell: (r) => <StatusPill domain="sync" status={r.status} size="sm" />,
+    },
+    {
+      id: "note",
+      header: "Izoh",
+      minWidth: 180,
+      cell: (r) => <span className="text-xs text-muted">{noteText(r.note) ?? ""}</span>,
+    },
   ];
 
   const errorCols: Column<SyncErrorDto>[] = [
     { id: "at", header: "Vaqt", cell: (e) => <When iso={e.at} now={now} /> },
     { id: "res", header: "Resurs", cell: (e) => label(e.resource) },
-    { id: "page", header: "Sahifa", align: "end", cell: (e) => (e.page == null ? "—" : num(e.page)) },
-    { id: "code", header: "Kod", cell: (e) => <code className="text-xs">{e.code}</code> },
-    { id: "msg", header: "Xabar", minWidth: 240, cell: (e) => <span className="text-xs text-muted">{e.message ?? noteText(e.code) ?? ""}</span> },
+    {
+      id: "page",
+      header: "Sahifa",
+      align: "end",
+      cell: (e) => (e.page == null ? "—" : num(e.page)),
+    },
+    {
+      id: "code",
+      header: "Kod",
+      cell: (e) => <code className="text-xs">{e.code}</code>,
+    },
+    {
+      id: "msg",
+      header: "Xabar",
+      minWidth: 240,
+      cell: (e) => <span className="text-xs text-muted">{e.message ?? noteText(e.code) ?? ""}</span>,
+    },
   ];
 
   const conflictCols: Column<SyncConflictDto>[] = [
-    { id: "res", header: "Resurs", cell: (c) => label(c.resource) },
-    { id: "kind", header: "Muammo", cell: (c) => <code className="text-xs">{c.kind}</code>, minWidth: 200 },
-    { id: "at", header: "Aniqlangan", align: "end", cell: (c) => <When iso={c.at} now={now} /> },
+    {
+      id: "obj",
+      header: "Obyekt",
+      minWidth: 220,
+      cell: (c) => (
+        <span className="flex flex-col">
+          <span className="font-medium text-fg">{c.object.name}</span>
+          <span className="text-xs text-muted">{c.object.type === "group" ? "Guruh" : c.object.type === "student" ? "Talaba" : label(c.resource)}</span>
+        </span>
+      ),
+    },
+    {
+      id: "reason",
+      header: "Muammo",
+      minWidth: 280,
+      cell: (c) => (
+        <span className="flex flex-col">
+          <span className="text-sm text-fg">{c.reason}</span>
+          <span className="text-xs text-muted">{c.hint}</span>
+        </span>
+      ),
+    },
+    {
+      id: "at",
+      header: "Aniqlangan",
+      align: "end",
+      cell: (c) => (c.at ? <When iso={c.at} now={now} /> : "—"),
+    },
+    ...(resolveAction && canRun
+      ? [
+          {
+            id: "act",
+            header: "Yechim",
+            minWidth: 300,
+            cell: (c: SyncConflictDto) => (
+              <div className="flex flex-wrap items-center gap-2">
+                <form action={resolveAction} className="flex items-center gap-1.5">
+                  <input type="hidden" name="id" value={c.id} />
+                  <input type="hidden" name="action" value="choose" />
+                  <select
+                    name="tutorId"
+                    required
+                    aria-label="Tyutorni tanlash"
+                    className="h-8 max-w-[12rem] rounded-control border border-line bg-surface px-2 text-xs text-fg"
+                    defaultValue=""
+                  >
+                    <option value="" disabled>
+                      Tyutorni tanlang
+                    </option>
+                    {c.tutors.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="submit" className="h-8 rounded-control bg-primary px-2.5 text-xs font-medium text-primary-fg hover:bg-primary-hover">
+                    Biriktirish
+                  </button>
+                </form>
+                <form action={resolveAction}>
+                  <input type="hidden" name="id" value={c.id} />
+                  <input type="hidden" name="action" value="ignore" />
+                  <button type="submit" className="h-8 rounded-control border border-line px-2.5 text-xs font-medium text-fg hover:bg-hover">
+                    E&apos;tiborsiz qoldirish
+                  </button>
+                </form>
+              </div>
+            ),
+          } satisfies Column<SyncConflictDto>,
+        ]
+      : []),
   ];
 
   return (
@@ -309,7 +533,13 @@ export function SyncView({ tab, basePath, overview, hemis, minutes, canRun, now:
         <div className="flex flex-col gap-3">
           <nav aria-label="Oyna" className="flex gap-2">
             {HEMIS_WINDOWS.map((m) => (
-              <ButtonLink key={m} size="xs" variant={m === minutes ? "primary" : "secondary"} href={href("hemis", `&minutes=${m}`)} aria-current={m === minutes ? "page" : undefined}>
+              <ButtonLink
+                key={m}
+                size="xs"
+                variant={m === minutes ? "primary" : "secondary"}
+                href={href("hemis", `&minutes=${m}`)}
+                aria-current={m === minutes ? "page" : undefined}
+              >
                 {m === 60 ? "60 daq" : m === 180 ? "3 soat" : "24 soat"}
               </ButtonLink>
             ))}
@@ -322,7 +552,7 @@ export function SyncView({ tab, basePath, overview, hemis, minutes, canRun, now:
         <Card
           padding="none"
           title="Resurslar"
-          subtitle="To'liq sinxron jadval bo'yicha tunda 02:00–05:00 (kunduzi — inkremental); bir vaqtda bitta run. Raqamlar — oxirgi run hisoblagichlari."
+          subtitle="Har kuni 00:00 (Toshkent) to'liq zanjir avtomatik (D-74); kunduzi avtomatik HEMIS so'rovi yo'q, faqat qo'lda. Bir vaqtda bitta run. Raqamlar — oxirgi run hisoblagichlari."
           actions={
             canRun ? (
               <RunSyncButton resource="all" label="Barcha resurslar" modeSelectable disabledReason={disabledReason} limitRps={limitRps} size="sm" primary>
@@ -348,15 +578,34 @@ export function SyncView({ tab, basePath, overview, hemis, minutes, canRun, now:
           empty={<EmptyState compact icon="checkCircle" title="Xato yo'q" description="Oxirgi sinxronlarda element darajasidagi xato qayd etilmagan." />}
         />
       ) : tab === "history" ? (
-        <Table caption="Sinxronlash tarixi (oxirgi 20)" columns={runCols} rows={overview.data.runs} getRowId={(r) => r.id} empty="Hali birorta run bo'lmagan" rowTone={(r) => (r.status === "failed" ? "danger" : undefined)} />
-      ) : (
         <Table
-          caption={`Ochiq konfliktlar (${overview.data.conflicts.open})`}
-          columns={conflictCols}
-          rows={overview.data.conflicts.items}
-          getRowId={(c) => c.id}
-          empty={<EmptyState compact icon="checkCircle" title="Konflikt yo'q" description="Barcha HEMIS yozuvlari ERP bilan bir ma'noli bog'langan." />}
+          caption="Sinxronlash tarixi (oxirgi 20)"
+          columns={runCols}
+          rows={overview.data.runs}
+          getRowId={(r) => r.id}
+          empty="Hali birorta run bo'lmagan"
+          rowTone={(r) => (r.status === "failed" ? "danger" : undefined)}
         />
+      ) : (
+        <div className="flex flex-col gap-3">
+          {msg === "resolved" ? (
+            <Alert tone="success">Konflikt yechildi — amal audit jurnaliga yozildi.</Alert>
+          ) : msg === "resolve_failed" ? (
+            <Alert tone="danger">Konfliktni yechib bo&apos;lmadi (allaqachon yechilgan yoki tyutor nofaol).</Alert>
+          ) : null}
+          <p className="text-xs text-muted">
+            Konflikt — HEMIS ma&apos;lumotini avtomatik bir ma&apos;noli biriktirib bo&apos;lmagan holat. &quot;Biriktirish&quot; — tanlangan tyutor
+            qoldiriladi, boshqalari yopiladi; &quot;E&apos;tiborsiz qoldirish&quot; — hozirgi holat saqlanadi. Yechilgan konflikt keyingi sinxronda qayta
+            ochilmaydi.
+          </p>
+          <Table
+            caption={`Ochiq konfliktlar (${overview.data.conflicts.open})`}
+            columns={conflictCols}
+            rows={overview.data.conflicts.items}
+            getRowId={(c) => c.id}
+            empty={<EmptyState compact icon="checkCircle" title="Konflikt yo'q" description="Barcha HEMIS yozuvlari ERP bilan bir ma'noli bog'langan." />}
+          />
+        </div>
       )}
     </div>
   );

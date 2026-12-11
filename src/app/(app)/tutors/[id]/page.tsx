@@ -23,7 +23,10 @@ const GPA = effectiveGpaSql(sql`s.id`, sql`s.gpa`);
 
 async function tutorGroups(tutorId: string): Promise<Group[]> {
   const r = (await db.execute(sql`select g.id, tg.source, g.name, dep.name->>'uz' as faculty,
-      (select c.name->>'uz' from classifiers c where c.classifier = 'h_course' and c.code = g.level_code) as course,
+      -- I-QW14: HEMIS guruhida kurs (level) bo'lmasa — guruh talabalarining kursi (talabalar jadvali bilan bir xil manba)
+      (select c.name->>'uz' from classifiers c where c.classifier = 'h_course'
+          and c.code = coalesce(g.level_code, (select s.level_code from students s where s.group_id = g.id and s.hemis_active and s.level_code is not null
+                                                group by s.level_code order by count(*) desc limit 1))) as course,
       (select count(*)::int from students s where s.group_id = g.id and s.hemis_active) as students,
       (select round(avg(${GPA})::numeric, 2) from students s where s.group_id = g.id and s.hemis_active) as avg_gpa,
       (select count(*)::int from students s where s.group_id = g.id and s.hemis_active and ${GPA} < 3) as low_gpa
@@ -153,7 +156,7 @@ export default async function TutorPage({ params, searchParams }: { params: Prom
         meta={<DataMeta asOf={syncedAt}>{`Ishga qabul: ${t.hiredAt ? formatDate(t.hiredAt) : "—"}`}</DataMeta>}
         actions={
           <span className="flex flex-wrap items-start gap-2">
-            <Badge tone={t.userId ? "success" : "neutral"}>{t.userId ? "ERP'ga kirgan" : "Hali kirmagan"}</Badge>
+            <Badge tone={t.erpUser ? "success" : "neutral"}>{t.erpUser ? "ERP'ga kirgan" : "Hali kirmagan"}</Badge>
             {t.kpiParticipant ? <Badge tone="violet">KPI ishtirokchisi</Badge> : null}
             <HemisRefresh entity="tutor" id={t.id} allowed={hasPermission(ctx, "sync.run") || canManage} action={refreshTutorAction} />
           </span>

@@ -6,10 +6,10 @@ import { Alert, Button, Modal, useToast, type ButtonSize } from "@/components/ui
 import { settingsApi } from "./api.client";
 import { SYNC_STARTED_EVENT } from "./SyncAutoRefresh";
 
-/** Toshkent soati 02:00–05:00 oralig'idami (BRIEF 3: to'liq sinxron faqat tunda tavsiya). */
+/** Toshkent soati 00:00–06:00 oralig'idami (D-74 FULL_WINDOW: to'liq sinxron faqat tunda tavsiya). */
 function isNightWindow(d = new Date()): boolean {
   const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tashkent", hour: "2-digit", hourCycle: "h23" }).format(d));
-  return h >= 2 && h < 5;
+  return h >= 0 && h < 6;
 }
 
 export type RunSyncButtonProps = {
@@ -117,7 +117,7 @@ export function RunSyncButton({ resource, label, modeSelectable, disabledReason,
           {estimate ? <p className="m-0 text-xs text-muted">Taxminiy yuk — {estimate}.</p> : null}
           {daytimeFull ? (
             <Alert tone="warning" role="status">
-              To&apos;liq sinxron tunda (02:00–05:00) tavsiya etiladi. Kunduzi so&apos;rovlar limitator orqali sekin ketadi va 429 bo&apos;lsa barcha HEMIS chaqiruvlari kamida
+              To&apos;liq sinxron tunda (00:00–06:00) tavsiya etiladi. Kunduzi so&apos;rovlar limitator orqali sekin ketadi va 429 bo&apos;lsa barcha HEMIS chaqiruvlari kamida
               60 s to&apos;xtaydi.
             </Alert>
           ) : null}

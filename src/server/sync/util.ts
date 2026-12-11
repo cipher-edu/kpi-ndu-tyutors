@@ -27,7 +27,7 @@ export function tashkentHour(now: Date = new Date()): number {
   return Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(now));
 }
 
-/** To'liq sinxron oynasi (02:00–05:00 Toshkent). */
+/** To'liq sinxron oynasi (00:00–06:00 Toshkent, D-74). */
 export function inFullWindow(now: Date = new Date()): boolean {
   const h = tashkentHour(now);
   return h >= FULL_WINDOW.fromHour && h < FULL_WINDOW.toHour;

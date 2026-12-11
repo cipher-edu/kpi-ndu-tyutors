@@ -35,6 +35,8 @@ export type VisitsResult = {
   faculties: { id: string; name: string }[];
   lockedFacultyId: string | null;
   filtered: boolean;
+  /** Davr tanlangan (aks holda tashriflar o'quv yili boshidan) — I-QX10. */
+  periodSelected: boolean;
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -98,7 +100,7 @@ export function fetchVisits(ctx: RbacContext, sp: SearchParams, opts: { view?: V
       redTutors: assigned > 0 ? tutorsAll.filter((r) => covBand(r.coveragePct) === "red").length : null,
     };
     const filtered = Boolean(q || (!locked && faculty) || coverage || period);
-    const common = { view, summary, faculties, lockedFacultyId: locked, filtered };
+    const common = { view, summary, faculties, lockedFacultyId: locked, filtered, periodSelected: Boolean(period) };
 
     // Tyutor rejimi "Talabalarim" — jadval `fetchTutorStudentVisits` dan (bu yerda faqat kartalar).
     if (view === "students") return { ...common, sort: null, byTutor: null, all: null };

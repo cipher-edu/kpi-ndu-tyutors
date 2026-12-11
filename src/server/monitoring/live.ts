@@ -116,11 +116,12 @@ async function loginsTab(c: Ctx): Promise<LiveResult> {
   const month = monthStart(c.now).toISOString();
   const sem = semesterStart(c.now).toISOString();
   const res = await db.execute(sql`
-    select t.id as tutor_id, t.user_id, u.last_login_at,
+    select t.id as tutor_id, u.id as user_id, u.last_login_at,
            (select count(*)::int from audit_log a where a.actor_user_id = t.user_id and a.action = 'auth.login' and a.at >= ${month}::timestamptz) as month,
            (select count(*)::int from audit_log a where a.actor_user_id = t.user_id and a.action = 'auth.login' and a.at >= ${sem}::timestamptz) as semester,
            (select max(a.at) from audit_log a where a.actor_user_id = t.user_id and a.action = 'auth.login') as last_audit
-      from tutors t left join users u on u.id = t.user_id
+      -- I-QX07: dev login-as hisoblari (dev: prefiksi) real kirish emas
+      from tutors t left join users u on u.id = t.user_id and u.login not like 'dev:%'
      where t.id in (${inList(c.ids)})`);
   const byTutor = new Map<string, Record<string, LiveCell>>();
   for (const r of rowsOf(res)) {
@@ -248,12 +249,15 @@ async function socialTab(c: Ctx, keys: readonly string[]): Promise<LiveResult> {
     m[k] = (m[k] ?? 0) + num(r.n);
     acc.set(String(r.tutor_id), m);
   }
-  const reason: ReasonCode | null = map.size ? null : "mapping_missing";
+  // I-QW07: HEMIS `h_social_category` da mos kodi yo'q toifa (masalan "Harbiy xizmatchi farzandi") — 0 emas, "HEMIS bu maydonni bermaydi".
+  const mapped = new Set(map.values());
+  const reasonOf = (k: (typeof SOCIAL_KEYS)[number]): ReasonCode | null => (!map.size ? "mapping_missing" : mapped.has(k) ? null : "hemis_field_absent");
+  const colReasons = Object.fromEntries(SOCIAL_KEYS.flatMap((k) => { const r = reasonOf(k); return r ? [[`social.${k}`, r]] : []; })) as Record<string, ReasonCode>;
   return {
     byTutor: perTutor(c, keys, new Map([...acc].map(([id, m]) => [id, m as Record<string, unknown>])), (r) =>
-      Object.fromEntries(SOCIAL_KEYS.map((k) => [`social.${k}`, reason ? none(reason) : cell(num(r[k]))])),
+      Object.fromEntries(SOCIAL_KEYS.map((k) => { const rs = reasonOf(k); return [`social.${k}`, rs ? none(rs) : cell(num(r[k]))]; })),
     ),
-    columnReasons: reason ? Object.fromEntries(SOCIAL_KEYS.map((k) => [`social.${k}`, reason])) : {},
+    columnReasons: colReasons,
     asOf: null,
   };
 }

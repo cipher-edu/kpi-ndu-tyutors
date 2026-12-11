@@ -112,7 +112,7 @@ const RISK_COLUMNS: Column<RiskItem>[] = [
 ];
 
 export function RiskTab({ d, sp, path, canSync }: { d: DashboardRiskDto; sp: SearchParams; path: string; canSync: boolean }) {
-  if (!d.cards.value) return <Panel><NotSynced reason={d.cards.reason} title={`Hisoblanmagan: ${reasonText(d.cards.reason)} (risk:score)`} canSync={canSync} compact={false} /></Panel>;
+  if (!d.cards.value) return <Panel><NotSynced reason={d.cards.reason} title={`Hisoblanmagan: ${reasonText(d.cards.reason)} (risk bahosi)`} canSync={canSync} compact={false} /></Panel>;
   const c = d.cards.value;
   const lvl = (l: string) => hrefWith(path, sp, { level: sp.level === l ? undefined : l, page: undefined });
   return (
@@ -147,9 +147,13 @@ export function SocialTab({ d, canSync }: { d: DashboardSocialDto; canSync: bool
     <div className="flex flex-col gap-6">
       {d.protection.value ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          {Object.entries(d.protection.value).map(([k, n]) => (
-            <StatCard key={k} label={PROTECTION_LABEL[k] ?? k} value={formatNumber(n)} unit={formatPercent(d.students ? (n / d.students) * 100 : null)} icon="shield" tone="info" />
-          ))}
+          {Object.entries(d.protection.value).map(([k, n]) =>
+            (d.absent as string[]).includes(k) ? (
+              <StatCard key={k} label={PROTECTION_LABEL[k] ?? k} value="—" unit={reasonText("hemis_field_absent")} icon="shield" tone="neutral" />
+            ) : (
+              <StatCard key={k} label={PROTECTION_LABEL[k] ?? k} value={formatNumber(n)} unit={formatPercent(d.students ? (n / d.students) * 100 : null)} icon="shield" tone="info" />
+            ),
+          )}
         </div>
       ) : (
         <Panel>
@@ -192,14 +196,32 @@ export function TutorKpiTab({ d, canSync }: { d: DashboardTutorKpiDto | null; ca
     <div className="flex flex-col gap-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Faol tyutorlar" value={formatNumber(d.tutors)} icon="users" href="/tutors" />
-        <StatCard label="KPI ishtirokchilari" value={formatNumber(d.participants)} unit={`/ ${formatNumber(d.tutors)}`} icon="userCheck" tone="violet" />
+        {d.period ? (
+          <StatCard
+            label={`KPI ishtirokchilari · ${d.period.name}`}
+            value={formatNumber(d.participants)}
+            unit={`/ ${formatNumber(d.tutors)} faol`}
+            icon="userCheck"
+            tone="violet"
+            href={`/kpi/periods/${d.period.id}`}
+          />
+        ) : (
+          <StatCard label="KPI ishtirokchilari (ochiq davr yo'q — faol tyutorlar)" value={formatNumber(d.participants)} icon="userCheck" tone="violet" />
+        )}
       </div>
-      {d.results.reason ? (
+      {d.results.value ? (
+        <Alert tone="info">
+          {d.period ? `${d.period.name}: ` : ""}
+          {formatNumber(d.results.value.computed)} ta tyutor uchun KPI natijasi hisoblangan —{" "}
+          <Link href="/kpi/results" className="font-medium text-primary hover:underline">
+            KPI natijalari
+          </Link>
+          .
+        </Alert>
+      ) : (
         <Panel>
           <NotSynced reason={d.results.reason} canSync={canSync} compact={false} />
         </Panel>
-      ) : (
-        <Alert tone="info">KPI natijalari hisoblangach shu yerda reyting jadvali ko&apos;rinadi.</Alert>
       )}
     </div>
   );

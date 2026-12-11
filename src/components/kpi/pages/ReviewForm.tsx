@@ -23,9 +23,11 @@ export function ReviewForm({ submission: s, criterion, access, mine, closed, act
   const [qty, setQty] = useState(s.quantity !== null ? String(s.quantity) : "");
   const [rejectOpen, setRejectOpen] = useState(false);
   const cfg = criterion.config as { step?: number; perUnit?: number; cap?: number; levels?: { score: number; label: { uz: string } }[] };
-  const step = cfg.step ?? 0.5;
-  const needScore = criterion.kind === "manual_scale" || criterion.kind === "range";
-  const needQty = criterion.kind === "quantity_capped";
+  const isDispute = s.type === "dispute";
+  const step = isDispute ? 0.01 : (cfg.step ?? 0.5);
+  const needScore = isDispute || criterion.kind === "manual_scale" || criterion.kind === "range";
+  const needQty = !isDispute && criterion.kind === "quantity_capped";
+  const filedScore = isDispute ? (s.fields as { scoreAtFiling?: number | null } | null)?.scoreAtFiling : undefined;
   const status = s.status;
   const active = status === "submitted" || status === "in_review";
   const canDecide = access === "full" && status === "in_review" && mine && !closed;
@@ -67,6 +69,12 @@ export function ReviewForm({ submission: s, criterion, access, mine, closed, act
             <>
               <dt className="text-muted">Taklif (soni)</dt>
               <dd className="m-0 te-num">{s.quantity}</dd>
+            </>
+          ) : null}
+          {isDispute ? (
+            <>
+              <dt className="text-muted">E&apos;tiroz paytidagi ball</dt>
+              <dd className="m-0 te-num">{filedScore === null || filedScore === undefined ? "ma'lumot yo'q" : formatNumber(filedScore)}</dd>
             </>
           ) : null}
           {s.claimedValue !== null ? (
@@ -124,7 +132,7 @@ export function ReviewForm({ submission: s, criterion, access, mine, closed, act
           {hidden()}
           {needScore ? (
             <label className="flex flex-col gap-1 text-sm text-fg">
-              Ball (0 – {formatNumber(criterion.maxScore)}, qadam {step})*
+              {isDispute ? "Yangi ball (override)" : "Ball"} (0 – {formatNumber(criterion.maxScore)}, qadam {step})*
               <Input name="score" type="number" min={0} max={criterion.maxScore} step={step} value={score} onChange={(e) => setScore(e.target.value)} invalid={!!state?.fields?.score} data-autofocus />
               {cfg.levels?.length ? <span className="text-xs text-muted">{cfg.levels.map((l) => `${l.score} — ${l.label.uz}`).join(" · ")}</span> : null}
               {state?.fields?.score ? <span className="text-xs text-danger-fg">{state.fields.score}</span> : null}
@@ -137,16 +145,19 @@ export function ReviewForm({ submission: s, criterion, access, mine, closed, act
             </label>
           ) : null}
           <label className="flex flex-col gap-1 text-sm text-fg">
-            Izoh (tasdiqlashda ixtiyoriy)
+            {isDispute ? "Komissiya xulosasi (majburiy)*" : "Izoh (tasdiqlashda ixtiyoriy)"}
             <Textarea name="comment" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={4000} />
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" variant="primary" iconLeft="check" name="action" value="approve" disabled={!scoreOk || !qtyOk} loading={pending}>
-              Tasdiqlash{needScore && score ? ` · ${score}` : ""}
+            <Button type="submit" variant="primary" iconLeft="check" name="action" value="approve" disabled={!scoreOk || !qtyOk || (isDispute && !comment.trim())} loading={pending}>
+              {isDispute ? "Qanoatlantirish" : "Tasdiqlash"}
+              {needScore && score ? ` · ${score}` : ""}
             </Button>
-            <Button type="submit" variant="secondary" iconLeft="arrowDown" name="action" value="return" disabled={!comment.trim()}>
-              Qaytarish
-            </Button>
+            {isDispute ? null : (
+              <Button type="submit" variant="secondary" iconLeft="arrowDown" name="action" value="return" disabled={!comment.trim()}>
+                Qaytarish
+              </Button>
+            )}
             <Button type="button" variant="danger-ghost" iconLeft="xCircle" onClick={() => setRejectOpen(true)}>
               Rad etish
             </Button>
@@ -154,7 +165,11 @@ export function ReviewForm({ submission: s, criterion, access, mine, closed, act
               Qo&apos;yib yuborish
             </Button>
           </div>
-          <p className="m-0 text-xs text-muted">Qaytarish uchun izoh majburiy: tyutor nimani tuzatishi kerak.</p>
+          <p className="m-0 text-xs text-muted">
+            {isDispute
+              ? "E'tiroz (nizom §14): qanoatlantirilsa mezon bali komissiya qo'ygan yangi ball bilan almashtiriladi; rad etilsa — sabab izohda. Har ikkisi auditda."
+              : "Qaytarish uchun izoh majburiy: tyutor nimani tuzatishi kerak."}
+          </p>
         </form>
       ) : null}
 
@@ -183,8 +198,8 @@ export function ReviewForm({ submission: s, criterion, access, mine, closed, act
       <Modal
         open={rejectOpen}
         onClose={() => setRejectOpen(false)}
-        title="Dalilni rad etish"
-        description="Rad etilgan dalil qayta topshirilmaydi va mezon 0 ball oladi. Tyutor faqat komissiya raisiga e'tiroz bildira oladi."
+        title={isDispute ? "E'tirozni rad etish" : "Dalilni rad etish"}
+        description={isDispute ? "Mezon bali o'zgarmaydi. Sababni yozing — tyutor uni ko'radi." : "Rad etilgan dalil qayta topshirilmaydi va mezon 0 ball oladi. Tyutor baholangan mezon bo'yicha e'tiroz bildira oladi."}
       >
         <form action={run} className="flex flex-col gap-3">
           {hidden("reject")}

@@ -36,7 +36,8 @@ describe("seed", () => {
     const [zones] = await db.select().from(schema.appSettings).where(eq(schema.appSettings.key, "monitoring.zones"));
     expect(zones.value).toMatchObject({ coverage: { green: 80, yellow: 50 }, load: { min: 120, max: 150 } });
     const [sched] = await db.select().from(schema.appSettings).where(eq(schema.appSettings.key, "sync.schedule"));
-    expect((sched.value as { entries: unknown[] }).entries.length).toBeGreaterThan(5);
+    // D-74: standart jadval — bitta tungi to'liq zanjir (00:00, `all`)
+    expect(sched.value).toEqual({ entries: [{ resource: "all", cron: "0 0 * * *", mode: "full" }] });
   });
 
   it("no demo data: seed writes no departments/groups/employees/tutors/students", async () => {

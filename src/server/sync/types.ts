@@ -71,6 +71,6 @@ export const INCREMENTAL_OVERLAP_MS = 10 * 60_000;
 export const PAGE_LIMIT = 200;
 /** `running` run heartbeat'i shundan eski bo'lsa — jarayon o'lgan deb hisoblanadi. */
 export const STALE_RUN_MS = 15 * 60_000;
-/** To'liq sinxron oynasi (BRIEF 3), Asia/Tashkent soatlari: [02:00, 05:00). */
+/** To'liq sinxron oynasi (BRIEF 3), Asia/Tashkent soatlari: [00:00, 06:00) — D-74. */
 /** D-74: tungi to'liq sinxron 00:00 da boshlanadi (Asia/Tashkent) — oyna 00:00–06:00. */
 export const FULL_WINDOW = { fromHour: 0, toHour: 6 } as const;

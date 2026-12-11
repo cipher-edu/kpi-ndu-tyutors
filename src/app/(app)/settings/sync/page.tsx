@@ -3,6 +3,7 @@ import { PageHeader } from "@/components/ui";
 import { loadHemisRequests, loadSyncOverview } from "@/components/settings/api.server";
 import { HEMIS_WINDOWS, SYNC_TABS, SyncView, type SyncTab } from "@/components/settings/SyncView";
 import { hasPermission, requirePageUser } from "@/server/auth";
+import { resolveConflictAction } from "./actions";
 
 export const metadata: Metadata = { title: "Sinxronlash va ma'lumot sifati" };
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export default async function SyncPage({ searchParams }: { searchParams: Promise
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Sinxronlash va ma'lumot sifati" description="HEMIS'dan ma'lumot yuklash holati, xatolar, tarix, konfliktlar va so'rovlar limiti." />
-      <SyncView tab={tab} basePath="/settings/sync" overview={overview} hemis={hemis} minutes={minutes} canRun={hasPermission(session, "sync.run")} />
+      <SyncView tab={tab} basePath="/settings/sync" overview={overview} hemis={hemis} minutes={minutes} canRun={hasPermission(session, "sync.run")} resolveAction={resolveConflictAction} msg={typeof sp.msg === "string" ? sp.msg : undefined} />
     </div>
   );
 }

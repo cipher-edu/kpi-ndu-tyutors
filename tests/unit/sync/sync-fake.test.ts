@@ -316,8 +316,8 @@ describe("jobs + schedule", () => {
 
   it("schedule: defaults (§10.2), app_settings override, invalid → defaults", async () => {
     const def = toScheduleEntries(DEFAULT_SYNC_SCHEDULE);
-    expect(def.find((e) => e.kind === "sync:departments")).toMatchObject({ cron: "0 2 * * *", dedupeKey: "sync:departments" });
-    expect(def.filter((e) => e.kind === "sync:students").map((e) => (e.payload as { mode: string }).mode).sort()).toEqual(["full", "incremental"]);
+    // D-74: tungi yagona zanjir — har kuni 00:00 `sync:all` (full); kunduzi avtomatik HEMIS so'rovi yo'q
+    expect(def).toEqual([{ kind: "sync:all", cron: "0 0 * * *", payload: { trigger: "cron", mode: "full" }, dedupeKey: "sync:all" }]);
     expect(await syncScheduleSource(db)).toEqual(def);
     await db.insert(appSettings).values({ key: "sync.schedule", value: { entries: [{ resource: "students", cron: "*/30 8-18 * * *", mode: "incremental" }, { resource: "groups", cron: "bad cron x y", enabled: true }, { resource: "employees", cron: "0 2 * * *", enabled: false }] } });
     expect(await syncScheduleSource(db)).toEqual([{ kind: "sync:students", cron: "*/30 8-18 * * *", payload: { trigger: "cron", mode: "incremental" }, dedupeKey: "sync:students" }]);

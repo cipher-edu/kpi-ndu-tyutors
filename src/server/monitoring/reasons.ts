@@ -5,7 +5,7 @@
  * Faqat lokal baza o'qiladi (HEMIS chaqirilmaydi, BRIEF 2).
  */
 import "server-only";
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import { db } from "../../db/client";
 
 export const REASON_CODES = [
@@ -84,21 +84,30 @@ export async function lastSuccessAt(resources: readonly string[]): Promise<Recor
   return out;
 }
 
-/** Tyutor↔talaba biriktirish qamrovi (scope'dan qat'i nazar — faqat sonlar). */
-export async function tutorLinkCoverage(): Promise<{ linkedTutors: number; totalTutors: number; linkedStudents: number }> {
+/**
+ * Tyutor↔talaba biriktirish qamrovi. `where` — `tutors` jadvali bo'yicha scope/fakultet sharti (I-QW10/22: dekan o'z
+ * fakultetini ko'radi). Ta'rif (hamma sahifada bir xil): faol tyutor, kamida bitta faol `tutor_students` yozuvi bor.
+ */
+export async function tutorLinkCoverage(where?: SQL): Promise<{ linkedTutors: number; totalTutors: number; linkedStudents: number }> {
+  const w = where ?? sql`true`;
   const res = await db.execute(sql`
-    select (select count(*)::int from tutors where active) as total,
-           (select count(distinct ts.tutor_id)::int from tutor_students ts join tutors t on t.id = ts.tutor_id and t.active where ts.valid_to is null) as linked,
-           (select count(*)::int from tutor_students where valid_to is null) as students`);
+    select count(*)::int as total,
+           (count(*) filter (where exists (select 1 from tutor_students ts where ts.tutor_id = tutors.id and ts.valid_to is null)))::int as linked,
+           coalesce(sum((select count(*) from tutor_students ts where ts.tutor_id = tutors.id and ts.valid_to is null)), 0)::int as students
+      from tutors
+     where tutors.active and ${w}`);
   const r = rowsOf(res)[0] ?? {};
   return { totalTutors: Number(r.total ?? 0), linkedTutors: Number(r.linked ?? 0), linkedStudents: Number(r.students ?? 0) };
 }
 
-/** Tutor API (tyutor JWT) ulangan tyutorlar soni — `hemis_tutor_tokens` (faqat mavjudlik; token o'qilmaydi). */
-export async function tutorApiCoverage(): Promise<{ connected: number; totalTutors: number }> {
+/** Tutor API (tyutor JWT) ulangan tyutorlar soni — `hemis_tutor_tokens` (faqat mavjudlik; token o'qilmaydi). `where` — `tutors` sharti. */
+export async function tutorApiCoverage(where?: SQL): Promise<{ connected: number; totalTutors: number }> {
+  const w = where ?? sql`true`;
   const res = await db.execute(sql`
-    select (select count(*)::int from tutors where active) as total,
-           (select count(*)::int from tutors t join hemis_tutor_tokens h on h.user_id = t.user_id where t.active) as connected`);
+    select count(*)::int as total,
+           (count(*) filter (where exists (select 1 from hemis_tutor_tokens h where h.user_id = tutors.user_id)))::int as connected
+      from tutors
+     where tutors.active and ${w}`);
   const r = rowsOf(res)[0] ?? {};
   return { totalTutors: Number(r.total ?? 0), connected: Number(r.connected ?? 0) };
 }

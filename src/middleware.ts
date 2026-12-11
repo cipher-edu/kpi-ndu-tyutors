@@ -24,6 +24,7 @@ import {
   sessionCookieName,
   type RedirectTarget,
 } from "./server/auth/constants";
+import { BASE_SECURITY_HEADERS, HSTS_VALUE } from "./server/security/headers";
 import { originAllowed } from "./server/security/ip";
 import { isScannerPath } from "./server/security/scanner";
 
@@ -67,12 +68,10 @@ function requestId(req: NextRequest): string {
 
 function withHeaders(res: NextResponse, id: string): NextResponse {
   res.headers.set("X-Request-Id", id);
-  res.headers.set("X-Content-Type-Options", "nosniff");
-  res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.headers.set("X-Frame-Options", "DENY");
-  res.headers.set("Permissions-Policy", "geolocation=(self), camera=(), microphone=()");
+  // S-W4-03: next.config.ts bilan bir xil manba (oldin Permissions-Policy'da payment/usb tushib qolardi).
+  for (const h of BASE_SECURITY_HEADERS) res.headers.set(h.key, h.value);
   if (process.env.NODE_ENV === "production" && cookieSecure()) {
-    res.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    res.headers.set("Strict-Transport-Security", HSTS_VALUE);
   }
   return res;
 }

@@ -2,6 +2,7 @@ import { formatNumber, formatPercent, formatScore, StatCard, Table, type Column 
 import { ZONE_DEFAULTS } from "@/components/ui/zone";
 import { BarList, ChartPanel, ShareBar } from "./charts";
 import type { OverviewDto } from "./data.server";
+import type { ReasonCode } from "@/server/monitoring";
 import { NotSynced, reasonText } from "./NotSynced";
 
 /*
@@ -18,7 +19,10 @@ const COURSE_COLUMNS: Column<CourseRow>[] = [
 ];
 
 const NS = "—";
-const nsUnit = (reason: string) => <span className="text-xs font-normal">{`sinxronlanmagan: ${reason}`}</span>;
+/** I-QW12: ERP ichida hisoblanadigan ko'rsatkich (risk, KPI) — "hisoblanmagan", HEMIS ma'lumoti yo'q — "sinxronlanmagan". */
+const nsUnit = (r: ReasonCode) => (
+  <span className="text-xs font-normal">{`${r === "not_computed" || r === "module_not_configured" ? "hisoblanmagan" : "sinxronlanmagan"}: ${reasonText(r)}`}</span>
+);
 
 export function OverviewTab({ o, canSync }: { o: OverviewDto | null; canSync: boolean }) {
   if (!o) {
@@ -61,7 +65,7 @@ export function OverviewTab({ o, canSync }: { o: OverviewDto | null; canSync: bo
         <StatCard
           label="Chetlatilgan (joriy o'quv yili)"
           value={o.expelled.value == null ? NS : formatNumber(o.expelled.value)}
-          unit={o.expelled.reason ? nsUnit(reasonText(o.expelled.reason)) : undefined}
+          unit={o.expelled.reason ? nsUnit(o.expelled.reason) : undefined}
           icon="xCircle"
           tone={o.expelled.value == null ? "neutral" : "danger"}
           href="/monitoring/status"
@@ -69,7 +73,7 @@ export function OverviewTab({ o, canSync }: { o: OverviewDto | null; canSync: bo
         <StatCard
           label="Past davomat (< 75%)"
           value={o.lowAttendance.value == null ? NS : formatNumber(o.lowAttendance.value)}
-          unit={o.lowAttendance.reason ? nsUnit(reasonText(o.lowAttendance.reason)) : "talaba"}
+          unit={o.lowAttendance.reason ? nsUnit(o.lowAttendance.reason) : "talaba"}
           icon="calendar"
           tone={o.lowAttendance.value == null ? "neutral" : "warning"}
           href={o.lowAttendance.value == null ? undefined : "/students?att=bad"}
@@ -77,7 +81,7 @@ export function OverviewTab({ o, canSync }: { o: OverviewDto | null; canSync: bo
         <StatCard
           label="Uyga tashrif qamrovi"
           value={v ? `${formatNumber(v.visited)} / ${formatNumber(v.assigned)}` : NS}
-          unit={o.visits.reason ? nsUnit(reasonText(o.visits.reason)) : formatPercent(v?.pct ?? null)}
+          unit={o.visits.reason ? nsUnit(o.visits.reason) : formatPercent(v?.pct ?? null)}
           icon="mapPin"
           tone={visitTone}
           split={v ? [{ label: "Tashrif etilmagan", value: formatNumber(v.notVisited) }] : undefined}
@@ -86,7 +90,7 @@ export function OverviewTab({ o, canSync }: { o: OverviewDto | null; canSync: bo
         <StatCard
           label="Tyutor yuklamasi (o'rtacha)"
           value={ld ? formatNumber(ld.avg) : NS}
-          unit={o.load.reason ? nsUnit(reasonText(o.load.reason)) : ld?.norm != null ? `/ me'yor ${formatNumber(ld.norm)}` : undefined}
+          unit={o.load.reason ? nsUnit(o.load.reason) : ld?.norm != null ? `/ me'yor ${formatNumber(ld.norm)}` : undefined}
           icon="users"
           tone={!ld ? "neutral" : ld.over ? "warning" : "success"}
           split={
@@ -102,7 +106,7 @@ export function OverviewTab({ o, canSync }: { o: OverviewDto | null; canSync: bo
         <StatCard
           label="Xavf guruhida"
           value={rk ? formatNumber(rk.high) : NS}
-          unit={o.risk.reason ? nsUnit(reasonText(o.risk.reason)) : "yuqori"}
+          unit={o.risk.reason ? nsUnit(o.risk.reason) : "yuqori"}
           icon="alert"
           tone={rk ? "danger" : "neutral"}
           split={

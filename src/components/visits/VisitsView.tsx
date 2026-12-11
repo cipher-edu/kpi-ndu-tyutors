@@ -93,7 +93,7 @@ export function VisitsView({
       <PageHeader title={title} description="Uyga, TTJ va ijaraga tashriflar, qamrov va tashrif etilmagan talabalar (ERP yozuvlari)." meta={<DataMeta asOf={res.asOf} />} tabs={tabs} />
 
       <StatGrid>
-        <StatCard label="Jami tashriflar" value={formatNumber(d.summary.visits)} unit={d.filtered ? "tanlangan davrda" : "o'quv yili boshidan"} icon="mapPin" />
+        <StatCard label="Jami tashriflar" value={formatNumber(d.summary.visits)} unit={d.periodSelected ? "tanlangan davrda" : "o'quv yili boshidan"} icon="mapPin" />
         <StatCard
           label="Qamrov"
           value={cov.value ? formatPercent(cov.value.pct) : "—"}
