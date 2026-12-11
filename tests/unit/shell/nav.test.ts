@@ -56,3 +56,15 @@ describe("I-QZ05: modifikator flaglari menyuda", () => {
     expect(ids("tutor")).not.toContain("kpi-flags");
   });
 });
+
+describe("D-117: Tyutorsiz talabalar menyusi", () => {
+  it("STAFF (superadmin, dekan) ko'radi, tyutor ko'rmaydi; badge soni uzatiladi", async () => {
+    const { accessFor } = await import("@/server/rbac");
+    const nav = (role: Role) =>
+      buildNav(NAV, { grants: [{ role }], allows: (r, p) => accessFor(r, p) !== null, flags: {}, badges: { "students-unassigned": 9472 }, locale: "uz" }).flatMap((g) => g.items);
+    const item = nav("dean").find((i) => i.id === "students-unassigned");
+    expect(item).toMatchObject({ href: "/students/unassigned", label: "Tyutorsiz talabalar", badge: 9472 });
+    expect(nav("superadmin").some((i) => i.id === "students-unassigned")).toBe(true);
+    expect(nav("tutor").some((i) => i.id === "students-unassigned")).toBe(false);
+  });
+});

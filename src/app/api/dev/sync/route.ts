@@ -105,6 +105,109 @@ export async function GET(req: Request) {
     const first = (pg.items[0] ?? {}) as Record<string, unknown>;
     return NextResponse.json({ total: pg.totalCount, keys: Object.fromEntries(Object.entries(first).map(([k, v]) => [k, shape(v)])) });
   }
+  if (new URL(req.url).searchParams.get("oauthrepair")) {
+    // DEV (D-76): OAuth id ≠ xodim id hodisasi — users.employee_id ismga mos kelmaydiganlarni topish; apply=1 → tuzatish (audit bilan).
+    const apply = new URL(req.url).searchParams.get("apply") === "1";
+    if (apply && req.headers.get("origin") !== "http://127.0.0.1:3200") return new NextResponse(null, { status: 403 });
+    const { samePerson, matchEmployee } = await import("@/server/auth/identity");
+    const q = async (t: ReturnType<typeof sql>) => ((await db.execute(t)) as unknown as { rows: Record<string, unknown>[] }).rows;
+    const rows = await q(sql`select u.id, u.login, u.name, u.employee_id, e.full_name emp_name, e.hemis_id, ui.external_id from users u join user_identities ui on ui.user_id = u.id and ui.provider = 'oauth_employee' left join employees e on e.id = u.employee_id where u.login not like 'dev:%'`);
+    const out = [];
+    for (const r of rows) {
+      if (r.emp_name && samePerson(String(r.name), String(r.emp_name))) continue;
+      const right = await db.transaction(async (tx) => matchEmployee(tx as never, { id: Number(r.external_id), name: String(r.name) } as never));
+      const rn = right ? ((await db.execute(sql`select full_name, hemis_id from employees where id = ${right}`)) as unknown as { rows: { full_name: string; hemis_id: number }[] }).rows[0] : null;
+      const rec: Record<string, unknown> = { login: r.login, userName: r.name, current: r.emp_name ? `${r.emp_name} (${r.hemis_id})` : null, proposed: rn ? `${rn.full_name} (${rn.hemis_id})` : null };
+      if (apply) {
+        await db.transaction(async (tx) => {
+          const now = new Date();
+          // noto'g'ri tyutor bog'lanishini uzish
+          await tx.execute(sql`update tutors set user_id = null, updated_at = ${now} where user_id = ${r.id}`);
+          await tx.execute(sql`update users set employee_id = ${right}, updated_at = ${now} where id = ${r.id}`);
+          let tutorLinked = false;
+          if (right) {
+            const t = (await tx.execute(sql`update tutors set user_id = ${r.id}, updated_at = ${now} where employee_id = ${right} and user_id is null returning id`)) as unknown as { rows: unknown[] };
+            tutorLinked = t.rows.length > 0;
+          }
+          if (!tutorLinked) await tx.execute(sql`update user_roles set valid_to = ${now} where user_id = ${r.id} and role = 'tutor' and source = 'hemis_tutor' and valid_to is null`);
+          await tx.execute(sql`delete from sessions where user_id = ${r.id}`);
+          await tx.execute(sql`insert into audit_log (actor_label, action, entity, entity_id, after) values ('system:D-76', 'auth.employee_relinked', 'user', ${String(r.id)}, ${JSON.stringify({ fromEmployeeHemis: r.hemis_id, toEmployee: right, tutorLinked })}::jsonb)`);
+          rec.tutorLinked = tutorLinked;
+        });
+      }
+      out.push(rec);
+    }
+    return NextResponse.json({ checked: rows.length, mismatched: out.length, apply, items: out });
+  }
+  if (new URL(req.url).searchParams.get("userlink")) {
+    const login = new URL(req.url).searchParams.get("userlink")!;
+    const q = async (t: ReturnType<typeof sql>) => ((await db.execute(t)) as unknown as { rows: Record<string, unknown>[] }).rows;
+    return NextResponse.json({
+      user: await q(sql`select u.id, u.login, u.employee_id, ue.hemis_id user_emp_hemis, ue.full_name user_emp_name from users u left join employees ue on ue.id = u.employee_id where u.login = ${login}`),
+      tutorsByUser: await q(sql`select t.id, t.hemis_tutor_id, e.hemis_id, e.full_name, t.created_at, t.updated_at from tutors t join employees e on e.id = t.employee_id where t.user_id = (select id from users where login = ${login})`),
+      identities: await q(sql`select provider, external_id, created_at, last_seen_at from user_identities where user_id = (select id from users where login = ${login})`),
+      audit: await q(sql`select action, entity, at, after from audit_log where actor_user_id = (select id from users where login = ${login}) or entity_id = (select id from users where login = ${login})::text order by at desc limit 15`),
+    });
+  }
+  if (new URL(req.url).searchParams.get("empfind")) {
+    // DEV: ism bo'laklari bo'yicha xodim(lar) va ularning tyutor/guruh/fakultet bog'lanishi.
+    const words = (new URL(req.url).searchParams.get("empfind") ?? "").split(/\s+/).filter((w) => w.length >= 3).slice(0, 3);
+    const conds = words.map((w) => sql`lower(e.full_name) like ${"%" + w.toLowerCase() + "%"}`);
+    const q = async (t: ReturnType<typeof sql>) => ((await db.execute(t)) as unknown as { rows: Record<string, unknown>[] }).rows;
+    const emps = await q(sql`select e.id, e.hemis_id, e.full_name, d.name dept, e.hemis_active, t.id tutor_id, t.user_id, f.name tutor_faculty, (select u.last_login_at from users u where u.id = t.user_id) last_login from employees e left join departments d on d.id = e.department_id left join tutors t on t.employee_id = e.id left join departments f on f.id = t.faculty_id where ${sql.join(conds, sql` and `)}`);
+    const out = [];
+    for (const e of emps) {
+      const gs = e.tutor_id ? await q(sql`select g.name, g.hemis_id, fd.name faculty, tg.source, tg.valid_from from tutor_groups tg join groups g on g.id = tg.group_id left join departments fd on fd.id = g.faculty_id where tg.tutor_id = ${e.tutor_id} and tg.valid_to is null order by g.name`) : [];
+      out.push({ ...e, groups: gs });
+    }
+    const users = await q(sql`select u.id, u.login, u.name, u.employee_id, u.last_login_at, (select string_agg(ur.role, ',') from user_roles ur where ur.user_id = u.id) roles from users u where ${sql.join(words.map((w) => sql`lower(u.name) like ${"%" + w.toLowerCase() + "%"}`), sql` and `)}`);
+    return NextResponse.json({ employees: out, users });
+  }
+  if (new URL(req.url).searchParams.get("tgcheck")) {
+    // DEV: HEMIS employee-list (search=F.I.O.) dagi barcha yozuvlar → id, type, tutorGroups nomlari; ismlar chiqmaydi. 1–2 so'rov.
+    const emp = Number(new URL(req.url).searchParams.get("tgcheck"));
+    const r = (await db.execute(sql`select full_name from employees where hemis_id = ${emp} limit 1`)) as unknown as { rows: { full_name: string }[] };
+    const name = r.rows[0]?.full_name;
+    if (!name) return NextResponse.json({ error: "yo'q" });
+    const { createHemisDataSource } = await import("@/server/sync/source");
+    const src = createHemisDataSource();
+    const all: Record<string, unknown>[] = [];
+    let totalCount = 0;
+    for (let page = 1; page <= 12; page++) {
+      const p = await src.listPage("employee-list" as never, { type: "tutor", limit: 200 }, page);
+      totalCount = p.totalCount;
+      all.push(...(p.items as Record<string, unknown>[]));
+      if (all.length >= totalCount || !p.items.length) break;
+    }
+    const norm = (x: unknown) => String(x ?? "").trim().toLocaleLowerCase("uz");
+    const pg = { totalCount, items: all.filter((it) => Number(it.id) === emp || norm(it.full_name) === norm(name)) };
+    const ours = (await db.execute(sql`select g.hemis_id, g.name from tutor_groups tg join groups g on g.id = tg.group_id join tutors t on t.id = tg.tutor_id join employees e on e.id = t.employee_id where e.hemis_id = ${emp} and tg.valid_to is null`)) as unknown as { rows: unknown[] };
+    const gmap = async (id: number) => ((await db.execute(sql`select name from groups where hemis_id = ${id}`)) as unknown as { rows: { name: string }[] }).rows[0]?.name ?? null;
+    const items = [];
+    for (const it of pg.items as Record<string, unknown>[]) {
+      const tg = Array.isArray(it.tutorGroups) ? (it.tutorGroups as { id: number; name: string }[]) : [];
+      items.push({
+        id: it.id,
+        employee_id_number: it.employee_id_number ? "bor" : "yo'q",
+        type: (it.employeeType as { name?: string } | undefined)?.name ?? null,
+        position: (it.staffPosition as { name?: string } | undefined)?.name ?? null,
+        department: (it.department as { name?: string } | undefined)?.name ?? null,
+        tutorGroups: await Promise.all(tg.map(async (g) => ({ id: g.id, hemisName: g.name, ourNameForId: await gmap(g.id) }))),
+      });
+    }
+    return NextResponse.json({ total: pg.totalCount, items, ourActive: ours.rows });
+  }
+  if (new URL(req.url).searchParams.get("tutorlogin")) {
+    // DEV: oxirgi kirgan real tyutorning guruh manbalari — ismlarsiz (faqat sonlar/manbalar/guruh nomlari).
+    const q = async (t: ReturnType<typeof sql>) => ((await db.execute(t)) as unknown as { rows: Record<string, unknown>[] }).rows;
+    const [u] = await q(sql`select u.id, t.id tutor_id, e.hemis_id emp_hemis, t.hemis_tutor_id, u.last_login_at from users u join tutors t on t.user_id = u.id join employees e on e.id = t.employee_id where u.login not like 'dev:%' order by u.last_login_at desc nulls last limit 1`);
+    if (!u) return NextResponse.json({ error: "yo'q" });
+    const groups = await q(sql`select g.name, g.hemis_id, tg.source, tg.education_year, tg.valid_from, (select count(*)::int from students s where s.group_id = g.id and s.hemis_active) students from tutor_groups tg join groups g on g.id = tg.group_id where tg.tutor_id = ${u.tutor_id} and tg.valid_to is null order by g.name`);
+    const closed = await q(sql`select g.name, tg.source, tg.valid_to from tutor_groups tg join groups g on g.id = tg.group_id where tg.tutor_id = ${u.tutor_id} and tg.valid_to is not null order by tg.valid_to desc limit 10`);
+    const st = await q(sql`select ts.source, count(*)::int n from tutor_students ts where ts.tutor_id = ${u.tutor_id} and ts.valid_to is null group by 1`);
+    const sameName = await q(sql`select count(*)::int n from employees e2 where lower(e2.full_name) = (select lower(e.full_name) from employees e join tutors t on t.employee_id = e.id where t.id = ${u.tutor_id})`);
+    return NextResponse.json({ lastLogin: u.last_login_at, empHemis: u.emp_hemis, hemisTutorId: u.hemis_tutor_id, groups, closed, students: st, employeesWithSameName: sameName[0]?.n });
+  }
   if (new URL(req.url).searchParams.get("kpidiag")) {
     const r = (await db.execute(sql`select p.name, p.status, count(kp.*)::int participants from kpi_periods p left join kpi_participants kp on kp.period_id = p.id where p.deleted_at is null group by p.name, p.status, p.starts_on order by p.starts_on`)) as unknown as { rows: unknown[] };
     return NextResponse.json(r.rows);

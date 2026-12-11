@@ -19,6 +19,8 @@ export const students = pgTable(
     fullName: text("full_name").notNull(),
     genderCode: text("gender_code"),
     birthYear: smallint("birth_year"),
+    /** O'qishga kirgan yil — HEMIS `student-list.year_of_enter` (taxminiy/kursdan hisoblangan qiymat YOZILMAYDI). */
+    yearOfEnter: smallint("year_of_enter"),
     imageUrl: text("image_url"),
     groupId: uuid("group_id").references(() => groups.id, { onDelete: "set null" }),
     facultyId: uuid("faculty_id").references(() => departments.id, { onDelete: "set null" }),
@@ -50,6 +52,7 @@ export const students = pgTable(
     index("students_faculty_idx").on(t.facultyId),
     index("students_status_idx").on(t.studentStatusCode),
     index("students_id_number_idx").on(t.studentIdNumber),
+    check("students_year_of_enter_chk", sql`${t.yearOfEnter} is null or (${t.yearOfEnter} between 1950 and 2100)`),
     check("students_birth_year_chk", sql`${t.birthYear} is null or (${t.birthYear} between 1900 and 2100)`),
   ],
 );

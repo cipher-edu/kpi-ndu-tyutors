@@ -20,6 +20,7 @@ import { students, tutorGroups, tutorStudents } from "@/db/schema/students";
 import { createHemisLimiter } from "@/server/hemis/limiter";
 import { applyTutorProfileGroups, createHemisDataSource, runSync } from "@/server/sync";
 import { flattenContractData, mapContract } from "@/server/sync/resources/contracts";
+import { yearOfEnter } from "@/server/sync/resources/students";
 import { dayRange } from "@/server/sync/resources/attendance";
 import { educationYearCode } from "@/server/sync/resources/_common";
 import { backendPage, jsonResponse } from "./_syncdb";
@@ -69,7 +70,7 @@ const ST = (id: number, group: number, extra: Record<string, unknown> = {}) => (
   passport_pin: `6000000000${String(id).padStart(4, "0")}`,
   ...extra,
 });
-const STUDENTS = [ST(9101, 601, { avg_gpa: 4.2 }), ST(9102, 601), ST(9103, 602, { avg_gpa: "3.10" })];
+const STUDENTS = [ST(9101, 601, { avg_gpa: 4.2, year_of_enter: "2023" }), ST(9102, 601), ST(9103, 602, { avg_gpa: "3.10", year_of_enter: 2025 })];
 
 const base: Record<string, Route> = {
   "department-list": () => backendPage(DEPTS),
@@ -107,12 +108,30 @@ describe("students (P0 fixes)", () => {
     expect(by.get(9103)!.gpa).toBe(3.1);
     expect(by.get(9101)!.povertyLevelCode).toBe("13");
     expect(by.get(9101)!.terrainCode).toBe("11");
+    // year_of_enter: HEMIS qiymati (string/raqam); yo'q bo'lsa null — kursdan taxmin qilinmaydi
+    expect(by.get(9101)!.yearOfEnter).toBe(2023);
+    expect(by.get(9103)!.yearOfEnter).toBe(2025);
+    expect(by.get(9102)!.yearOfEnter).toBeNull();
     // Tutor API (T2) yozgan qiymat student-list sinxronida yo'qolmaydi
     await db.update(students).set({ livingStatusCode: "12", roommateCount: 2 }).where(eq(students.hemisId, 9101));
     await runSync("students", { ...manual, mode: "full", source: fakeSource(base), now });
     const [s] = await db.select().from(students).where(eq(students.hemisId, 9101));
     expect(s.livingStatusCode).toBe("12");
     expect(s.roommateCount).toBe(2);
+  });
+});
+
+describe("yearOfEnter()", () => {
+  it("faqat haqiqiy 4 xonali yil (1950–2100), aks holda null", () => {
+    expect(yearOfEnter("2024")).toBe(2024);
+    expect(yearOfEnter(2022)).toBe(2022);
+    expect(yearOfEnter("2021-09-01")).toBe(2021);
+    expect(yearOfEnter("")).toBeNull();
+    expect(yearOfEnter(null)).toBeNull();
+    expect(yearOfEnter(undefined)).toBeNull();
+    expect(yearOfEnter("0")).toBeNull();
+    expect(yearOfEnter(1800)).toBeNull();
+    expect(yearOfEnter("abc")).toBeNull();
   });
 });
 

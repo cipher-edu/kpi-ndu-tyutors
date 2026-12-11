@@ -54,6 +54,8 @@ export const NAV: readonly NavGroupDef[] = [
       { id: "dashboard", label: "dashboard", href: "/dashboard/overview", match: "/dashboard", icon: "dashboard", perm: "dashboard.read" },
       { id: "tutors", label: "tutors", href: "/tutors", icon: "users", perm: "tutors.read", roles: STAFF },
       { id: "students", label: "students", href: "/students", icon: "graduation", perm: "students.read", roles: STAFF },
+      // D-117: HEMIS'da guruhiga tyutor tayinlanmagan faol talabalar (badge — scope ichidagi soni, `getShellData`).
+      { id: "students-unassigned", label: "studentsUnassigned", href: "/students/unassigned", icon: "alert", perm: "students.read", roles: STAFF },
       { id: "monitoring", label: "monitoring", href: "/monitoring/students", match: "/monitoring", icon: "activity", perm: "monitoring.read" },
       { id: "visits", label: "visits", tutorLabel: "visitsMine", href: "/visits", icon: "mapPin", perm: "visits.read" },
       { id: "applications", label: "applications", tutorLabel: "applicationsMine", href: "/applications", icon: "mail", perm: "applications.read" },

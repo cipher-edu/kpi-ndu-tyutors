@@ -131,6 +131,7 @@ const students = groups.flatMap((g, gi) =>
       full_name: `Talaba Sintetik ${id}`,
       gender: { code: n2g(i), name: i % 2 ? "Erkak" : "Ayol" },
       year_of_birth: 2006 - (i % 3),
+      year_of_enter: String(2026 - (i % 4)),
       group: { id: g.id, name: g.name },
       department: g.department,
       specialty: g.specialty,

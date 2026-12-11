@@ -2,6 +2,7 @@ import "server-only";
 import type { SessionContext } from "@/server/auth";
 import { getSyncStatus } from "@/server/monitoring";
 import { hasPermission } from "@/server/rbac";
+import { countUnassigned } from "@/server/students/unassigned";
 import { isFeatureEnabled } from "@/server/settings";
 import { countUnread } from "./notifications/api.server";
 import { syncIndicator, type ShellSync } from "./sync-indicator";
@@ -11,7 +12,7 @@ import { syncIndicator, type ShellSync } from "./sync-indicator";
  *  - flaglar — B2 `isFeatureEnabled`;
  *  - bildirishnomalar — B3 `server/notify` (real hodisalar);
  *  - oxirgi sinxron — B3 `getSyncStatus` xulosasi (`GET /api/v1/sync/status` bilan bir xil servis, lokal DB, HEMIS chaqirilmaydi).
- * Badge'lar (`kpi/review-queue`) — servis chiqmaguncha bo'sh (soxta son ko'rsatilmaydi).
+ * Badge'lar: "Tyutorsiz talabalar" (D-117, real son); `kpi/review-queue` — servis chiqmaguncha bo'sh (soxta son ko'rsatilmaydi).
  */
 
 type FlagKey = Parameters<typeof isFeatureEnabled>[0];
@@ -29,13 +30,15 @@ export type ShellData = {
 };
 
 export async function getShellData(session: SessionContext): Promise<ShellData> {
-  const [values, unread, sync] = await Promise.all([
+  const [values, unread, sync, unassigned] = await Promise.all([
     Promise.all(NAV_FLAGS.map((k) => isFeatureEnabled(k).catch(() => false))),
     countUnread(session).catch(() => 0),
     shellSync(session).catch(() => null),
+    // D-117: "Tyutorsiz talabalar" badge'i — real son (scope ichida, 60 s kesh); xato → badge yo'q (soxta 0 emas)
+    hasPermission(session, "students.read") && session.grants.some((g) => g.role !== "tutor") ? countUnassigned(session).catch(() => 0) : Promise.resolve(0),
   ]);
   const flags = Object.fromEntries(NAV_FLAGS.map((k, i) => [k, values[i]]));
-  return { flags, badges: {}, unreadNotifications: unread, sync };
+  return { flags, badges: unassigned > 0 ? { "students-unassigned": unassigned } : {}, unreadNotifications: unread, sync };
 }
 
 /**

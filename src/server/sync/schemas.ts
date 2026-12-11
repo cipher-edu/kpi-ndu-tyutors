@@ -91,6 +91,8 @@ export const studentItem = z.object({
   district: coded,
   geo_location: z.string().nullish(),
   avg_gpa: z.union([z.number(), z.string()]).nullish(),
+  // O'qishga kirgan yil (HEMIS StudentMeta; OpenAPI'da hujjatlanmagan, real javobda bo'lishi mumkin) — "2023" yoki 2023.
+  year_of_enter: z.union([z.number(), z.string()]).nullish(),
   roommate_count: z.coerce.number().int().nullish(),
   updated_at: time,
 });

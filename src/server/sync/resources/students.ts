@@ -25,6 +25,7 @@ export const STUDENT_KEYS = [
   "fullName",
   "genderCode",
   "birthYear",
+  "yearOfEnter",
   "imageUrl",
   "groupId",
   "facultyId",
@@ -57,6 +58,14 @@ function birthYear(it: StudentItem): number | null {
   return y && y >= 1900 && y <= 2100 ? y : null;
 }
 
+/** `year_of_enter` → yil (1950–2100) yoki null. Kursdan taxmin QILINMAYDI. */
+export function yearOfEnter(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const m = /^\s*(\d{4})/.exec(String(v));
+  const y = m ? Number(m[1]) : NaN;
+  return Number.isInteger(y) && y >= 1950 && y <= 2100 ? y : null;
+}
+
 export function gpa(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
   const n = Number(v);
@@ -81,6 +90,7 @@ export function toRow(raw: unknown, item: StudentItem, ix: Indexes, now: Date, s
     fullName: item.full_name,
     genderCode: codeOf(item.gender),
     birthYear: birthYear(item),
+    yearOfEnter: yearOfEnter(item.year_of_enter),
     imageUrl: item.image ?? null,
     groupId: ix.grp.get(idOf(item.group) ?? 0) ?? null,
     facultyId: ix.depts.facultyOf(dept) ?? ix.depts.idOf(dept),

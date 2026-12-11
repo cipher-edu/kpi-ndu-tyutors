@@ -112,5 +112,5 @@ export const studentContracts = pgTable(
     syncedAt: tstz("synced_at").notNull(),
     ...timestamps,
   },
-  (t) => [index("student_contracts_student_idx").on(t.studentHemisId, t.educationYear)],
+  (t) => [index("student_contracts_student_idx").on(t.studentHemisId, t.educationYear), index("student_contracts_student_id_idx").on(t.studentId)],
 );

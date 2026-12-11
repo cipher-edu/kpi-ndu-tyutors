@@ -11,7 +11,7 @@
  * | tyutor login, profil groups bo'sh emas  | `tutor` roli source=hemis_tutor, scope self (yagona avtomatik rol); bo'shasa valid_to bilan yopiladi
  */
 import "server-only";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../../db/client";
 import { userIdentities, userRoles, users, type IdentityProvider, type UserStatus } from "../../db/schema/auth";
 import { employees, tutors } from "../../db/schema/people";
@@ -104,6 +104,42 @@ async function linkByEmployee(
   return { kind: "ok", userId: u.id, status: u.status, created: true, roleChanged: false };
 }
 
+/** F.I.O. tokenlari: katta harf, apostrof turlari birlashtirilgan, "O'G'LI/QIZI" kabi qo'shimchalarsiz. */
+export function nameTokens(v: string | null | undefined): string[] {
+  return String(v ?? "")
+    .toLocaleUpperCase("uz")
+    .replace(/[‘’ʻʼ`´']/g, "'")
+    .split(/[\s.,]+/)
+    .filter((w) => w.length >= 2 && !["O'G'LI", "QIZI", "OGLI", "UGLI", "KIZI"].includes(w));
+}
+
+/** OAuth ismi xodim F.I.O.siga mosmi: OAuth'dagi kamida 2 token (ism + familiya) xodim tokenlari ichida. */
+export function samePerson(oauthName: string | null | undefined, employeeName: string): boolean {
+  const a = nameTokens(oauthName);
+  const b = new Set(nameTokens(employeeName));
+  if (a.length < 2) return false;
+  return a.filter((w) => b.has(w)).length >= Math.min(2, a.length);
+}
+
+export async function matchEmployee(tx: Tx, info: OAuthUser): Promise<string | null> {
+  const name = info.name ?? null;
+  const toks = nameTokens(name);
+  if (toks.length < 2) return null;
+  // id bo'yicha nomzod — faqat ism ham mos bo'lsa
+  const byId = await tx.select({ id: employees.id, fullName: employees.fullName }).from(employees).where(eq(employees.hemisId, Number(info.id))).limit(1);
+  // ism bo'yicha nomzodlar: familiya (eng uzun token emas — har bir token) bo'yicha LIKE, keyin aniq tekshiruv
+  const cands = await tx
+    .select({ id: employees.id, fullName: employees.fullName })
+    .from(employees)
+    .where(and(...toks.slice(0, 2).map((t) => sql`upper(${employees.fullName}) like ${"%" + t.replace(/'/g, "_") + "%"}`)))
+    .limit(20);
+  const matches = cands.filter((c) => samePerson(name, c.fullName));
+  const uniq = [...new Set(matches.map((m) => m.id))];
+  if (uniq.length === 1) return uniq[0];
+  if (uniq.length > 1 && byId[0] && uniq.includes(byId[0].id)) return byId[0].id;
+  return null;
+}
+
 /** OAuth xodim portali. Avtomatik rol YO'Q (D-08) — yangi foydalanuvchi `pending`. */
 export async function linkOAuthEmployee(info: OAuthUser, now = new Date()): Promise<LinkResult> {
   const externalId = String(info.id);
@@ -116,9 +152,11 @@ export async function linkOAuthEmployee(info: OAuthUser, now = new Date()): Prom
       await touchProfile(tx, found.userId, "oauth_employee", externalId, profile, now);
       res = { kind: "ok", userId: found.userId, status: found.status, created: false, roleChanged: false };
     } else {
-      const emps = await tx.select({ id: employees.id }).from(employees).where(eq(employees.hemisId, info.id)).limit(2);
-      if (emps.length !== 1) return { kind: "not_participant" };
-      res = await linkByEmployee(tx, emps[0].id, "oauth_employee", externalId, info.login ?? externalId, profile, "pending", now);
+      // D-76: OAuth `id` — HEMIS FOYDALANUVCHI hisobi id'si, xodim (employee-list) id'si EMAS (tasodifan boshqa xodimga
+      // to'g'ri kelishi mumkin — 2026-12-11 hodisasi). Xodim F.I.O. bo'yicha YAGONA moslik bilan topiladi; id faqat ism ham mos kelsa.
+      const empId = await matchEmployee(tx, info);
+      if (!empId) return { kind: "not_participant" };
+      res = await linkByEmployee(tx, empId, "oauth_employee", externalId, info.login ?? externalId, profile, "pending", now);
     }
     return devAutoApprove(tx, res, now);
   });
