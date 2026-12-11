@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Alert, Badge, Button, formatDateTime, formatNumber, Textarea, Input, cn } from "@/components/ui";
 import type { ActionState } from "@/app/(app)/kpi/my/actions";
 import type { SubmissionDto } from "@/server/kpi/submissions";
-import { entriesEditable, entriesSubmitProblem, entryLockReason } from "@/server/kpi/evidence-rules";
+import { entriesEditable, entriesSubmitProblem, entryLockReason, type EvidenceFileLimits } from "@/server/kpi/evidence-rules";
 import { EvidenceEntries } from "./EvidenceEntries";
 
 /*
@@ -29,6 +29,7 @@ export function EvidenceForm({
   transitionAction,
   norm = null,
   maxEntries = 10,
+  fileLimits,
 }: {
   periodId: string;
   periodRange: { from: string; to: string };
@@ -42,6 +43,8 @@ export function EvidenceForm({
   norm?: { target: string; unit: "count" | "pct" } | null;
   /** D-129: yozuvlar chegarasi (sozlanadigan; quantity_capped — kamida cap/perUnit). */
   maxEntries?: number;
+  /** D-131: fayl chegaralari (sozlama). */
+  fileLimits?: EvidenceFileLimits;
 }) {
   const router = useRouter();
   const [saveState, save, saving] = useActionState(saveAction, null);
@@ -209,6 +212,7 @@ export function EvidenceForm({
         canEdit={canEdit}
         lockNote={!canEdit && s ? (status === "approved" || status === "rejected" ? `${entryLockReason(status)} — yozuvlar va fayllar saqlanadi.` : entryLockReason(status)) : null}
         maxEntries={maxEntries}
+        limits={fileLimits}
         periodRange={periodRange}
         onChanged={() => router.refresh()}
       />

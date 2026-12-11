@@ -59,8 +59,8 @@ export function VisitsByTutorTable({ rows, sort, filtered, activeTutorId }: { ro
       minWidth: 240,
       cell: (r) => (
         <span className="min-w-0">
-          <span className="block truncate font-medium text-fg">{r.fullName}</span>
-          <span className="block truncate text-xs text-muted">{r.facultyName ?? "—"}</span>
+          <span className="block truncate font-medium text-fg" title={r.fullName}>{r.fullName}</span>
+          <span className="block truncate text-xs text-muted" title={r.facultyName ?? undefined}>{r.facultyName ?? "—"}</span>
         </span>
       ),
     },

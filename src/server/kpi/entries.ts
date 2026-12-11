@@ -7,26 +7,18 @@
 import "server-only";
 import { and, count, eq, isNull, max } from "drizzle-orm";
 import { db } from "../../db/client";
-import { appSettings } from "../../db/schema/settings";
 import { files, kpiEvidenceEntries, kpiEvidenceItems, kpiSubmissions } from "../../db/schema/kpi-evidence";
 import { ConflictError, InvalidTransitionError, NotFoundError, ValidationError } from "../http/errors";
 import { assertUuid, audit, type Actor, type RequestMeta } from "../http/service";
 import { requirePermission } from "../rbac";
 import { submissionDeleteBlock } from "../trash/rules";
 import { assertTutorCanEdit, entryAliveSql, getSubmission, loadSubCtx, type SubCtx, type SubmissionDto } from "./submissions";
-import { checkEntryInput, entryLockReason, maxEntriesFor } from "./evidence-rules";
+import { checkEntryInput, entriesOverLimitText, entryLockReason } from "./evidence-rules";
+import { maxEntriesForCriterion } from "./evidence-settings";
 import type { KpiSubmissionStatus } from "../../db/schema/kpi-evidence";
 
-/** `app_settings['kpi.evidence'] = { maxEntries }` (ixtiyoriy). */
-export async function evidenceMaxEntriesSetting(): Promise<number | null> {
-  const [r] = await db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, "kpi.evidence")).limit(1);
-  const v = Number((r?.value as { maxEntries?: unknown } | undefined)?.maxEntries);
-  return Number.isFinite(v) && v >= 1 ? Math.floor(v) : null;
-}
-
-export async function maxEntriesForCriterion(c: { kind: string; config: Record<string, unknown> }): Promise<number> {
-  return maxEntriesFor(c.kind, c.config, await evidenceMaxEntriesSetting());
-}
+// D-131: chegaralar sozlamasi (perCriterion → config → umumiy → 10) — `./evidence-settings`.
+export { maxEntriesForCriterion } from "./evidence-settings";
 
 /** O'z dalili + tahrir ruxsati (holat, davr, flag). Holat taqiqi — 409 (qaror qilingan) / 422 (yuborilgan). */
 export async function ownEditableSubmission(actor: Actor, submissionId: string, op: "edit" | "delete" = "edit"): Promise<SubCtx> {
@@ -76,7 +68,9 @@ export async function createEntry(actor: Actor, submissionId: string, raw: Entry
   const chk = checkEntryInput(raw, rangeOf(ctx));
   if (!chk.ok) throw new ValidationError("Ma'lumotlar noto'g'ri", chk.fields);
   const limit = await maxEntriesForCriterion(ctx.criterion);
-  if ((await activeEntryCount(ctx.row.id)) >= limit) throw new ValidationError(`Ko'pi bilan ${limit} ta yozuv`, { title: `Yozuvlar chegarasi: ${limit}` });
+  const have = await activeEntryCount(ctx.row.id);
+  // D-131: sozlama kamaytirilgan bo'lsa ham mavjud yozuvlar saqlanadi — faqat yangisi bloklanadi.
+  if (have >= limit) throw new ValidationError(`Ko'pi bilan ${limit} ta yozuv`, { title: entriesOverLimitText(have, limit) ?? `Yozuvlar chegarasi: ${limit}` });
   const [{ m }] = await db.select({ m: max(kpiEvidenceEntries.sort) }).from(kpiEvidenceEntries).where(eq(kpiEvidenceEntries.submissionId, ctx.row.id));
   const [e] = await db
     .insert(kpiEvidenceEntries)

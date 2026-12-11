@@ -16,7 +16,8 @@ import { isFeatureEnabled } from "../settings";
 import { requirePermission } from "../rbac";
 import { submissionDeleteBlock } from "../trash/rules";
 import { itemEntryAliveSql } from "./submissions";
-import { checkFile, EVIDENCE_MAX_BYTES, FILE_TITLE_MAX, FILE_TOO_LARGE_MESSAGE, fileTitle, MAX_FILES_PER_APPEAL, MAX_FILES_PER_ENTRY } from "./evidence-rules";
+import { checkFile, FILE_TITLE_MAX, fileTitle, fileTooLargeMessage, MAX_FILES_PER_APPEAL } from "./evidence-rules";
+import { getEvidenceFileLimits } from "./evidence-settings";
 
 /**
  * D-129 (foydalanuvchi talabi, 2026-12-11; 1b120a2 o'rniga): dalil — yozuvlar, yozuvga 1–5 fayl, har fayl ≤ 2 MB,
@@ -71,7 +72,9 @@ export async function uploadEvidenceFile(actor: Actor, submissionId: string, fil
   const { ownEditableSubmission, entryForUpload } = await import("./entries");
   const ctx = await ownEditableSubmission(actor, submissionId);
   const entry = await entryForUpload(ctx.row.id, entryId);
-  if (entry.fileCount >= MAX_FILES_PER_ENTRY) throw new ValidationError(`Yozuvga ko'pi bilan ${MAX_FILES_PER_ENTRY} ta fayl`, { file: `Ko'pi bilan ${MAX_FILES_PER_ENTRY} ta fayl` });
+  // D-131: yozuvga fayl soni — sozlama (1–5); kamaytirilsa mavjud fayllar saqlanadi, faqat yangisi bloklanadi.
+  const { filesPerEntry } = await getEvidenceFileLimits();
+  if (entry.fileCount >= filesPerEntry) throw new ValidationError(`Yozuvga ko'pi bilan ${filesPerEntry} ta fayl`, { file: `Ko'pi bilan ${filesPerEntry} ta fayl` });
   const { buf, mime } = await checkedBytes(file);
   const label = fileTitle(title, file.name);
   const f = await storeFile(actor, buf, file.name, mime, "kpi");
@@ -81,13 +84,15 @@ export async function uploadEvidenceFile(actor: Actor, submissionId: string, fil
   return { ...f, entryId: entry.id };
 }
 
-/** Umumiy fayl tekshiruvi (dalil va e'tiroz): bo'sh, ≤ 2 MB (va `UPLOAD_MAX_BYTES`), magic bytes. */
+/** Umumiy fayl tekshiruvi (dalil va e'tiroz): bo'sh, ≤ sozlama (≤ 2 MB) (va `UPLOAD_MAX_BYTES`), magic bytes. */
 export async function checkedBytes(file: File): Promise<{ buf: Uint8Array; mime: string }> {
-  if (file.size > Math.min(EVIDENCE_MAX_BYTES, uploadMaxBytes())) throw new PayloadTooLargeError(FILE_TOO_LARGE_MESSAGE);
-  const c = checkFile({ name: file.name, size: file.size, type: file.type });
+  // D-131: fayl hajmi — sozlama (0.5–2 MB), 2 MB dan oshmaydi.
+  const { maxBytes, maxMb } = await getEvidenceFileLimits();
+  if (file.size > Math.min(maxBytes, uploadMaxBytes())) throw new PayloadTooLargeError(fileTooLargeMessage(maxMb));
+  const c = checkFile({ name: file.name, size: file.size, type: file.type }, maxBytes);
   if (!c.ok && c.code === "empty") throw new ValidationError("Fayl bo'sh", { file: "Fayl bo'sh" });
   const buf = new Uint8Array(await file.arrayBuffer());
-  if (buf.length > EVIDENCE_MAX_BYTES) throw new PayloadTooLargeError(FILE_TOO_LARGE_MESSAGE);
+  if (buf.length > maxBytes) throw new PayloadTooLargeError(fileTooLargeMessage(maxMb));
   const mime = sniffMime(buf, file.name);
   if (!mime) throw new UnsupportedMediaTypeError("Fayl turi qo'llab-quvvatlanmaydi (PDF, JPG, PNG, WebP, DOCX, XLSX)");
   return { buf, mime };

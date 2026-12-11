@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Alert, Badge, Button, Input, Textarea, cn, formatDateTime, formatFileSize, formatNumber } from "@/components/ui";
 import type { ActionState } from "@/app/(app)/kpi/my/actions";
 import type { SubmissionDto } from "@/server/kpi/submissions";
-import { checkFile, EVIDENCE_MAX_MB, EVIDENCE_TYPES_TEXT, FILE_TITLE_MAX, MAX_FILES_PER_APPEAL } from "@/server/kpi/evidence-rules";
+import { checkFile, DEFAULT_FILE_LIMITS, EVIDENCE_TYPES_TEXT, FILE_TITLE_MAX, formatMb, MAX_FILES_PER_APPEAL, type EvidenceFileLimits } from "@/server/kpi/evidence-rules";
 
 /*
  * D-123 · Yakuniy natijadan keyingi e'tiroz: tyutor natija e'lon qilingandan N kun ichida mezon bo'yicha sabab (≥ 20 belgi)
@@ -24,6 +24,7 @@ export function AppealForm({
   decideDays,
   saveAction,
   submitAction,
+  fileLimits = DEFAULT_FILE_LIMITS,
 }: {
   periodId: string;
   criterion: { id: string; code: string; name: string; maxScore: number };
@@ -33,7 +34,10 @@ export function AppealForm({
   decideDays: number;
   saveAction: Act;
   submitAction: Act;
+  /** D-131: fayl hajmi (sozlama; server bilan bir manba). */
+  fileLimits?: EvidenceFileLimits;
 }) {
+  const EVIDENCE_MAX_MB = formatMb(fileLimits.maxMb);
   const router = useRouter();
   const [saveState, save, saving] = useActionState(saveAction, null);
   const [subState, submit, submitting] = useActionState(submitAction, null);
@@ -54,7 +58,7 @@ export function AppealForm({
 
   async function upload(f: File) {
     if (!appeal) return;
-    const chk = checkFile({ name: f.name, size: f.size, type: f.type });
+    const chk = checkFile({ name: f.name, size: f.size, type: f.type }, fileLimits.maxBytes);
     if (!chk.ok) {
       if (fileRef.current) fileRef.current.value = "";
       return setFileMsg({ tone: "danger", text: chk.code === "too_large" && chk.compressible ? `Fayl ${EVIDENCE_MAX_MB} MB dan katta — rasmni kichraytirib qayta tanlang` : chk.message });

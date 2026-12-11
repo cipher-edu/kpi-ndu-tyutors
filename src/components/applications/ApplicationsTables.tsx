@@ -39,8 +39,8 @@ export function AppsByTutorTable({ rows, sort, filtered }: { rows: AppsByTutorRo
       minWidth: 240,
       cell: (r) => (
         <span className="min-w-0">
-          <span className="block truncate font-medium text-fg">{r.fullName}</span>
-          <span className="block truncate text-xs text-muted">{r.facultyName ?? "—"}</span>
+          <span className="block truncate font-medium text-fg" title={r.fullName}>{r.fullName}</span>
+          <span className="block truncate text-xs text-muted" title={r.facultyName ?? undefined}>{r.facultyName ?? "—"}</span>
         </span>
       ),
     },
@@ -127,8 +127,8 @@ export function ApplicationsTable({ rows, sort, filtered, showTutor }: { rows: A
       minWidth: 220,
       cell: (a) => (
         <span className="min-w-0">
-          <span className="block truncate font-medium text-fg">{a.studentName ?? "Talaba bazada topilmadi"}</span>
-          <span className="block truncate text-xs text-muted">{a.groupName ?? "—"}</span>
+          <span className="block truncate font-medium text-fg" title={a.studentName ?? undefined}>{a.studentName ?? "Talaba bazada topilmadi"}</span>
+          <span className="block truncate text-xs text-muted" title={a.groupName ?? undefined}>{a.groupName ?? "—"}</span>
         </span>
       ),
     },

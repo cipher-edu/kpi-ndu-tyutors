@@ -147,7 +147,7 @@ export function UsersView({ users, total, canManage, viewerIsSuperadmin, assigna
               {st.position ?? "—"}
               {st.isTutor ? <Badge size="sm" tone="success">Tyutor</Badge> : null}
             </span>
-            <span className="truncate text-xs text-muted">{st.department ?? ""}</span>
+            <span className="truncate text-xs text-muted" title={st.department ?? undefined}>{st.department ?? ""}</span>
           </span>
         );
       },

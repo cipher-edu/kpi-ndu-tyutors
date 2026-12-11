@@ -270,7 +270,7 @@ export function VisitModal({ data, closeHref, nextHref, tabs, act = null }: { da
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {acts.map((f) => (
                   <li key={f.id} className="flex flex-wrap items-center gap-2 text-sm">
-                    <span className="min-w-0 truncate">{f.name}</span>
+                    <span className="min-w-0 truncate" title={f.name}>{f.name}</span>
                     {files.canView ? (
                       <a className="font-medium text-link hover:underline" href={`/api/v1/visits/${v.id}/files/${f.id}?inline=1`} target="_blank" rel="noopener noreferrer">
                         Ochish

@@ -1,0 +1,257 @@
+/*
+ * D-132 · Taqdimot — tokenlar, animatsiya va chop etish (docs/design/presentation-spec.md §2, §6, §8).
+ * Sahna doimo qorong'i (ilova mavzusidan mustaqil); chop etishda — yorug' xarita, 16:9 sahifa, har slayd 1 sahifa, ilova jadvallari oxirida.
+ */
+.pres-root {
+  --p-bg: #0a0f1c;
+  --p-surface: #111827;
+  --p-surface-2: #162033;
+  --p-border: #1f2a3d;
+  --p-border-strong: #2c3a52;
+  --p-grid: rgba(255, 255, 255, 0.06);
+  --p-track: rgba(255, 255, 255, 0.07);
+  --p-t1: #f5f7fb;
+  --p-t2: #aeb8cc;
+  --p-t3: #7d889f;
+  --p-off: #56607a;
+  --p-accent: #2dd4bf;
+  --p-accent-soft: rgba(45, 212, 191, 0.14);
+  --p-good: #34d399;
+  --p-warn: #fbbf24;
+  --p-bad: #fb7185;
+  --p-info: #5eb1ef;
+  --p-neutral: #3b4a63;
+  --p-prev: #7d889f;
+  --p-female: #f2b84b;
+  --p-male: #7aa2f7;
+  --p-on-bar: #0a0f1c;
+  --p-f1: #5eb1ef;
+  --p-f2: #e69f00;
+  --p-f3: #2dbe8c;
+  --p-f4: #d98cc0;
+  --p-f5: #9f8cff;
+  --p-f6: #f0e442;
+  --p-f7: #d0743f;
+  --p-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  background: var(--p-bg);
+  color: var(--p-t1);
+  font-feature-settings: "tnum" 1, "cv11" 1;
+  color-scheme: dark;
+}
+
+.pres-slide {
+  position: relative;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: radial-gradient(1400px 800px at 15% -10%, #14203a 0%, transparent 60%), var(--p-bg);
+}
+
+.pres-bar {
+  background: rgba(17, 24, 39, 0.85);
+  border-color: var(--p-border);
+  backdrop-filter: blur(8px);
+}
+
+/* ───── animatsiya: 600 ms easeOutQuint, slaydga har kirishda 1 marta ───── */
+.pa-enter {
+  animation: pa-enter 280ms var(--p-ease) both;
+}
+@keyframes pa-enter {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.pa-in {
+  animation: pa-in 600ms var(--p-ease) both;
+}
+@keyframes pa-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.pa-gx {
+  transform-origin: left center;
+  animation: pa-gx 600ms var(--p-ease) both;
+}
+.pa-gx-r {
+  transform-origin: right center;
+  animation: pa-gx 600ms var(--p-ease) both;
+}
+@keyframes pa-gx {
+  from {
+    transform: scaleX(0);
+  }
+}
+.pa-gy {
+  transform-origin: center bottom;
+  animation: pa-gy 600ms var(--p-ease) both;
+}
+@keyframes pa-gy {
+  from {
+    transform: scaleY(0);
+  }
+}
+.pa-draw {
+  animation: pa-draw 900ms var(--p-ease) both;
+}
+@keyframes pa-draw {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+.pa-fill {
+  animation-name: pa-fill;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+@keyframes pa-fill {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pres-root *,
+  .pres-root *::before,
+  .pres-root *::after {
+    animation-duration: 0ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0ms !important;
+  }
+  .pres-root .pa-fill {
+    animation: none !important;
+    width: 100%;
+  }
+}
+
+/* n < 30 katak */
+.pa-hatch {
+  background: repeating-linear-gradient(135deg, #2c3a52 0 2px, transparent 2px 8px) !important;
+}
+
+/* Tooltip — faqat "Hisobot" rejimida */
+.pa-tip {
+  display: none;
+}
+[data-mode="report"] .pa-hover:hover > .pa-tip {
+  display: block;
+  position: absolute;
+  z-index: 20;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--p-surface-2);
+  border: 1px solid var(--p-border-strong);
+  color: var(--p-t1);
+  font-size: 20px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+/* Drawer ichidagi filtrlar — ustun bo'lib */
+.pres-filters [role="search"] {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.pres-appendix {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: 338.67mm 190.5mm;
+    margin: 0;
+  }
+  .pres-root {
+    --p-bg: #ffffff;
+    --p-surface: #ffffff;
+    --p-surface-2: #f4f6fa;
+    --p-border: #e5e9f0;
+    --p-border-strong: #cfd6e2;
+    --p-grid: #e5e9f0;
+    --p-track: #eef1f6;
+    --p-t1: #0b1220;
+    --p-t2: #3b4862;
+    --p-t3: #5b6780;
+    --p-good: #0e8a5f;
+    --p-warn: #b27700;
+    --p-bad: #c8324b;
+    --p-accent: #0f8f80;
+    --p-accent-soft: rgba(15, 143, 128, 0.12);
+    --p-neutral: #8a97ad;
+    --p-on-bar: #ffffff;
+    --p-f6: #b8a800;
+    position: static !important;
+    height: auto !important;
+    overflow: visible !important;
+    color-scheme: light;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  .pres-noprint {
+    display: none !important;
+  }
+  .pres-stage,
+  .pres-stage-inner,
+  .pres-report,
+  .pres-wrap {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    max-width: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+  }
+  .pres-slide {
+    display: block !important;
+    position: relative !important;
+    transform: none !important;
+    /* 1920×1080 → 1280×720 CSS px = 338,67×190,5 mm; 0,6667 sahifadan 0,04 px oshib, bo'sh sahifa hosil qiladi */
+    zoom: 0.6666;
+    background: #fff !important;
+    break-after: page;
+    break-inside: avoid;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .pres-root *,
+  .pres-root *::before,
+  .pres-root *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .pa-tip {
+    display: none !important;
+  }
+  .pres-stage-inner > .pres-slide:nth-last-child(1 of .pres-slide),
+  .pres-report > div:last-child .pres-slide {
+    break-after: auto;
+  }
+  .pres-appendix {
+    break-before: page;
+    display: block;
+    padding: 12mm;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .pres-appendix-item {
+    break-inside: avoid;
+    margin-bottom: 6mm;
+  }
+}

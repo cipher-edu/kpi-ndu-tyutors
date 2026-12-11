@@ -52,6 +52,8 @@ export const NAV: readonly NavGroupDef[] = [
     label: "groupGeneral",
     items: [
       { id: "dashboard", label: "dashboard", href: "/dashboard/overview", match: "/dashboard", icon: "dashboard", perm: "dashboard.read" },
+      // D-132: taqdimot (to'liq ekran, sidebar'siz) — rahbariyat, superadmin, komissiya raisi (universitet), dekan (o'z fakulteti).
+      { id: "presentation", label: "presentation", href: "/presentation", icon: "trendUp", perm: "dashboard.read", roles: ["superadmin", "leadership", "commission_chair", "dean"] },
       // D-122: rahbariyat paneli — rektor/rahbariyat, superadmin (universitet), dekan (o'z fakulteti).
       { id: "leadership", label: "leadership", href: "/dashboard/leadership", icon: "barChart", perm: "dashboard.read", roles: ["superadmin", "leadership", "dean"] },
       { id: "tutors", label: "tutors", href: "/tutors", icon: "users", perm: "tutors.read", roles: STAFF },

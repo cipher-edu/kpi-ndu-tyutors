@@ -118,7 +118,7 @@ export function RoutePlanner({ stops, noGeo, householdMax }: { stops: RoutePlanS
       <ul className="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-sm">
         {s.students.map((st) => (
           <li key={st.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="min-w-0 truncate text-fg">{st.fullName}</span>
+            <span className="min-w-0 truncate text-fg" title={st.fullName}>{st.fullName}</span>
             {st.groupName ? <span className="text-xs text-muted">{st.groupName}</span> : null}
             <span className="te-num text-xs text-muted" title="Chorakda qabul qilingan / norma">
               {st.norm > 0 ? `bajarildi ${st.counted}/${st.norm}` : "chorakda tashrif yo'q"}

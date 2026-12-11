@@ -425,8 +425,8 @@ async function restoreKpiEntry(entryId: string) {
   const p = await periodOf(s.periodId);
   assertKpiEditable(p, s.status, s.type);
   const { maxEntriesForCriterion } = await import("../kpi/entries");
-  const [c] = rowsOf(await db.execute(sql`select kind, config from kpi_criteria where id = ${s.criterionId}::uuid`)) as { kind: string; config: Record<string, unknown> }[];
-  const limit = await maxEntriesForCriterion({ kind: c?.kind ?? "", config: c?.config ?? {} });
+  const [c] = rowsOf(await db.execute(sql`select code, kind, config from kpi_criteria where id = ${s.criterionId}::uuid`)) as { code: string; kind: string; config: Record<string, unknown> }[];
+  const limit = await maxEntriesForCriterion({ code: c?.code ?? null, kind: c?.kind ?? "", config: c?.config ?? {} });
   const [{ n }] = rowsOf(await db.execute(sql`select count(*)::int as n from kpi_evidence_entries where submission_id = ${s.id}::uuid and deleted_at is null`)) as { n: number }[];
   if (Number(n) >= limit) throw new ConflictError(`Dalilda ${limit} ta yozuv bor — tiklab bo'lmaydi`, { reason: "limit" });
   await db.update(kpiEvidenceEntries).set({ deletedAt: null, deletedBy: null, deletedReason: null, updatedAt: new Date() }).where(eq(kpiEvidenceEntries.id, entryId));
@@ -450,7 +450,9 @@ async function restoreKpiFile(fileId: string) {
   if (!editable) throw new ConflictError("Ko'rib chiqilayotgan dalilga faylni tiklab bo'lmaydi", { reason: "in_review" });
   assertKpiEditable(await periodOf(s.periodId), s.status, s.type);
   // D-129: yozuvdagi fayl — yozuv faol bo'lishi va yozuvga ≤ 5 fayl; yozuvsiz (e'tiroz) — dalilga ≤ 5.
-  const { MAX_FILES_PER_SUBMISSION, MAX_FILES_PER_ENTRY } = await import("../kpi/files");
+  const { MAX_FILES_PER_SUBMISSION } = await import("../kpi/files");
+  const { getEvidenceFileLimits } = await import("../kpi/evidence-settings");
+  const MAX_FILES_PER_ENTRY = link.entryId ? (await getEvidenceFileLimits()).filesPerEntry : 0;
   if (link.entryId) {
     const [e] = await db.select({ deletedAt: kpiEvidenceEntries.deletedAt }).from(kpiEvidenceEntries).where(eq(kpiEvidenceEntries.id, link.entryId)).limit(1);
     if (!e || e.deletedAt) throw new ConflictError("Yozuv savatda — avval yozuvni tiklang", { reason: "parent_deleted" });

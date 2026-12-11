@@ -73,7 +73,7 @@ export function OfflineQueuePanel({ userId }: { userId: string }) {
           return (
             <li key={it.id} className="rounded-control border border-line bg-surface p-2 text-sm" data-testid="offline-queue-item" data-status={it.status}>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="min-w-0 flex-1 truncate font-medium text-fg">{it.label}</span>
+                <span className="min-w-0 flex-1 truncate font-medium text-fg" title={it.label}>{it.label}</span>
                 <span className="te-num text-xs text-muted">{formatDateTime(it.recordedAt)}</span>
                 <Badge tone={it.status === "error" ? "danger" : it.status === "sending" ? "info" : "neutral"} size="sm">
                   {it.status === "error" ? "Xato" : it.status === "sending" ? "Yuborilmoqda" : it.visitId ? "Fayllar kutilmoqda" : "Navbatda"}

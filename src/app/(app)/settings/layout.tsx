@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { SettingsFrame } from "@/components/settings/SettingsFrame";
-import { SETTINGS_NAV } from "@/components/settings/nav";
+import { SETTINGS_NAV, settingsItemAllowed } from "@/components/settings/nav";
 import { hasPermission, requirePageUser } from "@/server/auth";
 import { NEXT_PATH_HEADER } from "@/server/auth/constants";
 
@@ -11,10 +11,10 @@ import { NEXT_PATH_HEADER } from "@/server/auth/constants";
  */
 export default async function SettingsLayout({ children }: { children: React.ReactNode }) {
   const session = await requirePageUser(undefined, "/settings");
-  const items = SETTINGS_NAV.filter((i) => !i.perm || hasPermission(session, i.perm));
+  const items = SETTINGS_NAV.filter((i) => settingsItemAllowed(i, (p) => hasPermission(session, p)));
   if (!items.length) notFound();
   const path = ((await headers()).get(NEXT_PATH_HEADER) ?? "").split("?")[0];
   const cur = SETTINGS_NAV.find((i) => path === i.href || path.startsWith(`${i.href}/`));
-  if (cur?.perm && !hasPermission(session, cur.perm)) notFound();
+  if (cur && !settingsItemAllowed(cur, (p) => hasPermission(session, p))) notFound();
   return <SettingsFrame items={items}>{children}</SettingsFrame>;
 }

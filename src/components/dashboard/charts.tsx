@@ -31,11 +31,11 @@ export function ChartPanel({ title, source, children, className, footer, actions
 
 function LegendLabel({ d }: { d: ChartDatum }) {
   return d.href ? (
-    <Link href={d.href} className="truncate text-fg underline-offset-2 hover:underline focus-visible:underline">
+    <Link href={d.href} className="truncate text-fg underline-offset-2 hover:underline focus-visible:underline" title={d.label}>
       {d.label}
     </Link>
   ) : (
-    <span className="truncate text-fg">{d.label}</span>
+    <span className="truncate text-fg" title={d.label}>{d.label}</span>
   );
 }
 

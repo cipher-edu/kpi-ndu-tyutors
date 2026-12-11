@@ -3,9 +3,11 @@
  * (EvidenceForm, AppealForm, ReviewForm) va unit testlar BIR XIL qiymat va funksiyalarni ishlatadi.
  *
  *  - Dalil (submission) ichida bir nechta YOZUV (tadbir/hujjat): sarlavha 3–150 belgi (majburiy), izoh ≤ 2000, sana (davr ichida), 1–5 fayl.
- *  - Yozuvlar soni: sozlanadi (mezon `config.maxEntries` → `app_settings['kpi.evidence'].maxEntries` → 10);
- *    `quantity_capped` mezonda kamida ⌈cap / perUnit⌉ (barcha birliklarni isbotlash mumkin bo'lsin); mutlaq chegara 50.
- *  - Fayl: ≤ 2 MB, yozuvga ≤ 5 ta, turlar — magic bytes (PDF/JPEG/PNG/WebP/DOCX/XLSX); fayl sarlavhasi ixtiyoriy (standart — asl nom), ≤ 150.
+ *  - Yozuvlar soni (D-131 tartibi): `app_settings['kpi.evidence'].perCriterion[code]` → mezon `config.maxEntries` →
+ *    `app_settings['kpi.evidence'].maxEntries` (umumiy) → 10; `quantity_capped` mezonda kamida ⌈cap / perUnit⌉; mutlaq chegara 50.
+ *  - Fayl: ≤ `maxFileMb` (0.5–2 MB, standart 2), yozuvga ≤ `filesPerEntry` (1–5, standart 5), turlar — magic bytes
+ *    (PDF/JPEG/PNG/WebP/DOCX/XLSX); fayl sarlavhasi ixtiyoriy (standart — asl nom), ≤ 150.
+ *  - Sozlamalar (`/settings/kpi-evidence`) — `parseEvidenceSettings` (o'qish, xatoga chidamli); saqlash — `src/server/kpi/evidence-settings.ts` (Zod, audit).
  *  - E'tiroz (appeal) fayllari — shu qoida: ≤ 5 fayl, ≤ 2 MB.
  *  - Yozuv/fayl qo'shish/tahrirlash/o'chirish — faqat `draft|returned` dalil; tasdiqlangan/rad etilgan — O'CHIRILMAYDI (D-128).
  */
@@ -24,6 +26,69 @@ export const FILE_TITLE_MAX = 150;
 export const EVIDENCE_ACCEPT = ".pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,application/pdf,image/jpeg,image/png,image/webp";
 export const EVIDENCE_TYPES_TEXT = "PDF, JPG, PNG, WebP, DOCX, XLSX";
 export const FILE_TOO_LARGE_MESSAGE = `Fayl ${EVIDENCE_MAX_MB} MB dan katta`;
+
+/* ═════════════════════ D-131: sozlanadigan chegaralar ═════════════════════ */
+
+export const EVIDENCE_SETTINGS_KEY = "kpi.evidence";
+/** Sozlama chegaralari (UI `min/max` va Zod bir manbadan). */
+export const EVIDENCE_BOUNDS = {
+  maxEntries: { min: 1, max: MAX_ENTRIES_HARD, def: DEFAULT_MAX_ENTRIES },
+  filesPerEntry: { min: 1, max: MAX_FILES_PER_ENTRY, def: MAX_FILES_PER_ENTRY },
+  maxFileMb: { min: 0.5, max: EVIDENCE_MAX_MB, def: EVIDENCE_MAX_MB, step: 0.1 },
+} as const;
+
+/** Saqlangan qiymat (`app_settings['kpi.evidence']`). `maxEntries = null` — umumiy qiymat berilmagan (standart 10). */
+export type EvidenceSettings = { maxEntries: number | null; filesPerEntry: number; maxFileMb: number; perCriterion: Record<string, number> };
+/** Klient formalari uchun amaldagi fayl chegaralari. */
+export type EvidenceFileLimits = { filesPerEntry: number; maxBytes: number; maxMb: number };
+
+export const DEFAULT_EVIDENCE_SETTINGS: EvidenceSettings = { maxEntries: null, filesPerEntry: MAX_FILES_PER_ENTRY, maxFileMb: EVIDENCE_MAX_MB, perCriterion: {} };
+export const DEFAULT_FILE_LIMITS: EvidenceFileLimits = { filesPerEntry: MAX_FILES_PER_ENTRY, maxBytes: EVIDENCE_MAX_BYTES, maxMb: EVIDENCE_MAX_MB };
+
+const intIn = (v: unknown, min: number, max: number): number | null => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+  return Number.isInteger(n) && n >= min && n <= max ? n : null;
+};
+const mbIn = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
+  if (!Number.isFinite(n) || n < EVIDENCE_BOUNDS.maxFileMb.min || n > EVIDENCE_BOUNDS.maxFileMb.max) return null;
+  return Math.round(n * 10) / 10;
+};
+
+/** DB qiymatini o'qish: noto'g'ri/chegaradan tashqari maydon — standart (xatoga chidamli; 2 MB dan hech qachon oshmaydi). */
+export function parseEvidenceSettings(raw: unknown): EvidenceSettings {
+  const v = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const per: Record<string, number> = {};
+  const src = v.perCriterion && typeof v.perCriterion === "object" ? (v.perCriterion as Record<string, unknown>) : {};
+  for (const [code, n] of Object.entries(src)) {
+    const k = intIn(n, EVIDENCE_BOUNDS.maxEntries.min, EVIDENCE_BOUNDS.maxEntries.max);
+    if (k !== null && code.trim()) per[code] = k;
+  }
+  return {
+    maxEntries: intIn(v.maxEntries, EVIDENCE_BOUNDS.maxEntries.min, EVIDENCE_BOUNDS.maxEntries.max),
+    filesPerEntry: intIn(v.filesPerEntry, EVIDENCE_BOUNDS.filesPerEntry.min, EVIDENCE_BOUNDS.filesPerEntry.max) ?? MAX_FILES_PER_ENTRY,
+    maxFileMb: mbIn(v.maxFileMb) ?? EVIDENCE_MAX_MB,
+    perCriterion: per,
+  };
+}
+
+export function fileLimitsOf(s: Pick<EvidenceSettings, "filesPerEntry" | "maxFileMb">): EvidenceFileLimits {
+  const mb = Math.min(EVIDENCE_MAX_MB, s.maxFileMb);
+  return { filesPerEntry: Math.min(MAX_FILES_PER_ENTRY, s.filesPerEntry), maxBytes: Math.min(EVIDENCE_MAX_BYTES, Math.round(mb * 1024 * 1024)), maxMb: mb };
+}
+
+export const fileTooLargeMessage = (mb: number = EVIDENCE_MAX_MB) => `Fayl ${formatMb(mb)} MB dan katta`;
+/** 2 → "2", 1.5 → "1,5" (o'zbekcha o'nlik vergul). */
+export const formatMb = (mb: number) => (Number.isInteger(mb) ? String(mb) : mb.toFixed(1).replace(".", ","));
+
+/** quantity_capped: barcha birliklarni isbotlash uchun kerakli minimum yozuvlar (⌈cap/perUnit⌉), boshqa tur — null. */
+export function minEntriesFor(kind: string, config: Record<string, unknown> | null | undefined): number | null {
+  if (kind !== "quantity_capped") return null;
+  const cfg = (config ?? {}) as { cap?: unknown; perUnit?: unknown };
+  const cap = Number(cfg.cap);
+  const per = Number(cfg.perUnit);
+  return Number.isFinite(cap) && Number.isFinite(per) && cap > 0 && per > 0 ? Math.min(MAX_ENTRIES_HARD, Math.ceil(cap / per - 1e-9)) : null;
+}
 
 export const normText = (v: unknown): string => String(v ?? "").trim().replace(/\s+/g, " ");
 
@@ -67,6 +132,7 @@ export function isImageName(name: string, mime?: string | null): boolean {
  * Katta rasm — `compressible` (klient canvas → JPEG taklif qiladi); katta PDF/DOCX/XLSX — aniq xato.
  */
 export function checkFile(f: { name: string; size: number; type?: string | null }, max = EVIDENCE_MAX_BYTES): FileCheck {
+  const tooLarge = fileTooLargeMessage(Math.round((max / 1024 / 1024) * 10) / 10);
   if (f.size <= 0) return { ok: false, code: "empty", message: "Fayl bo'sh", compressible: false };
   if (!ALLOWED_EXT.test(f.name) && !isImageName(f.name, f.type)) return { ok: false, code: "type", message: `Fayl turi qo'llab-quvvatlanmaydi (${EVIDENCE_TYPES_TEXT})`, compressible: false };
   if (f.size > max) {
@@ -75,26 +141,43 @@ export function checkFile(f: { name: string; size: number; type?: string | null 
       ok: false,
       code: "too_large",
       message: img
-        ? `${FILE_TOO_LARGE_MESSAGE} — rasmni siqib yuklash mumkin`
-        : `${FILE_TOO_LARGE_MESSAGE} (${(f.size / 1024 / 1024).toFixed(1)} MB). Hajmini kichraytiring (masalan, PDF'ni siqing yoki sahifalarga bo'ling)`,
+        ? `${tooLarge} — rasmni siqib yuklash mumkin`
+        : `${tooLarge} (${(f.size / 1024 / 1024).toFixed(1)} MB). Hajmini kichraytiring (masalan, PDF'ni siqing yoki sahifalarga bo'ling)`,
       compressible: img,
     };
   }
   return { ok: true };
 }
 
-/** Yozuvlar chegarasi (sozlanadigan). */
-export function maxEntriesFor(kind: string, config: Record<string, unknown> | null | undefined, settingMax?: number | null): number {
-  const cfg = (config ?? {}) as { maxEntries?: unknown; cap?: unknown; perUnit?: unknown };
+/**
+ * Yozuvlar chegarasi (D-131 tartibi): `override` (app_settings perCriterion[code]) → mezon `config.maxEntries` → `settingMax`
+ * (umumiy) → 10; `quantity_capped` — kamida ⌈cap/perUnit⌉; natija 1…50.
+ */
+export function maxEntriesFor(kind: string, config: Record<string, unknown> | null | undefined, settingMax?: number | null, override?: number | null): number {
+  const cfg = (config ?? {}) as { maxEntries?: unknown };
+  const ok = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 1;
   const fromCfg = Number(cfg.maxEntries);
-  const base = Number.isFinite(fromCfg) && fromCfg >= 1 ? Math.floor(fromCfg) : settingMax && settingMax >= 1 ? Math.floor(settingMax) : DEFAULT_MAX_ENTRIES;
-  let n = base;
-  if (kind === "quantity_capped") {
-    const cap = Number(cfg.cap);
-    const per = Number(cfg.perUnit);
-    if (Number.isFinite(cap) && Number.isFinite(per) && cap > 0 && per > 0) n = Math.max(n, Math.ceil(cap / per - 1e-9));
-  }
+  const base = ok(override) ? Math.floor(override!) : ok(fromCfg) ? Math.floor(fromCfg) : ok(settingMax) ? Math.floor(settingMax!) : DEFAULT_MAX_ENTRIES;
+  const min = minEntriesFor(kind, config);
+  const n = min !== null ? Math.max(base, min) : base;
   return Math.min(MAX_ENTRIES_HARD, Math.max(1, n));
+}
+
+/** Manba (UI jadvali uchun): qaysi qoida amal qilyapti. */
+export function maxEntriesSource(config: Record<string, unknown> | null | undefined, settingMax?: number | null, override?: number | null): "criterion" | "model" | "general" | "default" {
+  const cfg = Number((config ?? {}).maxEntries);
+  if (typeof override === "number" && override >= 1) return "criterion";
+  if (Number.isFinite(cfg) && cfg >= 1) return "model";
+  if (typeof settingMax === "number" && settingMax >= 1) return "general";
+  return "default";
+}
+
+/** Chegaradan oshgan (sozlama kamaytirilgan) dalil: mavjud yozuvlar saqlanadi, yangi qo'shish bloklanadi. */
+export function entriesOverLimitText(count: number, limit: number): string | null {
+  if (count < limit) return null;
+  return count > limit
+    ? `Yozuvlar soni chegaradan oshgan (${count} / ${limit}): mavjud yozuvlar saqlanadi, yangi yozuv qo'shib bo'lmaydi`
+    : `Yozuvlar chegarasi: ${limit} ta — yangi yozuv qo'shib bo'lmaydi`;
 }
 
 /** Tyutor yozuv/fayl o'zgartira oladimi (holat bo'yicha). Davr va flag — alohida (server). */

@@ -9,12 +9,13 @@ import {
   ENTRY_NOTE_MAX,
   ENTRY_TITLE_MAX,
   ENTRY_TITLE_MIN,
+  DEFAULT_FILE_LIMITS,
+  entriesOverLimitText,
   EVIDENCE_ACCEPT,
-  EVIDENCE_MAX_BYTES,
-  EVIDENCE_MAX_MB,
   EVIDENCE_TYPES_TEXT,
   FILE_TITLE_MAX,
-  MAX_FILES_PER_ENTRY,
+  formatMb,
+  type EvidenceFileLimits,
 } from "@/server/kpi/evidence-rules";
 import { compressImage } from "./compressImage";
 
@@ -69,8 +70,8 @@ type Pending = { key: string; file: File; title: string; state: "ready" | "too_l
 
 let seq = 0;
 
-function toPending(file: File): Pending {
-  const c = checkFile({ name: file.name, size: file.size, type: file.type });
+function toPending(file: File, maxBytes: number): Pending {
+  const c = checkFile({ name: file.name, size: file.size, type: file.type }, maxBytes);
   return {
     key: `p${++seq}`,
     file,
@@ -184,6 +185,7 @@ function EntryCard({
   submissionId,
   canEdit,
   periodRange,
+  limits,
   onChanged,
 }: {
   entry: EvidenceEntryDto;
@@ -191,8 +193,11 @@ function EntryCard({
   submissionId: string;
   canEdit: boolean;
   periodRange: { from: string; to: string };
+  limits: EvidenceFileLimits;
   onChanged: () => void;
 }) {
+  const MAX_FILES_PER_ENTRY = limits.filesPerEntry;
+  const MB = formatMb(limits.maxMb);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -212,7 +217,7 @@ function EntryCard({
     const room = Math.max(0, MAX_FILES_PER_ENTRY - used - pending.length);
     if (arr.length > room) setMsg({ tone: "warning", text: `Yozuvga ko'pi bilan ${MAX_FILES_PER_ENTRY} ta fayl — ${arr.length - room} tasi qo'shilmadi` });
     else setMsg(null);
-    setPending((p) => [...p, ...arr.slice(0, room).map(toPending)]);
+    setPending((p) => [...p, ...arr.slice(0, room).map((f) => toPending(f, limits.maxBytes))]);
     if (inputRef.current) inputRef.current.value = "";
   }
 
@@ -220,12 +225,12 @@ function EntryCard({
     const p = pending.find((x) => x.key === key);
     if (!p) return;
     setPending((all) => all.map((x) => (x.key === key ? { ...x, error: "Siqilmoqda…" } : x)));
-    const out = await compressImage(p.file, EVIDENCE_MAX_BYTES);
+    const out = await compressImage(p.file, limits.maxBytes);
     setPending((all) =>
       all.map((x) => {
         if (x.key !== key) return x;
-        if (!out) return { ...x, state: "bad", compressible: false, error: `Rasmni ${EVIDENCE_MAX_MB} MB gacha siqib bo'lmadi — boshqa fayl tanlang` };
-        const nx = toPending(out);
+        if (!out) return { ...x, state: "bad", compressible: false, error: `Rasmni ${MB} MB gacha siqib bo'lmadi — boshqa fayl tanlang` };
+        const nx = toPending(out, limits.maxBytes);
         return { ...nx, key: x.key, title: x.title === x.file.name.slice(0, FILE_TITLE_MAX) ? out.name : x.title, error: nx.error ?? null };
       }),
     );
@@ -246,7 +251,7 @@ function EntryCard({
         dup = dup || !!r.body?.data?.duplicate;
         setPending((all) => all.filter((x) => x.key !== p.key));
       } else {
-        const text = r.status === 413 ? `Fayl ${EVIDENCE_MAX_MB} MB dan katta` : errText(r.body, "Faylni yuklab bo'lmadi");
+        const text = r.status === 413 ? `Fayl ${MB} MB dan katta` : errText(r.body, "Faylni yuklab bo'lmadi");
         setPending((all) => all.map((x) => (x.key === p.key ? { ...x, state: "error", error: text } : x)));
       }
     }
@@ -367,7 +372,7 @@ function EntryCard({
                 Fayl tanlash
               </Button>
               <span className="text-xs text-muted">
-                yoki shu yerga sudrab tashlang · {EVIDENCE_TYPES_TEXT} · har biri ≤ {EVIDENCE_MAX_MB} MB · yana {free} ta
+                yoki shu yerga sudrab tashlang · {EVIDENCE_TYPES_TEXT} · har biri ≤ {MB} MB · yana {free} ta
               </span>
               <input ref={inputRef} type="file" multiple accept={EVIDENCE_ACCEPT} className="sr-only" aria-label={`Fayllar: ${entry.title}`} onChange={(e) => addFiles(e.target.files)} disabled={uploading} />
             </div>
@@ -398,7 +403,7 @@ function EntryCard({
                   <span className="flex flex-wrap gap-2">
                     {p.state === "too_large" && p.compressible ? (
                       <Button type="button" size="xs" variant="secondary" onClick={() => void compress(p.key)}>
-                        Siqish (≤ {EVIDENCE_MAX_MB} MB)
+                        Siqish (≤ {MB} MB)
                       </Button>
                     ) : null}
                     {p.state !== "uploading" ? (
@@ -420,7 +425,11 @@ function EntryCard({
           ) : null}
         </div>
       ) : canEdit ? (
-        <p className="m-0 text-xs text-muted">Limit: {MAX_FILES_PER_ENTRY} ta fayl biriktirilgan.</p>
+        <p className="m-0 text-xs text-muted">
+          {used > MAX_FILES_PER_ENTRY
+            ? `Fayllar soni chegaradan oshgan (${used} / ${MAX_FILES_PER_ENTRY}): mavjud fayllar saqlanadi, yangisini qo'shib bo'lmaydi.`
+            : `Limit: ${MAX_FILES_PER_ENTRY} ta fayl biriktirilgan.`}
+        </p>
       ) : null}
       {msg ? (
         <p role="status" className={cn("m-0 text-xs", msg.tone === "danger" ? "text-danger-fg" : msg.tone === "warning" ? "text-warning-fg" : "text-success-fg")}>
@@ -440,6 +449,7 @@ export function EvidenceEntries({
   lockNote,
   maxEntries,
   periodRange,
+  limits = DEFAULT_FILE_LIMITS,
   onChanged,
 }: {
   submissionId: string | null;
@@ -452,8 +462,11 @@ export function EvidenceEntries({
   lockNote: string | null;
   maxEntries: number;
   periodRange: { from: string; to: string };
+  /** D-131: fayl chegaralari (Sozlamalar → KPI dalil qoidalari; server bilan bir manba). */
+  limits?: EvidenceFileLimits;
   onChanged: () => void;
 }) {
+  const MB = formatMb(limits.maxMb);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
@@ -496,13 +509,13 @@ export function EvidenceEntries({
             {entries.length} / {maxEntries} · {fileCount} fayl
           </span>
         </h3>
-        <span className="text-xs text-muted">Har yozuvga 1–{MAX_FILES_PER_ENTRY} fayl, har biri ≤ {EVIDENCE_MAX_MB} MB</span>
+        <span className="text-xs text-muted">Har yozuvga 1–{limits.filesPerEntry} fayl, har biri ≤ {MB} MB</span>
       </div>
       {lockNote ? <p className="m-0 text-xs text-muted">{lockNote}</p> : null}
       {entries.length ? (
         <ol className="m-0 flex list-none flex-col gap-3 p-0">
           {entries.map((e, i) => (
-            <EntryCard key={e.id} entry={e} index={i} submissionId={submissionId!} canEdit={canEdit} periodRange={periodRange} onChanged={onChanged} />
+            <EntryCard key={e.id} entry={e} index={i} submissionId={submissionId!} canEdit={canEdit} periodRange={periodRange} limits={limits} onChanged={onChanged} />
           ))}
         </ol>
       ) : (
@@ -528,7 +541,7 @@ export function EvidenceEntries({
             <Button type="button" variant="secondary" iconLeft="plus" disabled={full} onClick={() => setAdding(true)} data-testid="entry-add">
               Yozuv qo&apos;shish
             </Button>
-            {full ? <span className="text-xs text-muted">Chegara: {maxEntries} ta yozuv.</span> : null}
+            {full ? <span className="text-xs text-muted" data-testid="entries-limit">{entriesOverLimitText(entries.length, maxEntries)}</span> : null}
           </div>
         )
       ) : null}

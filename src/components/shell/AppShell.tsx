@@ -142,7 +142,7 @@ function UserMenu({ user, s, logoutAction }: { user: ShellUser; s: ShellStrings;
         className="flex h-[var(--te-h-lg)] items-center gap-2 rounded-full py-1 pl-1 pr-2 hover:bg-hover"
       >
         <Avatar name={user.name} src={user.pictureUrl} size="sm" />
-        <span className="hidden max-w-40 truncate text-sm font-medium md:block">{user.name}</span>
+        <span className="hidden max-w-40 truncate text-sm font-medium md:block" title={user.name}>{user.name}</span>
         <Icon name="chevronDown" size={14} className="hidden text-subtle md:block" />
       </button>
       <div
@@ -153,7 +153,7 @@ function UserMenu({ user, s, logoutAction }: { user: ShellUser; s: ShellStrings;
         <div className="flex items-center gap-3 border-b border-line px-4 py-3">
           <Avatar name={user.name} src={user.pictureUrl} size="md" />
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{user.name}</p>
+            <p className="truncate text-sm font-semibold" title={user.name}>{user.name}</p>
             <p className="truncate text-xs text-muted">{user.roles[0] ?? ""}</p>
           </div>
         </div>

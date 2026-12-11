@@ -9,7 +9,7 @@ import { AppealForm } from "@/components/kpi/pages/AppealForm";
 import { UrlDrawer } from "@/components/kpi/pages/UrlDrawer";
 import { CategoryBadge, Forbidden, KIND_LABEL, KpiNotConfigured, PeriodMeta, SUB_STATUS_TONE, href, one, type SP } from "@/components/kpi/pages/common";
 import { hasPermission, requirePageUser } from "@/server/auth";
-import { getMyKpi, getPanelData, maxEntriesForCriterion, metricHasSource, myAppeals, myHistory, normTargetText, type MyCriterionDto } from "@/server/kpi";
+import { getEvidenceFileLimits, getMyKpi, getPanelData, maxEntriesForCriterion, metricHasSource, myAppeals, myHistory, normTargetText, type MyCriterionDto } from "@/server/kpi";
 import { fileDisputeAction, saveAppealDraftAction, saveDraftAction, submitAppealAction, tutorTransitionAction } from "./actions";
 
 export const metadata: Metadata = { title: "Mening KPI" };
@@ -215,8 +215,9 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
   const drawerCritFinal = drawerCrit ?? (bySub && bySub.submission?.id === submissionParam ? bySub : undefined);
   const disputeCrit = disputeParam ? criteria.find((c) => c.id === disputeParam) : bySub && bySub.dispute?.id === submissionParam ? bySub : undefined;
   const appealCrit = appealParam ? criteria.find((c) => c.id === appealParam) : bySub && bySub.appeal?.id === submissionParam ? bySub : undefined;
-  // D-129: yozuvlar chegarasi (mezon config → app_settings['kpi.evidence'] → 10; quantity_capped — kamida cap/perUnit).
+  // D-131: yozuvlar chegarasi (perCriterion → mezon config → umumiy → 10; quantity_capped — kamida cap/perUnit) va fayl chegaralari.
   const maxEntries = drawerCritFinal?.needsEvidence ? await maxEntriesForCriterion(drawerCritFinal) : 10;
+  const fileLimits = drawerCritFinal || appealCrit ? await getEvidenceFileLimits() : undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -314,6 +315,7 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
                 decideDays={data.appealSettings.decideDays}
                 saveAction={saveAppealDraftAction}
                 submitAction={submitAppealAction}
+                fileLimits={fileLimits}
               />
             </UrlDrawer>
           ) : drawerCritFinal ? (
@@ -330,6 +332,7 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
                   transitionAction={tutorTransitionAction}
                   norm={drawerCritFinal.norm ? { target: normTargetText(drawerCritFinal.norm), unit: drawerCritFinal.norm.unit } : null}
                   maxEntries={maxEntries}
+                  fileLimits={fileLimits}
                 />
               ) : (
                 <p className="text-sm text-muted">Bu mezon avtomatik hisoblanadi — dalil talab qilinmaydi.</p>

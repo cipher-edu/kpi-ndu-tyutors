@@ -77,7 +77,9 @@ export function Badge({ tone = "neutral", variant = "soft", size = "md", icon, d
     >
       {dot ? <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", variant === "solid" ? "bg-current" : dotCls[tone])} /> : null}
       {icon ? <Icon name={icon} size={size === "sm" ? 11 : 12} /> : null}
-      <span className="truncate">{children}</span>
+      <span className="truncate" title={typeof children === "string" ? children : undefined}>
+        {children}
+      </span>
     </span>
   );
 }
@@ -104,7 +106,9 @@ export function StatusPill(props: StatusPillProps) {
       )}
     >
       {"spin" in def && def.spin ? <Spinner size={size === "sm" ? 10 : 12} /> : <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dotCls[def.tone])} />}
-      <span className="truncate">{label}</span>
+      <span className="truncate" title={!title && typeof label === "string" ? label : undefined}>
+        {label}
+      </span>
     </span>
   );
 }

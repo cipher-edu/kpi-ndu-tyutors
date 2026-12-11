@@ -48,10 +48,10 @@ function columnsFor(show: StudentShow): Column<TutorStudentVisitRow>[] {
     minWidth: 220,
     cell: (r) => (
       <span className="min-w-0">
-        <Link href={`/students/${r.studentId}`} className="block truncate font-medium text-fg hover:underline">
+        <Link href={`/students/${r.studentId}`} className="block truncate font-medium text-fg hover:underline" title={r.fullName}>
           {r.fullName}
         </Link>
-        <span className="block truncate text-xs text-muted">{r.groupName ?? "Guruh ko'rsatilmagan"}</span>
+        <span className="block truncate text-xs text-muted" title={r.groupName ?? undefined}>{r.groupName ?? "Guruh ko'rsatilmagan"}</span>
       </span>
     ),
   };
