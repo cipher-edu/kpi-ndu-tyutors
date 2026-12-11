@@ -10,7 +10,7 @@ vi.mock("server-only", () => ({}));
 import { NextRequest } from "next/server";
 import { middleware } from "@/middleware";
 import nextConfig from "../../../next.config";
-import { buildCsp, CSP_HEADER, generateNonce, isValidNonce, NONCE_HEADER, staticSecurityHeaders } from "@/server/security/headers";
+import { buildCsp, CSP_HEADER, generateNonce, isValidNonce, NONCE_HEADER, staticHeaderRules, staticSecurityHeaders } from "@/server/security/headers";
 import { MULTIPART_OVERHEAD, readFormDataLimited } from "@/server/http/validation";
 import { checkStartupConfig, enforceStartupConfig } from "@/server/security/startup";
 
@@ -80,9 +80,9 @@ describe("S-W4-01 CSP (nonce)", () => {
 
   it("next.config.ts sarlavhalari yagona manbadan (headers.ts), CSP u yerda yo'q", async () => {
     const rules = await nextConfig.headers!();
-    expect(rules).toHaveLength(1);
+    expect(rules).toEqual(staticHeaderRules(false));
     expect(rules[0].headers).toEqual(staticSecurityHeaders(false));
-    expect(rules[0].headers.some((h) => h.key.toLowerCase() === "content-security-policy")).toBe(false);
+    expect(rules.flatMap((r) => r.headers).some((h) => h.key.toLowerCase() === "content-security-policy")).toBe(false);
     expect(staticSecurityHeaders(true).at(-1)?.key).toBe("Strict-Transport-Security");
   });
 });

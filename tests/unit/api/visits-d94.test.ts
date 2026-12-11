@@ -13,7 +13,7 @@ vi.mock("@/db/client", async () => (await import("./_db")).createTestDb());
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { auditLog, classifiers, files, students, visits } from "@/db/schema";
-import { createVisitIdempotent, deleteVisit, deleteVisitFile, getVisit, listVisitFiles, patchVisit, readVisitFile, uploadVisitFile } from "@/server/visits";
+import { createVisitIdempotent, deleteVisit, deleteVisitFile, getVisit, issueCaptureToken, listVisitFiles, patchVisit, readVisitFile, uploadVisitFile } from "@/server/visits";
 import { readExif, sanitizeJpeg, sanitizePng } from "@/server/visits/image";
 import { actors, ID, seed } from "./_seed";
 
@@ -124,13 +124,17 @@ describe("tashrif D-94", () => {
     expect(p.livingCheck).toEqual({ confirmed: true, before: { livingStatus: "rent", accommodation: null, roommates: null } });
   });
   it("fayllar: foto tozalanadi, taken_at; tur/limit; ko'rish huquqi va audit; 24 soatdan keyin yuklanmaydi", async () => {
-    const up = await uploadVisitFile(actors.tutor, id, "photo", file(jpeg("2026:12:01 09:30:00"), "IMG_1.jpg"), {}, now);
-    expect(up).toMatchObject({ kind: "photo", mime: "image/jpeg", takenSuspicious: true });
+    // D-119: foto faqat jonli kamera metadata'si bilan; EXIF vaqti e'tiborsiz (taken_at = capturedAt). Vaqt oynasi tashrif
+    // yaratilgan (real) vaqtga nisbatan — shuning uchun foto yuklovlarida real `new Date()`.
+    const rnow = new Date();
+    const live = { source: "live_camera", capturedAt: rnow.toISOString(), token: issueCaptureToken(ID.U_T1, id, new Date(rnow.getTime() - 1000)) };
+    const up = await uploadVisitFile(actors.tutor, id, "photo", file(jpeg("2026:12:01 09:30:00"), "IMG_1.jpg"), {}, rnow, live);
+    expect(up).toMatchObject({ kind: "photo", mime: "image/jpeg", source: "live_camera", takenAt: rnow.toISOString() });
     const [row] = await db.select().from(files).where(eq(files.id, up.id));
     expect(row.storageKey.startsWith("visits/")).toBe(true);
     expect((await readFile(path.join(dir, row.storageKey))).toString("latin1")).not.toContain("GPSSECRET");
     // Akt — PDF ruxsat, foto sifatida PDF — 415
-    await expect(uploadVisitFile(actors.tutor, id, "photo", file(PDF, "a.pdf"), {}, now)).rejects.toMatchObject({ code: "UNSUPPORTED_MEDIA_TYPE" });
+    await expect(uploadVisitFile(actors.tutor, id, "photo", file(PDF, "a.pdf"), {}, rnow, live)).rejects.toMatchObject({ code: "UNSUPPORTED_MEDIA_TYPE" });
     const act = await uploadVisitFile(actors.tutor, id, "act", file(PDF, "akt.pdf"), {}, now);
     expect(act.mime).toBe("application/pdf");
     // Boshqa tyutor / admin yuklay olmaydi

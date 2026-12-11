@@ -28,4 +28,13 @@ export default defineConfig({
     locale: "uz-UZ",
     timezoneId: "Asia/Tashkent",
   },
+  projects: [
+    { name: "chromium", testIgnore: /visits-form\.spec\.ts$/ },
+    // D-119: tashrif formasi jonli kamerasi — FAQAT shu spec uchun Chromium soxta kamera (oqim) va avtomatik ruxsat oynasi.
+    {
+      name: "visits-camera",
+      testMatch: /visits-form\.spec\.ts$/,
+      use: { launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } },
+    },
+  ],
 });

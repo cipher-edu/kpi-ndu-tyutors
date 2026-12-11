@@ -3,21 +3,46 @@
  * va `src/middleware.ts` (sahifa/API javoblari + CSP) bir xil qiymat beradi.
  * Node/DB importlari YO'Q (Edge middleware va next.config ham import qiladi) — faqat Web API (`crypto`, `btoa`).
  */
-export const PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(self), payment=(), usb=()";
+/** Standart: kamera va geolokatsiya yopiq (D-119). */
+export const PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+/** D-119: faqat `/visits/*` — tashrif formasi jonli kamera (`getUserMedia`) va GPS (`watchPosition`) ishlatadi. */
+export const VISITS_PERMISSIONS_POLICY = "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()";
 export const HSTS_VALUE = "max-age=31536000; includeSubDomains";
 
-/** HSTS'siz umumiy sarlavhalar (HSTS faqat prod + Secure cookie). */
+/** Tashrif sahifalari (`/visits`, `/visits/...`): CSP'da Yandex domenlari va Permissions-Policy'da camera/geolocation. */
+export function visitsPath(pathname: string): boolean {
+  return pathname === "/visits" || pathname.startsWith("/visits/");
+}
+
+export function permissionsPolicyFor(pathname: string): string {
+  return visitsPath(pathname) ? VISITS_PERMISSIONS_POLICY : PERMISSIONS_POLICY;
+}
+
+/** HSTS'siz umumiy sarlavhalar (HSTS faqat prod + Secure cookie). Permissions-Policy — alohida (`permissionsPolicyFor`, yo'lga bog'liq). */
 export const BASE_SECURITY_HEADERS: readonly { key: string; value: string }[] = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: PERMISSIONS_POLICY },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
 
 /** `next.config.ts` uchun: umumiy sarlavhalar + production'da HSTS. CSP bu yerda YO'Q (nonce so'rovga xos — faqat middleware). */
 export function staticSecurityHeaders(isProd: boolean): { key: string; value: string }[] {
   return [...BASE_SECURITY_HEADERS, ...(isProd ? [{ key: "Strict-Transport-Security", value: HSTS_VALUE }] : [])];
+}
+
+/**
+ * `next.config.ts` `headers()` qoidalari: umumiy sarlavhalar hamma yo'lga; Permissions-Policy — `/visits*` dan tashqari
+ * standart, `/visits` va `/visits/*` da kamera/geo ochiq (middleware bilan bir xil — `permissionsPolicyFor`).
+ */
+export function staticHeaderRules(isProd: boolean): { source: string; headers: { key: string; value: string }[] }[] {
+  const pp = (value: string) => [{ key: "Permissions-Policy", value }];
+  return [
+    { source: "/:path*", headers: staticSecurityHeaders(isProd) },
+    { source: "/:path((?!visits(?:/|$)).*)", headers: pp(PERMISSIONS_POLICY) },
+    { source: "/visits", headers: pp(VISITS_PERMISSIONS_POLICY) },
+    { source: "/visits/:path*", headers: pp(VISITS_PERMISSIONS_POLICY) },
+  ];
 }
 
 /* ───────── Content-Security-Policy (S-W4-01) ───────── */
@@ -64,9 +89,7 @@ export const YANDEX_MAPS_CSP = {
 } as const;
 
 /** Xarita yuklanadigan sahifalar (CSP kengaytmasi faqat shu yerda). */
-export function mapsAllowedPath(pathname: string): boolean {
-  return pathname === "/visits" || pathname.startsWith("/visits/");
-}
+export const mapsAllowedPath = visitsPath;
 
 export function buildCsp(nonce: string, opts: { dev: boolean; maps?: boolean }): string {
   if (!isValidNonce(nonce)) throw new Error("CSP nonce noto'g'ri");

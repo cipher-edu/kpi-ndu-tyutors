@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePageUser } from "@/server/auth";
-import { getVisit, listVisitFiles, VISIT_EDIT_WINDOW_MS, type VisitDetail } from "@/server/visits";
+import { getVisit, issueCaptureToken, listVisitFiles, VISIT_EDIT_WINDOW_MS, type VisitDetail } from "@/server/visits";
 import { Alert, Badge, ButtonLink, Card, formatDateTime, formatNumber, PageHeader } from "@/components/ui";
 import { KIND_LABEL } from "@/components/visits/labels";
 import { VisitFiles } from "@/components/visits/VisitFiles";
@@ -163,7 +163,8 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
         </Card>
       ) : null}
       <Card title="Fayllar (foto, akt)">
-        <VisitFiles visitId={v.id} data={files} />
+        {/* D-119: bir martalik capture token (foydalanuvchi + shu tashrif, 24 soat) — faqat muallif surat qo'sha olsa. */}
+        <VisitFiles visitId={v.id} data={files} captureToken={files.canAdd.photo ? issueCaptureToken(ctx.userId, v.id) : null} />
       </Card>
     </div>
   );

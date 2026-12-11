@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Badge, Button, formatFileSize } from "@/components/ui";
-import { readTakenAt, resizePhoto } from "./photo.client";
+import { Badge, Button, formatDateTime, formatFileSize } from "@/components/ui";
+import { LiveCamera } from "./LiveCamera";
+import type { CaptureGps, CaptureMeta } from "./photo.client";
 
 /*
- * D-118: tashrif formasining o'zida suratlar (kamera, 1–5, klientda ≤ 2048 px JPEG 0.85 + preview) va akt (PDF/JPG/PNG, 0–3).
- * Fayllar tashrif yaratilgandan KEYIN `POST /api/v1/visits/:id/files` bilan birma-bir yuklanadi (VisitForm); har birining holati
- * shu ro'yxatda — xato bo'lganini qayta yuklash mumkin.
+ * D-118/D-119: tashrif formasining o'zida suratlar — FAQAT ilova ichidagi jonli kamera (`LiveCamera`, 1–5, JPEG 0.85 ≤ 2048 px
+ * + preview; galereya/fayl input'i YO'Q) va akt (PDF/JPG/PNG, 0–3, fayldan — ixtiyoriy hujjat, "surat" hisoblanmaydi).
+ * Har surat bilan: `capturedAt`, o'sha paytdagi oxirgi GPS fix, `source=live_camera`. Fayllar tashrif yaratilgandan KEYIN
+ * `POST /api/v1/visits/:id/files` bilan birma-bir yuklanadi (VisitForm); xato bo'lganini qayta yuklash mumkin.
  */
 
 export type PendingFile = {
@@ -16,7 +18,8 @@ export type PendingFile = {
   name: string;
   blob: Blob;
   preview: string | null;
-  takenAt: string | null;
+  /** D-119: faqat foto (jonli kamera). */
+  capture: CaptureMeta | null;
   status: "ready" | "uploading" | "done" | "error";
   error?: string;
 };
@@ -24,6 +27,8 @@ export type PendingFile = {
 export const PHOTO_LIMIT = 5;
 export const ACT_LIMIT = 3;
 const ACT_ACCEPT = "application/pdf,image/jpeg,image/png";
+
+const captureTime = (ms: number) => formatDateTime(ms).slice(-5);
 
 let seq = 0;
 const nextKey = () => `f${Date.now().toString(36)}${(seq++).toString(36)}`;
@@ -35,6 +40,7 @@ export function VisitFormFiles({
   maxBytes,
   disabled,
   error,
+  getFix,
 }: {
   files: PendingFile[];
   setFiles: React.Dispatch<React.SetStateAction<PendingFile[]>>;
@@ -42,10 +48,11 @@ export function VisitFormFiles({
   maxBytes: number;
   disabled: boolean;
   error?: string;
+  /** Suratga olish momentidagi oxirgi GPS fix (tashrif formasining GPS'i). */
+  getFix: () => CaptureGps | null;
 }) {
-  const photoRef = useRef<HTMLInputElement>(null);
   const actRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [camOpen, setCamOpen] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const photos = files.filter((f) => f.kind === "photo");
   const acts = files.filter((f) => f.kind === "act");
@@ -56,28 +63,18 @@ export function VisitFormFiles({
   latest.current = files;
   useEffect(() => () => latest.current.forEach((f) => f.preview && URL.revokeObjectURL(f.preview)), []);
 
-  async function addPhotos(list: FileList | null) {
-    if (!list?.length) return;
-    setBusy(true);
-    setNote(null);
-    const room = PHOTO_LIMIT - photos.length;
-    const picked = [...list].slice(0, Math.max(0, room));
-    const msgs: string[] = [];
-    if (list.length > room) msgs.push(`Ko'pi bilan ${PHOTO_LIMIT} ta surat — ortiqchasi qo'shilmadi.`);
-    const added: PendingFile[] = [];
-    for (const f of picked) {
-      try {
-        const [takenAt, blob] = await Promise.all([readTakenAt(f), resizePhoto(f)]);
-        if (blob.size > maxBytes) throw new Error("size");
-        added.push({ key: nextKey(), kind: "photo", name: `${(f.name || "surat").replace(/\.[^.]+$/, "")}.jpg`, blob, preview: URL.createObjectURL(blob), takenAt, status: "ready" });
-      } catch {
-        msgs.push(`"${f.name}" rasmini o'qib bo'lmadi (format qo'llab-quvvatlanmaydi).`);
-      }
+  function addPhoto(blob: Blob, capture: CaptureMeta) {
+    if (blob.size > maxBytes) {
+      setNote(`Surat ${maxMb} MB dan katta — qayta oling.`);
+      return;
     }
-    setFiles((cur) => [...cur, ...added]);
-    setNote(msgs.join(" ") || null);
-    setBusy(false);
-    if (photoRef.current) photoRef.current.value = "";
+    setFiles((cur) => {
+      if (cur.filter((x) => x.kind === "photo").length >= PHOTO_LIMIT) return cur;
+      const n = cur.filter((x) => x.kind === "photo").length + 1;
+      return [...cur, { key: nextKey(), kind: "photo", name: `surat-${n}.jpg`, blob, preview: URL.createObjectURL(blob), capture, status: "ready" }];
+    });
+    setNote(null);
+    if (photos.length + 1 >= PHOTO_LIMIT) setCamOpen(false);
   }
 
   function addActs(list: FileList | null) {
@@ -91,7 +88,7 @@ export function VisitFormFiles({
         msgs.push(`"${f.name}" ${maxMb} MB dan katta.`);
         continue;
       }
-      added.push({ key: nextKey(), kind: "act", name: f.name, blob: f, preview: null, takenAt: null, status: "ready" });
+      added.push({ key: nextKey(), kind: "act", name: f.name, blob: f, preview: null, capture: null, status: "ready" });
     }
     setFiles((cur) => [...cur, ...added]);
     setNote(msgs.join(" ") || null);
@@ -121,23 +118,16 @@ export function VisitFormFiles({
         Suratlar {photoRequired ? <span className="text-xs font-normal text-danger-fg">(kamida 1 ta, majburiy)</span> : <span className="text-xs font-normal text-subtle">(ixtiyoriy)</span>}
       </legend>
       <div className="flex flex-wrap items-center gap-2">
-        <input
-          ref={photoRef}
-          id="visit-photos"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          multiple
-          className="sr-only"
-          aria-label="Suratlar (kamera)"
-          disabled={disabled || busy || photos.length >= PHOTO_LIMIT}
-          onChange={(e) => void addPhotos(e.currentTarget.files)}
-        />
-        <Button type="button" size="sm" variant="secondary" iconLeft="upload" loading={busy} disabled={disabled || busy || photos.length >= PHOTO_LIMIT} onClick={() => photoRef.current?.click()}>
-          Surat olish
-        </Button>
-        <span className="te-num text-xs text-muted">{`${photos.length} / ${PHOTO_LIMIT} · kichraytiriladi (≤ 2048 px), joylashuv/EXIF serverda tozalanadi`}</span>
+        {camOpen ? null : (
+          <Button type="button" size="sm" variant="secondary" iconLeft="camera" disabled={disabled || photos.length >= PHOTO_LIMIT} onClick={() => setCamOpen(true)}>
+            {photos.length ? "Yana surat olish" : "Kamerani ochish"}
+          </Button>
+        )}
+        <span className="te-num text-xs text-muted">{`${photos.length} / ${PHOTO_LIMIT} · faqat jonli kamera (galereyadan emas) · vaqt va GPS bilan`}</span>
       </div>
+      {camOpen && !disabled && photos.length < PHOTO_LIMIT ? (
+        <LiveCamera remaining={PHOTO_LIMIT - photos.length} getFix={getFix} onCapture={addPhoto} onClose={() => setCamOpen(false)} disabled={disabled} />
+      ) : null}
       {photos.length ? (
         <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0 sm:grid-cols-5">
           {photos.map((f, i) => (
@@ -145,7 +135,7 @@ export function VisitFormFiles({
               {/* eslint-disable-next-line @next/next/no-img-element -- blob: preview */}
               <img src={f.preview ?? ""} alt={`Surat ${i + 1}`} className="aspect-square w-full rounded-md border border-line object-cover" />
               <span className="flex flex-wrap items-center gap-1">
-                <span className="te-num text-[11px] text-muted">{formatFileSize(f.blob.size)}</span>
+                <span className="te-num text-[11px] text-muted">{f.capture ? `${captureTime(f.capture.capturedAt)} · ${formatFileSize(f.blob.size)}` : formatFileSize(f.blob.size)}</span>
                 {statusBadge(f)}
               </span>
               {f.error ? <span className="text-[11px] text-danger-fg">{f.error}</span> : null}

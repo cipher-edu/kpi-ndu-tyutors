@@ -25,7 +25,7 @@ import {
   sessionCookieName,
   type RedirectTarget,
 } from "./server/auth/constants";
-import { BASE_SECURITY_HEADERS, buildCsp, CSP_HEADER, generateNonce, HSTS_VALUE, mapsAllowedPath, NONCE_HEADER } from "./server/security/headers";
+import { BASE_SECURITY_HEADERS, buildCsp, CSP_HEADER, generateNonce, HSTS_VALUE, mapsAllowedPath, NONCE_HEADER, permissionsPolicyFor } from "./server/security/headers";
 import { originAllowed } from "./server/security/ip";
 import { isScannerPath } from "./server/security/scanner";
 
@@ -67,14 +67,15 @@ function requestId(req: NextRequest): string {
   return inc && /^[A-Za-z0-9._-]{8,100}$/.test(inc) ? inc : crypto.randomUUID();
 }
 
-/** So'rov konteksti: request id + shu so'rovning CSP qiymati (nonce bilan). */
-type Ctx = { id: string; csp: string };
+/** So'rov konteksti: request id + shu so'rovning CSP qiymati (nonce bilan) + Permissions-Policy (D-119: yo'lga bog'liq). */
+type Ctx = { id: string; csp: string; pp: string };
 
-function withHeaders(res: NextResponse, { id, csp }: Ctx): NextResponse {
+function withHeaders(res: NextResponse, { id, csp, pp }: Ctx): NextResponse {
   res.headers.set("X-Request-Id", id);
   res.headers.set(CSP_HEADER, csp);
   // S-W4-03: next.config.ts bilan bir xil manba (oldin Permissions-Policy'da payment/usb tushib qolardi).
   for (const h of BASE_SECURITY_HEADERS) res.headers.set(h.key, h.value);
+  res.headers.set("Permissions-Policy", pp);
   if (process.env.NODE_ENV === "production" && cookieSecure()) {
     res.headers.set("Strict-Transport-Security", HSTS_VALUE);
   }
@@ -116,7 +117,8 @@ export function middleware(req: NextRequest) {
   const id = requestId(req);
   const nonce = generateNonce();
   // D-118: Yandex xarita domenlari CSP'ga faqat tashrif sahifalarida (`/visits/*`) qo'shiladi.
-  const ctx: Ctx = { id, csp: buildCsp(nonce, { dev: process.env.NODE_ENV === "development", maps: mapsAllowedPath(pathname) }) };
+  // D-119: camera/geolocation faqat `/visits*` (Permissions-Policy).
+  const ctx: Ctx = { id, csp: buildCsp(nonce, { dev: process.env.NODE_ENV === "development", maps: mapsAllowedPath(pathname) }), pp: permissionsPolicyFor(pathname) };
 
   if (isScannerPath(pathname)) {
     return withHeaders(new NextResponse("Not Found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } }), ctx);

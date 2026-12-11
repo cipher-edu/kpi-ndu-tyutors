@@ -32,3 +32,14 @@ export {
 export { tutorStudentVisits, STUDENT_VISIT_STATUSES, type StudentVisitStatus, type StudentVisitInfo, type TutorStudentVisitRow, type TutorStudentVisits } from "./students";
 export { listVisitFiles, uploadVisitFile, deleteVisitFile, readVisitFile, isVisitFileKind, VISIT_FILE_LIMITS, VISIT_FILE_WINDOW_MS, type VisitFileDto, type VisitFilesView } from "./files";
 export { checkVisitGeo, geoSignals, insideUzbekistan, GEO_MAX_ACCURACY_M, GEO_MAX_AGE_MS, UZ_BBOX } from "./geo";
+export {
+  issueCaptureToken,
+  verifyCaptureToken,
+  checkPhotoCapture,
+  PHOTO_SOURCE_LIVE,
+  PHOTO_FAR_M,
+  CAPTURE_SCOPE_NEW,
+  CAPTURE_BEFORE_MS,
+  CAPTURE_AFTER_MS,
+  type PhotoCaptureInput,
+} from "./capture";

@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 // W4 (S-W4-03 qoldig'i): xavfsizlik sarlavhalari YAGONA manbadan — middleware bilan bir xil qiymatlar.
 // CSP bu yerda YO'Q: nonce har so'rovga xos, faqat `src/middleware.ts` qo'yadi (S-W4-01).
-import { staticSecurityHeaders } from "./src/server/security/headers";
+import { staticHeaderRules } from "./src/server/security/headers";
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -14,7 +14,8 @@ const nextConfig: NextConfig = {
     middlewareClientMaxBodySize: 11 * 1024 * 1024,
   },
   async headers() {
-    return [{ source: "/:path*", headers: staticSecurityHeaders(process.env.NODE_ENV === "production") }];
+    // D-119: Permissions-Policy yo'lga bog'liq — camera/geolocation faqat `/visits*`.
+    return staticHeaderRules(process.env.NODE_ENV === "production");
   },
 };
 

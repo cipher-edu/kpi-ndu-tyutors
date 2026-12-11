@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Button, ButtonLink, FieldRow, Input, Select, Textarea, formatDate, formatNumber, useToast, type SelectOptionGroup } from "@/components/ui";
 import type { VisitFormState } from "@/app/(app)/visits/new/actions";
@@ -10,6 +10,10 @@ import { KIND_LABEL } from "./StudentVisits";
 import { gpsProblem, useGpsFix, VisitGeoField } from "./VisitGeo";
 import { VisitFormFiles, type PendingFile } from "./VisitFormFiles";
 import { ensureMapsDocument } from "./YandexMap";
+import { appendCapture, type CaptureGps } from "./photo.client";
+
+/** D-119: server `capturedAt` ni tashrif yaratilishidan 15 daqiqa oldingacha qabul qiladi — klient zaxira bilan 14 daqiqa. */
+const PHOTO_MAX_AGE_MS = 14 * 60_000;
 
 /*
  * Tashrif kiritish/tahrirlash formasi (D-94 / W1-F2-07, I-QZ10). Tahrirda talaba va joylashuv o'zgarmaydi (dalil), `version` bilan. Server Action + `useActionState`: yuborilayotganda tugma bloklanadi,
@@ -18,6 +22,7 @@ import { ensureMapsDocument } from "./YandexMap";
  * D-118: joylashuv MAJBURIY (onlayn turidan tashqari) va faqat GPS'dan (`VisitGeo`, Yandex xarita — faqat ko'rsatish);
  * suratlar/akt shu formaning o'zida: avval tashrif yaratiladi, keyin fayllar birma-bir yuklanadi; xato bo'lgan fayl
  * nomi bilan ko'rsatiladi va qayta yuklanadi (tashrif qayta yaratilmaydi — `createdId` / `clientRequestId`).
+ * D-119: suratlar faqat jonli kameradan; har biri `capturedAt` + oxirgi GPS fix + server bergan bir martalik `captureToken` bilan.
  */
 
 export type VisitFormStudent = { id: string; fullName: string; groupName: string | null; lastVisitAt: string | null };
@@ -107,6 +112,7 @@ export function VisitForm({
   nonce,
   photoRequired = false,
   maxBytes = 10 * 1024 * 1024,
+  captureToken = null,
 }: {
   action: (prev: VisitFormState, form: FormData) => Promise<VisitFormState>;
   students: VisitFormStudent[];
@@ -123,6 +129,8 @@ export function VisitForm({
   /** D-118 `app_settings.visits.photo_required`. */
   photoRequired?: boolean;
   maxBytes?: number;
+  /** D-119: sahifa yuklanishida server bergan bir martalik capture token (HMAC, foydalanuvchi + "new"). */
+  captureToken?: string | null;
 }) {
   const [state, setState] = useState<VisitFormState>(null);
   const [pending, setPending] = useState(false);
@@ -133,6 +141,13 @@ export function VisitForm({
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [clientErr, setClientErr] = useState<{ geo?: string; files?: string }>({});
   const gps = useGpsFix();
+  // Suratga olish momentidagi oxirgi fix (render'dan tashqarida o'qiladi).
+  const fixRef = useRef<CaptureGps | null>(null);
+  useEffect(() => {
+    const f = gps.state.fix;
+    fixRef.current = f ? { lat: f.lat, lng: f.lng, accuracy: f.accuracy } : null;
+  }, [gps.state.fix]);
+  const getFix = useCallback(() => fixRef.current, []);
   const router = useRouter();
   const toast = useToast();
 
@@ -152,7 +167,7 @@ export function VisitForm({
         const fd = new FormData();
         fd.set("kind", f.kind);
         fd.set("file", f.blob, f.name);
-        if (f.takenAt) fd.set("takenAt", f.takenAt);
+        if (f.capture) appendCapture(fd, f.capture, captureToken);
         const res = await fetch(`/api/v1/visits/${visitId}/files`, { method: "POST", body: fd, headers: { "x-requested-with": "fetch" } });
         if (!res.ok) {
           const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -242,7 +257,9 @@ export function VisitForm({
               if (gps.state.fix && Date.now() - gps.state.fix.timestamp > 170_000) gps.start();
             }
           }
-          if (photoRequired && !files.some((x) => x.kind === "photo")) errs.files = "Kamida 1 ta surat oling.";
+          const photos = files.filter((x) => x.kind === "photo");
+          if (photoRequired && !photos.length) errs.files = "Kamida 1 ta surat oling (jonli kamera).";
+          else if (photos.some((x) => x.capture && Date.now() - x.capture.capturedAt > PHOTO_MAX_AGE_MS)) errs.files = "Ba'zi suratlar 15 daqiqadan oldin olingan — ularni olib tashlab, qayta oling.";
           setClientErr(errs);
           if (errs.geo || errs.files) return;
         }
@@ -321,7 +338,7 @@ export function VisitForm({
       ) : (
         <>
           <VisitGeoField gps={gps} online={online} mapsKey={mapsKey} nonce={nonce} error={clientErr.geo ?? f.geo} disabled={locked} />
-          <VisitFormFiles files={files} setFiles={setFiles} photoRequired={photoRequired} maxBytes={maxBytes} disabled={locked} error={clientErr.files} />
+          <VisitFormFiles files={files} setFiles={setFiles} photoRequired={photoRequired} maxBytes={maxBytes} disabled={locked} error={clientErr.files} getFix={getFix} />
         </>
       )}
 

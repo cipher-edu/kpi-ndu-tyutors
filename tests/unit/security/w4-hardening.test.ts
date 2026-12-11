@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { NextRequest } from "next/server";
 import { middleware } from "@/middleware";
-import { BASE_SECURITY_HEADERS, PERMISSIONS_POLICY } from "@/server/security/headers";
+import { BASE_SECURITY_HEADERS, PERMISSIONS_POLICY, VISITS_PERMISSIONS_POLICY } from "@/server/security/headers";
 import { devLoginAllowed } from "@/server/auth/dev-login";
 
 const ORIGIN = "http://127.0.0.1:3200";
@@ -19,6 +19,19 @@ describe("S-W4-03 security headers", () => {
     expect(r.headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY);
     expect(PERMISSIONS_POLICY).toContain("payment=()");
     expect(PERMISSIONS_POLICY).toContain("usb=()");
+  });
+
+  it("D-119: camera/geolocation faqat /visits* sahifalarida (self), boshqa joyda yopiq", () => {
+    expect(PERMISSIONS_POLICY).toContain("camera=()");
+    expect(PERMISSIONS_POLICY).toContain("geolocation=()");
+    for (const p of ["/visits/new", "/visits", "/visits/00000000-0000-4000-8000-000000000000"]) {
+      const pp = middleware(new NextRequest(new URL(p, ORIGIN))).headers.get("permissions-policy");
+      expect(pp).toBe(VISITS_PERMISSIONS_POLICY);
+      expect(pp).toContain("camera=(self)");
+      expect(pp).toContain("geolocation=(self)");
+      expect(pp).toContain("microphone=()");
+    }
+    for (const p of ["/dashboard", "/visitsx", "/students"]) expect(middleware(new NextRequest(new URL(p, ORIGIN))).headers.get("permissions-policy")).toBe(PERMISSIONS_POLICY);
   });
 
   it("401 API javobida ham sarlavhalar bor", () => {

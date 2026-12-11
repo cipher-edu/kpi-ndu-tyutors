@@ -64,6 +64,13 @@
       "when": 1796973277084,
       "tag": "0008_d118_visit_geo_photo",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796975245798,
+      "tag": "0009_d119_visit_live_camera",
+      "breakpoints": true
     }
   ]
 }

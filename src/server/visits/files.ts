@@ -2,11 +2,12 @@
  * B3 · Tashrif fayllari (D-94, people-visits P5): foto (≤ 5, JPEG/PNG/WebP) va akt skani (≤ 3, PDF/JPEG/PNG).
  * Saqlash — K1 umumiy fayl infratuzilmasi (`storeFile`, `files`, `UPLOAD_DIR`), hajm ≤ `UPLOAD_MAX_BYTES` (route: `readFormDataLimited`).
  * Turi — magic bytes; rasmlar EXIF/GPS'dan tozalanadi (`image.ts`), `taken_at` tozalashdan oldin o'qiladi.
+ * D-119: foto FAQAT jonli kameradan (`source=live_camera`, `capturedAt` oynasi, bir martalik capture token — `capture.ts`).
  * Yuklash/o'chirish — faqat muallif tyutor: foto 24 soat, akt 7 kun ichida (imzolangan skan keyin keladi).
  * Ko'rish — tashrif scope (`visits.read`) + `students.read_sensitive` scope; har ko'rish audit (`visit.photo.view` / `visit.act.view`).
  */
 import "server-only";
-import { and, asc, count, eq, isNull } from "drizzle-orm";
+import { and, asc, count, eq, isNull, ne } from "drizzle-orm";
 import { db } from "../../db/client";
 import { files } from "../../db/schema/kpi-evidence";
 import { VISIT_FILE_KINDS, visitFiles, type VisitFileKind } from "../../db/schema/visits";
@@ -14,6 +15,7 @@ import { ForbiddenError, NotFoundError, PayloadTooLargeError, UnsupportedMediaTy
 import { assertUuid, audit, type Actor, type RequestMeta } from "../http/service";
 import { readStoredFile, sniffMime, storeFile, uploadMaxBytes } from "../kpi/files";
 import { hasPermission, requirePermission, resolveScope } from "../rbac";
+import { checkPhotoCapture, distanceM, PHOTO_SOURCE_LIVE, type PhotoCaptureInput } from "./capture";
 import { sanitizeImage } from "./image";
 import { assertEditable, loadVisitRow, VISIT_EDIT_WINDOW_MS } from "./service";
 
@@ -40,6 +42,13 @@ export type VisitFileDto = {
   createdAt: string;
   /** D-118: foto `taken_at` tashrif vaqtidan > 48 soat farq qiladi (oldin yoki keyin) — "shubhali". */
   takenSuspicious: boolean;
+  /** D-119: `live_camera` — ilova ichidagi jonli kamera; eski yozuvlarda null. */
+  source: string | null;
+  /** D-119: suratga olish paytidagi GPS aniqligi (m) va tashrif nuqtasigacha masofa (m); koordinata o'zi qaytarilmaydi. */
+  captureAccuracyM: number | null;
+  captureDistanceM: number | null;
+  /** D-119: `photo_far` (> 300 m), `photo_no_gps` — "shubhali", rad emas. */
+  captureFlags: string[];
 };
 
 export type VisitFilesView = {
@@ -64,20 +73,60 @@ function canViewSensitive(actor: Actor, v: { tutorId: unknown; facultyId: unknow
   return typeof v.facultyId === "string" && s.facultyIds.includes(v.facultyId);
 }
 
-const dto = (r: { id: string; kind: string; name: string; mime: string; size: number; takenAt: Date | null; createdAt: Date }, visitedAt: Date): VisitFileDto => ({
-  id: r.id,
-  kind: r.kind as VisitFileKind,
-  name: r.name,
-  mime: r.mime,
-  size: r.size,
-  takenAt: r.takenAt ? r.takenAt.toISOString() : null,
-  createdAt: r.createdAt.toISOString(),
-  takenSuspicious: r.kind === "photo" && !!r.takenAt && Math.abs(visitedAt.getTime() - r.takenAt.getTime()) > PHOTO_SUSPICIOUS_MS,
-});
+type FileRow = {
+  id: string;
+  kind: string;
+  name: string;
+  mime: string;
+  size: number;
+  takenAt: Date | null;
+  createdAt: Date;
+  source: string | null;
+  captureLat: number | null;
+  captureLng: number | null;
+  captureAccuracyM: number | null;
+  captureFlags: string[] | null;
+};
+type VisitRef = { visitedAt: unknown; geoLat?: unknown; geoLng?: unknown };
 
-async function rowsOf(visitId: string) {
+const visitGeo = (v: VisitRef): { lat: number; lng: number } | null =>
+  v.geoLat != null && v.geoLng != null ? { lat: Number(v.geoLat), lng: Number(v.geoLng) } : null;
+
+const dto = (r: FileRow, v: VisitRef): VisitFileDto => {
+  const vg = visitGeo(v);
+  const cg = r.captureLat != null && r.captureLng != null ? { lat: Number(r.captureLat), lng: Number(r.captureLng) } : null;
+  return {
+    id: r.id,
+    kind: r.kind as VisitFileKind,
+    name: r.name,
+    mime: r.mime,
+    size: r.size,
+    takenAt: r.takenAt ? r.takenAt.toISOString() : null,
+    createdAt: r.createdAt.toISOString(),
+    takenSuspicious: r.kind === "photo" && !!r.takenAt && Math.abs((v.visitedAt as Date).getTime() - r.takenAt.getTime()) > PHOTO_SUSPICIOUS_MS,
+    source: r.source,
+    captureAccuracyM: r.captureAccuracyM,
+    captureDistanceM: vg && cg ? Math.round(distanceM(cg, vg)) : null,
+    captureFlags: r.captureFlags ?? [],
+  };
+};
+
+async function rowsOf(visitId: string): Promise<FileRow[]> {
   return db
-    .select({ id: files.id, kind: visitFiles.kind, name: files.originalName, mime: files.mime, size: files.sizeBytes, takenAt: visitFiles.takenAt, createdAt: visitFiles.createdAt })
+    .select({
+      id: files.id,
+      kind: visitFiles.kind,
+      name: files.originalName,
+      mime: files.mime,
+      size: files.sizeBytes,
+      takenAt: visitFiles.takenAt,
+      createdAt: visitFiles.createdAt,
+      source: visitFiles.source,
+      captureLat: visitFiles.captureLat,
+      captureLng: visitFiles.captureLng,
+      captureAccuracyM: visitFiles.captureAccuracyM,
+      captureFlags: visitFiles.captureFlags,
+    })
     .from(visitFiles)
     .innerJoin(files, and(eq(files.id, visitFiles.fileId), isNull(files.deletedAt)))
     .where(eq(visitFiles.visitId, visitId))
@@ -96,7 +145,7 @@ function editableFor(actor: Actor, v: Parameters<typeof assertEditable>[1], kind
 export async function listVisitFiles(actor: Actor, visitId: string, now = new Date()): Promise<VisitFilesView> {
   requirePermission(actor, "visits.read");
   const v = await loadVisitRow(actor, visitId);
-  const items = (await rowsOf(v.id as string)).map((r) => dto(r, v.visitedAt as Date));
+  const items = (await rowsOf(v.id as string)).map((r) => dto(r, v));
   const n = (k: VisitFileKind) => items.filter((x) => x.kind === k).length;
   const canDelete = Object.fromEntries(VISIT_FILE_KINDS.map((k) => [k, hasPermission(actor, "visits.create") && editableFor(actor, v, k, now)])) as Record<VisitFileKind, boolean>;
   const canAdd = Object.fromEntries(VISIT_FILE_KINDS.map((k) => [k, canDelete[k] && n(k) < VISIT_FILE_LIMITS[k]])) as Record<VisitFileKind, boolean>;
@@ -104,8 +153,9 @@ export async function listVisitFiles(actor: Actor, visitId: string, now = new Da
 }
 
 /**
- * `clientTakenAt` — D-118: klient rasmni canvas bilan kichraytirganda EXIF yo'qoladi; brauzer ASL fayl EXIF `DateTimeOriginal`
- * ini o'qib yuboradi. Faqat fayldagi EXIF vaqti bo'lmasa ishlatiladi (ishonch darajasi EXIF bilan bir xil — ikkalasi ham klientdan).
+ * D-119: `kind=photo` → `capture` majburiy (`source=live_camera`, `capturedAt` oynasi, bir martalik token — `capture.ts`);
+ * `taken_at` = suratga olish momenti (canvas JPEG'da EXIF yo'q). Surat GPS'i > 300 m → `photo_far` belgisi (rad emas).
+ * Akt — fayldan (ixtiyoriy hujjat, "surat" hisoblanmaydi, `photo_required`ni qanoatlantirmaydi).
  */
 export async function uploadVisitFile(
   actor: Actor,
@@ -114,7 +164,7 @@ export async function uploadVisitFile(
   file: File,
   meta: RequestMeta = {},
   now = new Date(),
-  clientTakenAt: Date | null = null,
+  capture: PhotoCaptureInput | null = null,
 ): Promise<VisitFileDto & { duplicate: boolean }> {
   requirePermission(actor, "visits.create");
   if (!isVisitFileKind(kind)) throw new ValidationError(undefined, { kind: "photo | act" });
@@ -126,6 +176,19 @@ export async function uploadVisitFile(
     .innerJoin(files, and(eq(files.id, visitFiles.fileId), isNull(files.deletedAt)))
     .where(and(eq(visitFiles.visitId, v.id as string), eq(visitFiles.kind, kind)));
   const limit = VISIT_FILE_LIMITS[kind];
+  const cap =
+    kind === "photo"
+      ? checkPhotoCapture(capture, { userId: actor.userId, visit: { id: v.id as string, createdAt: v.createdAt as Date, geo: visitGeo(v) }, now })
+      : null;
+  if (cap) {
+    // Bir martalik: shu nonce boshqa tashrifda ishlatilgan bo'lsa — rad.
+    const [used] = await db
+      .select({ id: visitFiles.id })
+      .from(visitFiles)
+      .where(and(eq(visitFiles.captureNonce, cap.nonce), ne(visitFiles.visitId, v.id as string)))
+      .limit(1);
+    if (used) throw new ValidationError("Surat sessiyasi boshqa tashrifda ishlatilgan — sahifani yangilang va suratni qayta oling", { captureToken: "Qayta ishlatilgan" });
+  }
   if (n >= limit) throw new ValidationError(`Ko'pi bilan ${limit} ta ${kind === "photo" ? "foto" : "akt fayli"}`, { file: `Ko'pi bilan ${limit} ta` });
   const max = uploadMaxBytes();
   if (file.size > max) throw new PayloadTooLargeError(`Fayl ${Math.round(max / 1024 / 1024)} MB dan katta`);
@@ -137,19 +200,31 @@ export async function uploadVisitFile(
   }
   const clean = sanitizeImage(raw, mime);
   if (!clean) throw new UnsupportedMediaTypeError("Rasm fayli buzilgan — boshqa fayl tanlang");
-  const declared = kind === "photo" && clientTakenAt && !Number.isNaN(clientTakenAt.getTime()) && clientTakenAt.getTime() <= now.getTime() + 5 * 60_000 ? clientTakenAt : null;
-  const takenAt = clean.takenAt ?? declared;
+  const takenAt = cap ? cap.capturedAt : null;
+  const row = {
+    source: cap ? PHOTO_SOURCE_LIVE : null,
+    captureLat: cap?.gps?.lat ?? null,
+    captureLng: cap?.gps?.lng ?? null,
+    captureAccuracyM: cap?.gps?.accuracyM ?? null,
+    captureFlags: cap ? cap.flags : null,
+  };
   const stored = await storeFile(actor, clean.buf, file.name, mime, "visits");
   const [vf] = await db
     .insert(visitFiles)
-    .values({ visitId: v.id as string, fileId: stored.id, kind, takenAt })
+    .values({ visitId: v.id as string, fileId: stored.id, kind, takenAt, ...row, captureNonce: cap?.nonce ?? null })
     .returning({ createdAt: visitFiles.createdAt });
   await audit(
     actor,
-    { action: "visit.file.add", entity: "visit", entityId: v.id as string, facultyId: (v.facultyId as string | null) ?? null, after: { fileId: stored.id, kind, mime, size: stored.size, takenAt: takenAt?.toISOString() ?? null, takenAtSource: clean.takenAt ? "exif" : declared ? "client" : null } },
+    {
+      action: "visit.file.add",
+      entity: "visit",
+      entityId: v.id as string,
+      facultyId: (v.facultyId as string | null) ?? null,
+      after: { fileId: stored.id, kind, mime, size: stored.size, takenAt: takenAt?.toISOString() ?? null, source: row.source, captureFlags: row.captureFlags, captureDistanceM: cap?.distanceM ?? null },
+    },
     meta,
   );
-  return { ...dto({ id: stored.id, kind, name: stored.name, mime, size: stored.size, takenAt, createdAt: vf.createdAt }, v.visitedAt as Date), duplicate: stored.duplicate };
+  return { ...dto({ id: stored.id, kind, name: stored.name, mime, size: stored.size, takenAt, createdAt: vf.createdAt, ...row }, v), duplicate: stored.duplicate };
 }
 
 async function fileOf(visitId: string, fileId: string) {
