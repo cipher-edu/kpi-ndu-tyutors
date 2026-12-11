@@ -52,6 +52,29 @@ test("tyutor: /visits (Tashriflarim / Talabalarim + show)", async ({ page, conte
   expect(errors).toEqual([]);
 });
 
+test("tyutor: tashrif qo'shish formasi (I-QZ04) — faqat ochiladi, yuborilmaydi", async ({ page, context, data }) => {
+  await loginAs(context, { role: "tutor", tutor: data.tutorA.id });
+  const errors = trackConsole(page);
+  await openOk(page, "/visits");
+  await page.getByRole("link", { name: "Tashrif qo'shish" }).first().click();
+  await expect(page).toHaveURL(/\/visits\/new$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Tashrif qo'shish" })).toBeVisible();
+  // Talabalar — nom bilan (ID emas), biriktirilganlar soni bilan
+  const opts = page.locator("select[name=studentId] option");
+  expect(await opts.count()).toBeGreaterThan(1);
+  await expect(opts.nth(1)).not.toHaveText(/[0-9a-f]{8}-[0-9a-f]{4}-/i);
+  await expect(page.getByRole("button", { name: "Tashrifni saqlash" })).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
+test("tashrif qo'shish faqat tyutorga: boshqa rollar /visits/new → 404", async ({ page, context, data }) => {
+  for (const p of [{ role: "superadmin" as const }, { role: "dean" as const, faculty: data.facultyA }]) {
+    await loginAs(context, p);
+    const res = await page.goto("/visits/new", { waitUntil: "domcontentloaded" });
+    expect(res!.status(), `${p.role} /visits/new`).toBe(404);
+  }
+});
+
 test("superadmin: /reports CSV eksport yuklab olinadi", async ({ page, context }) => {
   await loginAs(context, { role: "superadmin" });
   await openOk(page, "/reports");

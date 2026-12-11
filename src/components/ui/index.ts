@@ -28,7 +28,7 @@ export { PageHeader, type PageHeaderProps } from "./PageHeader";
 export { Avatar, initials, type AvatarSize } from "./Avatar";
 export { UiStringsProvider, useUiStrings, useLocale } from "./i18n";
 export { uiStringsFor, uiStringsUz, uiStringsCyrl, LOCALES, LANG_COOKIE, isLocale, htmlLang, type Locale, type UiStrings } from "./strings";
-export { formatNumber, formatScore, formatPercent, formatDate, formatDateTime, formatRelative, TZ, EMPTY } from "./format";
+export { formatNumber, formatScore, formatPercent, formatDate, formatDateTime, formatRelative, formatFileSize, TZ, EMPTY } from "./format";
 export { Progress, type ProgressProps } from "./Progress";
 export { KpiRing, type KpiRingProps } from "./KpiRing";
 export { KPI_CATEGORY, KPI_TIER_VAR, kpiCategory, type KpiTier, type KpiCategoryCode, type KpiCategoryDef } from "./kpi";

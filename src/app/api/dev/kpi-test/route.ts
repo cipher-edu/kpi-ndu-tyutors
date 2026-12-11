@@ -2,7 +2,7 @@
  * DEV-ONLY (K1): brauzer sinovidan keyin dev tyutor (faqat `users.login like 'dev:%'` ga bog'langan tyutor) KPI sinov ma'lumotlarini
  * ko'rish va o'chirish — real tyutorlar natijasiga ta'sir qolmasligi uchun.
  *   GET  ?tutor=<id>                                → hisoblar (dalil, flag, natija, fayl)
- *   POST ?cleanup=<id>&since=<ISO>&periods=<id,id>  → `since` dan keyin yaratilgan dalil/flag/fayl + shu davrlardagi tyutor natijasi
+ *   POST ?cleanup=<id>&since=<ISO>&periods=<id,id>  → `since` dan keyin yaratilgan dalil/flag/fayl, ERP tashriflari (I-QZ04 sinovi) + shu davrlardagi tyutor natijasi
  * Himoya: NODE_ENV=development + DEV_INPROC_SYNC=true + `x-dev-token` (timing-safe). Prod'da 404.
  */
 import "server-only";
@@ -38,6 +38,7 @@ async function summary(tutorId: string) {
     flags: await rows(sql`select p.name period, f.flag, f.status, count(*)::int n from kpi_flags f join kpi_periods p on p.id = f.period_id where f.tutor_id = ${tutorId} group by 1,2,3 order by 1`),
     results: await rows(sql`select p.name period, r.score_a::float a, r.category_code from kpi_results r join kpi_periods p on p.id = r.period_id where r.tutor_id = ${tutorId}`),
     scores: await rows(sql`select count(*)::int n from kpi_scores where tutor_id = ${tutorId}`),
+    visits: await rows(sql`select count(*)::int n, count(*) filter (where deleted_at is null)::int active from visits where tutor_id = ${tutorId} and source = 'erp'`),
     periodResults: await rows(sql`select p.name period, count(r.*)::int n from kpi_periods p left join kpi_results r on r.period_id = p.id where p.deleted_at is null group by p.name, p.starts_on order by p.starts_on`),
   };
 }
@@ -63,6 +64,7 @@ export async function POST(req: Request) {
   );
   const subs = await rows<{ id: string }>(sql`delete from kpi_submissions where tutor_id = ${id} and created_at >= ${since}::timestamptz returning id`);
   const flags = await rows<{ id: string }>(sql`delete from kpi_flags where tutor_id = ${id} and created_at >= ${since}::timestamptz returning id`);
+  const visits = await rows<{ id: string }>(sql`delete from visits where tutor_id = ${id} and source = 'erp' and created_at >= ${since}::timestamptz returning id`);
   let removedFiles = 0;
   const dir = path.resolve(process.cwd(), process.env.UPLOAD_DIR?.trim() || ".data/uploads");
   for (const f of fileRows) {
@@ -79,5 +81,5 @@ export async function POST(req: Request) {
     await db.execute(sql`delete from kpi_result_diffs where period_id = ${p} and tutor_id = ${id}`);
     results += (await rows(sql`delete from kpi_results where period_id = ${p} and tutor_id = ${id} returning tutor_id`)).length;
   }
-  return NextResponse.json({ ok: true, submissions: subs.length, flags: flags.length, files: removedFiles, results, after: await summary(id) });
+  return NextResponse.json({ ok: true, submissions: subs.length, flags: flags.length, visits: visits.length, files: removedFiles, results, after: await summary(id) });
 }

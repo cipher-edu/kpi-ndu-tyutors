@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requirePageUser } from "@/server/auth";
+import { hasPermission, requirePageUser } from "@/server/auth";
+import { resolveScope } from "@/server/rbac";
 import { GPA_BANDS, REGISTRY_SORTS, getStudentRegistry, registryOptions, type GpaBand, type RegistryRow, type RegistrySort } from "@/server/students/registry";
 import { Alert, ButtonLink, EmptyState, PageHeader, Pagination, StatCard, Table, cn, controlClasses, formatDateTime, formatNumber, type Column, formatScore, formatPercent } from "@/components/ui";
 import { DataMeta } from "@/components/dashboard/PageBits";
@@ -139,15 +140,25 @@ export default async function StudentsRegistryPage({ searchParams }: { searchPar
   const [{ rows, summary, page, size }, opts] = await Promise.all([getStudentRegistry(ctx, filter), registryOptions(ctx, filter.facultyId)]);
   const sel = cn(controlClasses, "h-9 px-2.5 text-sm text-fg");
   const syncedAt = await lastSync(PAGE_SOURCES.students);
+  const scope = resolveScope(ctx, "students.read");
+  // I-QZ09: tavsif rol doirasiga mos ("Barcha" faqat global ko'rinishda).
+  const scopeLabel =
+    scope.kind === "all"
+      ? "Barcha talabalar"
+      : scope.kind === "limited" && scope.facultyIds.length === 0
+        ? "Sizga biriktirilgan talabalar"
+        : scope.kind === "limited" && !scope.self
+          ? scope.facultyIds.length === 1 ? "Fakultetingiz talabalari" : "Fakultetlaringiz talabalari"
+          : "Ko'rish doirangizdagi talabalar";
   const qs = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" && v ? [[k, v]] : [])));
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Talabalar"
-        description="Barcha talabalar: GPA, davomat, qoldirilgan soatlar (sababli / sababsiz) va akademik qarzdorlik — HEMIS ma'lumoti asosida. Talaba nomini bosib alohida kartochkasini oching."
+        description={`${scopeLabel}: GPA, davomat, qoldirilgan soatlar (sababli / sababsiz) va akademik qarzdorlik — HEMIS ma'lumoti asosida. Talaba nomini bosib alohida kartochkasini oching.`}
         meta={<DataMeta asOf={syncedAt}>{`${formatNumber(summary.total)} ta talaba`}</DataMeta>}
-        actions={<ButtonLink href="/settings/sync" size="sm" variant="secondary">Sinxronlash</ButtonLink>}
+        actions={hasPermission(ctx, "sync.run") ? <ButtonLink href="/settings/sync" size="sm" variant="secondary">Sinxronlash</ButtonLink> : undefined}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">

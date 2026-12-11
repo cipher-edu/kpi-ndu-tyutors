@@ -40,6 +40,14 @@ export function formatScore(v: number | null | undefined): string {
   return v == null || Number.isNaN(v) ? EMPTY : fmt(v, SCORE);
 }
 
+/** Fayl hajmi: 45 → "45 B", 1536 → "1,5 KB", 2 097 152 → "2 MB" (I-QZ07: kichik fayl "0 KB" emas). */
+export function formatFileSize(bytes: number | null | undefined): string {
+  if (bytes == null || Number.isNaN(bytes) || bytes < 0) return EMPTY;
+  if (bytes < 1024) return `${fmt(bytes, { maximumFractionDigits: 0 })} B`;
+  if (bytes < 1024 * 1024) return `${fmt(bytes / 1024, { maximumFractionDigits: 1 })} KB`;
+  return `${fmt(bytes / (1024 * 1024), { maximumFractionDigits: 1 })} MB`;
+}
+
 /** 84 → "84%", 84.25 → "84,3%" */
 export function formatPercent(v: number | null | undefined, digits = 1): string {
   return v == null || Number.isNaN(v) ? EMPTY : `${fmt(v, { maximumFractionDigits: digits })}%`;

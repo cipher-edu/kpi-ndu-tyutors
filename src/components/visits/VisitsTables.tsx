@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Badge, EmptyState, formatDateTime, formatNumber, StatusPill, Table, type Column, type SortState } from "@/components/ui";
+import { Badge, ButtonLink, EmptyState, formatDateTime, formatNumber, StatusPill, Table, type Column, type SortState } from "@/components/ui";
 import type { VisitDto, VisitsByTutorRow } from "@/server/visits";
 import { Coverage } from "@/components/tutors/bits";
 import { useUrlUpdate } from "@/components/tutors/UrlControls";
@@ -117,7 +117,22 @@ export function VisitsByTutorTable({ rows, sort, filtered, activeTutorId }: { ro
   );
 }
 
-export function VisitsTable({ rows, sort, filtered, showTutor = true, caption = "Barcha tashriflar" }: { rows: VisitDto[]; sort: string | null; filtered: boolean; showTutor?: boolean; caption?: string }) {
+export function VisitsTable({
+  rows,
+  sort,
+  filtered,
+  showTutor = true,
+  caption = "Barcha tashriflar",
+  canCreate = false,
+}: {
+  rows: VisitDto[];
+  sort: string | null;
+  filtered: boolean;
+  showTutor?: boolean;
+  caption?: string;
+  /** Tyutor (`visits.create`): bo'sh holatda "Tashrif qo'shish" amali. */
+  canCreate?: boolean;
+}) {
   const { update } = useUrlUpdate();
   const columns: Column<VisitDto>[] = [
     { id: "visitedAt", header: "Sana, vaqt", sortable: true, cell: (v) => <span className="te-num whitespace-nowrap">{formatDateTime(v.visitedAt)}</span> },
@@ -170,7 +185,20 @@ export function VisitsTable({ rows, sort, filtered, showTutor = true, caption = 
         filtered ? (
           <EmptyState variant="no-results" compact onClearFilters={() => update({ q: undefined, faculty: undefined, period: undefined })} />
         ) : (
-          <EmptyState compact title="Tashriflar hali yo'q" description="Tyutorlar tashrifni ERP'da kiritgach shu yerda ko'rinadi." />
+          canCreate ? (
+            <EmptyState
+              compact
+              title="Hali tashrif kiritmagansiz"
+              description="Talabaga tashrif buyurgach, uni shu yerdan kiriting — qamrov ko'rsatkichlari avtomatik yangilanadi."
+              action={
+                <ButtonLink href="/visits/new" variant="primary" size="sm" iconLeft="plus">
+                  Tashrif qo&apos;shish
+                </ButtonLink>
+              }
+            />
+          ) : (
+            <EmptyState compact title="Tashriflar hali yo'q" description="Tyutorlar tashrifni ERP'da (Tashriflarim → Tashrif qo'shish) kiritgach shu yerda ko'rinadi." />
+          )
         )
       }
     />

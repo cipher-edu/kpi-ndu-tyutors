@@ -441,3 +441,19 @@ export async function getStudentDetail(ctx: RbacContext, id: string): Promise<St
     absenceHistory: absence,
   };
 }
+
+const STRICT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * S-W4-02 / I-W401: yengil scope tekshiruvi — `/students/[id]/layout.tsx` uni `loading.tsx` oqimidan OLDIN chaqiradi,
+ * shunda scope tashqarisi / mavjud bo'lmagan talaba HTTP 404 bilan qaytadi (oqim boshlangach status o'zgarmaydi).
+ * Ruxsat yo'q → `ForbiddenError` (chaqiruvchi sahifa `requirePageUser("students.read")` bilan oldin 404 beradi).
+ */
+export async function studentVisible(ctx: RbacContext, id: string): Promise<boolean> {
+  requirePermission(ctx, "students.read");
+  if (!STRICT_UUID.test(id)) return false;
+  const scope = studentScopeWhere(ctx, "students.read");
+  const r = await db.execute(sql`select 1 as ok from students where students.id = ${id} ${scope ? sql`and ${scope}` : sql``} limit 1`);
+  const rows = (r as { rows?: unknown[] }).rows ?? (r as unknown as unknown[]);
+  return rows.length > 0;
+}

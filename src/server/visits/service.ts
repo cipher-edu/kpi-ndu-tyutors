@@ -7,7 +7,7 @@ import "server-only";
 import { and, asc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../db/client";
-import { departments } from "../../db/schema/org";
+import { departments, groups } from "../../db/schema/org";
 import { employees, tutors } from "../../db/schema/people";
 import { students } from "../../db/schema/students";
 import { VISIT_KINDS, visits } from "../../db/schema/visits";
@@ -263,7 +263,29 @@ export async function notVisitedStudents(actor: Actor, tutorId: string, window: 
   return rows.map((r) => ({ ...r, lastVisitAt: r.lastVisitAt ? new Date(r.lastVisitAt).toISOString() : null }));
 }
 
-const text = z.string().trim().max(2000).nullable().optional();
+/** D-94: izoh/natija limiti UI = API = 1000. */
+export const VISIT_TEXT_MAX = 1000;
+const text = z.string().trim().max(VISIT_TEXT_MAX, `Ko'pi bilan ${VISIT_TEXT_MAX} belgi`).nullable().optional();
+
+export type AssignableStudent = { id: string; fullName: string; groupName: string | null; lastVisitAt: string | null };
+
+/** Tashrif kiritish formasi uchun: tyutorga faol biriktirilgan talabalar (nomi, guruhi, shu tyutorning oxirgi tashrifi). */
+export async function assignableStudents(actor: Actor): Promise<AssignableStudent[]> {
+  requirePermission(actor, "visits.create");
+  if (!actor.tutorId) return [];
+  const rows = await db
+    .select({
+      id: students.id,
+      fullName: students.fullName,
+      groupName: groups.name,
+      lastVisitAt: sql<string | Date | null>`(select max(v.visited_at) from visits v where v.student_id = ${students.id} and v.tutor_id = ${actor.tutorId} and v.deleted_at is null)`,
+    })
+    .from(students)
+    .leftJoin(groups, eq(groups.id, students.groupId))
+    .where(sql`exists (select 1 from tutor_students ts where ts.student_id = ${students.id} and ts.tutor_id = ${actor.tutorId} and ts.valid_to is null)`)
+    .orderBy(asc(students.fullName));
+  return rows.map((r) => ({ id: r.id, fullName: r.fullName, groupName: r.groupName ?? null, lastVisitAt: r.lastVisitAt ? new Date(r.lastVisitAt).toISOString() : null }));
+}
 export const CreateVisitInput = z
   .object({
     studentId: zId,

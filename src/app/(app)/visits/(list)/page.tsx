@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requirePageUser } from "@/server/auth";
+import { hasPermission, requirePageUser } from "@/server/auth";
 import { isTutorOnly } from "@/components/tutors/data.server";
 import { one, oneOf, type SearchParams } from "@/components/tutors/list";
 import { fetchTutorStudentVisits, fetchVisits, type VisitView } from "@/components/visits/data.server";
@@ -20,5 +20,5 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
   const view: VisitView = tutorMode ? (oneOf(sp, "view", ["all", "students"] as const) ?? "all") : (oneOf(sp, "view", ["by-tutor", "all"] as const) ?? "by-tutor");
   const studentsOf = tutorMode ? (view === "students" ? ctx.tutorId : null) : (one(sp, "tutor") ?? null);
   const [res, st] = await Promise.all([fetchVisits(ctx, sp, { view }), studentsOf ? fetchTutorStudentVisits(ctx, studentsOf, sp) : null]);
-  return <VisitsView res={res} students={st && st.ok ? st.data : null} sp={sp} path="/visits" tutorMode={tutorMode} />;
+  return <VisitsView res={res} students={st && st.ok ? st.data : null} sp={sp} path="/visits" tutorMode={tutorMode} canCreate={hasPermission(ctx, "visits.create") && !!ctx.tutorId} />;
 }

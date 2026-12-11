@@ -13,7 +13,7 @@ import { parseListQuery } from "@/server/http";
 import { seal } from "@/server/security/secret-box";
 import { addUserRole, createUser, getTutor, getUser, listTutorGroups, listTutors, listUsers, patchTutor, patchUser, removeUserRole, assignTutorGroup, TUTOR_LIST_OPTIONS, USER_LIST_OPTIONS } from "@/server/org";
 import { getStudent, getStudentContact, listStudents, putStudentProfileExt, STUDENT_LIST_OPTIONS } from "@/server/students";
-import { createVisit, deleteVisit, listVisits, notVisitedStudents, patchVisit, VISIT_LIST_OPTIONS, visitsByTutor, VISITS_BY_TUTOR_OPTIONS } from "@/server/visits";
+import { assignableStudents, createVisit, CreateVisitInput, deleteVisit, listVisits, notVisitedStudents, patchVisit, VISIT_LIST_OPTIONS, visitsByTutor, VISITS_BY_TUTOR_OPTIONS } from "@/server/visits";
 import { getDashboardOverview, getMonitoringTab, getRiskRules, getTutorMonitoring, monitoringColumns, monitoringListOptions } from "@/server/monitoring";
 import { actors, ID, seed } from "./_seed";
 
@@ -111,6 +111,16 @@ describe("visits", () => {
     const v = await createVisit(actors.tutor, input, {}, now);
     expect(v).toMatchObject({ tutorId: ID.T1, studentId: ID.S1, kind: "rent", geo: { lat: 41.3, lng: 69.2 }, version: 1 });
     visitId = v.id;
+  });
+  it("forma (I-QZ04): biriktirilgan talabalar nomi va oxirgi tashrif; izoh limiti 1000 (D-94)", async () => {
+    const list = await assignableStudents(actors.tutor);
+    expect(list.map((x) => x.id)).toContain(ID.S1);
+    expect(list.map((x) => x.id)).not.toContain(ID.S3);
+    expect(list.find((x) => x.id === ID.S1)).toMatchObject({ fullName: expect.any(String), lastVisitAt: expect.any(String) });
+    await expect(assignableStudents(actors.admin)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    const base = { studentId: ID.S1, visitedAt: "2026-12-10T10:00:00+05:00", kind: "home" };
+    expect(CreateVisitInput.safeParse({ ...base, note: "x".repeat(1000) }).success).toBe(true);
+    expect(CreateVisitInput.safeParse({ ...base, note: "x".repeat(1001) }).success).toBe(false);
   });
   it("ro'yxat scope, by-tutor qamrov, tashrif etilmaganlar", async () => {
     expect((await listVisits(actors.dean, q(VISIT_LIST_OPTIONS), WINDOW)).total).toBe(1);

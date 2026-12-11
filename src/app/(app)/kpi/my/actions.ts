@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getRequestInfo, requireUser } from "@/server/auth";
 import { coerceAppError } from "@/server/http/errors";
+import { formatDateTime } from "@/components/ui/format";
 import { DisputeInput, fileDispute, SaveDraftInput, saveDraft, TransitionInput, transitionSubmission } from "@/server/kpi";
 
 export type ActionState = { ok: boolean; message: string; fields?: Record<string, string>; id?: string; at?: number } | null;
@@ -63,7 +64,7 @@ export async function tutorTransitionAction(_prev: ActionState, form: FormData):
     const msg =
       parsed.data.action === "withdraw"
         ? "Dalil qoralamaga qaytdi"
-        : `Topshirildi. Baholash muddati: ${r.submission.dueAt ? new Intl.DateTimeFormat("uz-UZ", { timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(r.submission.dueAt)) : "—"}`;
+        : `Topshirildi. Baholash muddati: ${formatDateTime(r.submission.dueAt)}`;
     return { ok: true, message: msg, id: r.submission.id, at: Date.now() };
   } catch (e) {
     return fail(e);

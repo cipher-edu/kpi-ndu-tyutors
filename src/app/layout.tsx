@@ -3,6 +3,7 @@ import { ThemeSync } from "@/components/shell/ThemeSync";
 import { readUiPrefs } from "@/components/shell/prefs.server";
 import { UiStringsProvider } from "@/components/ui/i18n";
 import { htmlLang } from "@/components/ui/strings";
+import { cspNonce } from "@/server/security/nonce";
 import "./globals.css";
 
 export const metadata: Metadata = { title: { default: "Tyutor ERP", template: "%s · Tyutor ERP" }, robots: { index: false, follow: false } };
@@ -13,7 +14,10 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
  * Cookie yo'q bo'lsa `ThemeSync` (localStorage → prefers-color-scheme).
  */
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const prefs = await readUiPrefs();
+  // S-W4-01: middleware nonce'i (`x-nonce`) — o'qish butun ilovani dinamik renderga majbur qiladi (statik HTML'dagi
+  // nonce'siz skriptlarni `'strict-dynamic'` CSP bloklaydi). Ilovada hozircha o'z inline skripti yo'q; kerak bo'lsa
+  // `<Script nonce={nonce}>`. Next freymvork skriptlariga nonce'ni so'rovdagi CSP sarlavhasidan o'zi qo'yadi.
+  const [prefs] = await Promise.all([readUiPrefs(), cspNonce()]);
   return (
     <html lang={htmlLang(prefs.locale)} data-theme={prefs.theme ?? "light"} style={{ colorScheme: prefs.theme ?? "light" }} suppressHydrationWarning>
       <body>

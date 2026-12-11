@@ -37,7 +37,7 @@ export default async function RatingPage({ searchParams }: { searchParams: Promi
     return (
       <div className="flex flex-col gap-6">
         <PageHeader title="Reyting" />
-        <EmptyState variant="disabled" title="Bu funksiya hozircha o'chirilgan" description="Reyting tyutorlarga ko'rsatilmaydi (rating.visible_to_tutors)." />
+        <EmptyState variant="disabled" title="Bu funksiya hozircha o'chirilgan" description="Reyting hozircha tyutorlarga ochilmagan. Administrator uni yoqqach, shu sahifada ko'rinadi." />
       </div>
     );
   }
@@ -234,7 +234,7 @@ async function HistoryView({ ctx, snapshotId }: { ctx: Parameters<typeof ratingH
     return (
       <div className="flex flex-col gap-6">
         {header}
-        <EmptyState variant="disabled" title="Bu funksiya hozircha o'chirilgan" description="Reyting tyutorlarga ko'rsatilmaydi (rating.visible_to_tutors)." />
+        <EmptyState variant="disabled" title="Bu funksiya hozircha o'chirilgan" description="Reyting hozircha tyutorlarga ochilmagan. Administrator uni yoqqach, shu sahifada ko'rinadi." />
       </div>
     );
   if (!h.snapshots.length)

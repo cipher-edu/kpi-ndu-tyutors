@@ -97,7 +97,7 @@ export function Table<T>({
 
   return (
     <div className={cn("min-w-0 overflow-hidden rounded-card border border-line bg-surface", className)}>
-      <div className="te-scroll overflow-auto" style={maxHeight ? { maxHeight } : undefined} aria-busy={loading || undefined}>
+      <div className="te-scroll relative overflow-auto" style={maxHeight ? { maxHeight } : undefined} aria-busy={loading || undefined}>
         <table className="w-full border-separate border-spacing-0 text-sm">
           <caption className={captionVisible ? "px-4 py-3 text-left text-lg font-semibold" : "te-sr-only"}>{caption}</caption>
           <thead className={cn(stickyHeader && "sticky top-0 z-[var(--te-z-sticky)]")}>

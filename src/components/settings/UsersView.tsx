@@ -224,7 +224,20 @@ export function UsersView({ users, total, canManage, viewerIsSuperadmin, assigna
         onRowClick={(u) => setActiveId(u.id)}
         activeRowId={activeId ?? undefined}
         rowTone={(u) => (u.status === "pending" ? "warning" : undefined)}
-        empty={q || status.length ? undefined : "Foydalanuvchi yo'q"}
+        empty={
+          q || status.length ? undefined : (
+            <EmptyState
+              compact
+              icon="users"
+              title="Foydalanuvchi yo'q"
+              description={
+                viewerIsSuperadmin
+                  ? "ERP'da hali foydalanuvchi yo'q: xodim HEMIS orqali kirgach yoki yuqoridagi qidiruv orqali rol berilgach shu yerda ko'rinadi."
+                  : "Sizning doirangizda (fakultet) ERP foydalanuvchisi hali yo'q: xodim HEMIS orqali kirgach yoki administrator rol bergach shu yerda ko'rinadi."
+              }
+            />
+          )
+        }
         footer={total > users.length ? <span className="text-xs text-muted">Birinchi {users.length} ta ko&apos;rsatildi (jami {total}).</span> : undefined}
       />
       <UserDrawer

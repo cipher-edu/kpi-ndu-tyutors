@@ -18,7 +18,7 @@ export function devToken(): string | null {
   }
 }
 
-export type LoginParams = { role: "superadmin" | "dean" | "tutor" | "leadership"; faculty?: string; tutor?: string };
+export type LoginParams = { role: "superadmin" | "dean" | "tutor" | "leadership" | "commission_chair"; faculty?: string; tutor?: string };
 
 type LoginData = { userId: string; role: string; facultyId: string | null; tutorId: string | null; redirect: string };
 
@@ -102,19 +102,12 @@ export async function expectNoErrorBoundary(page: Page, path: string): Promise<v
   await expect(page.getByText(/Unhandled Runtime Error|Application error|Internal Server Error/i), `${path} xato chegarasi`).toHaveCount(0);
 }
 
-/** `notFound()` belgisi: HTTP 404 YOKI (loading.tsx oqimi sabab status 200 bo'lsa) RSC'dagi `NEXT_HTTP_ERROR_FALLBACK;404`. */
-export const NOT_FOUND_MARK = "NEXT_HTTP_ERROR_FALLBACK;404";
-
-/** Sahifa "topilmadi" holatini beradi (scope). HTTP statusni qaytaradi — I-W401 kuzatuvi uchun. */
+/** Sahifa "topilmadi" holatini beradi (scope). S-W4-02/I-W401 yopildi: scope tekshiruvi oqimdan oldin — FAQAT HTTP 404. */
 export async function expectNotFound(page: Page, path: string): Promise<number> {
   const res = await page.goto(path, { waitUntil: "domcontentloaded" });
   expect(res, path).not.toBeNull();
-  const status = res!.status();
-  if (status === 404) return status;
-  expect(status, `${path} status`).toBe(200);
-  const html = await res!.text();
-  expect(html.includes(NOT_FOUND_MARK), `${path}: notFound() belgisi yo'q — scope buzilgan bo'lishi mumkin`).toBe(true);
-  return status;
+  expect(res!.status(), `${path} status (scope → 404)`).toBe(404);
+  return 404;
 }
 
 /** Sidebar menyusidagi barcha ichki havolalar (takrorsiz). */

@@ -1,4 +1,4 @@
-import { EmptyState, formatNumber, formatPercent, LinkTabs, PageHeader, StatCard, StatGrid } from "@/components/ui";
+import { ButtonLink, EmptyState, formatNumber, formatPercent, LinkTabs, PageHeader, StatCard, StatGrid } from "@/components/ui";
 import type { Loaded } from "@/components/dashboard/load.server";
 import { reasonText } from "@/components/dashboard/NotSynced";
 import { DataMeta } from "@/components/dashboard/PageBits";
@@ -26,6 +26,7 @@ export function VisitsView({
   sp,
   path,
   tutorMode,
+  canCreate = false,
 }: {
   res: Loaded<VisitsResult>;
   /** Tyutor talabalari kesimi: admin — drawer (`?tutor=`), tyutor — "Talabalarim" ko'rinishi. */
@@ -33,6 +34,8 @@ export function VisitsView({
   sp: SearchParams;
   path: string;
   tutorMode: boolean;
+  /** `visits.create` (tyutor): "Tashrif qo'shish" tugmasi (I-QZ04). */
+  canCreate?: boolean;
 }) {
   const title = tutorMode ? "Tashriflarim" : "Tashriflar";
   if (!res.ok) {
@@ -90,7 +93,16 @@ export function VisitsView({
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={title} description="Uyga, TTJ va ijaraga tashriflar, qamrov va tashrif etilmagan talabalar (ERP yozuvlari)." meta={<DataMeta asOf={res.asOf} />} tabs={tabs} />
+      <PageHeader title={title} description="Uyga, TTJ va ijaraga tashriflar, qamrov va tashrif etilmagan talabalar (ERP yozuvlari)." meta={<DataMeta asOf={res.asOf} />}
+        actions={
+          canCreate ? (
+            <ButtonLink href="/visits/new" variant="primary" size="sm" iconLeft="plus">
+              Tashrif qo&apos;shish
+            </ButtonLink>
+          ) : undefined
+        }
+        tabs={tabs}
+      />
 
       <StatGrid>
         <StatCard label="Jami tashriflar" value={formatNumber(d.summary.visits)} unit={d.periodSelected ? "tanlangan davrda" : "o'quv yili boshidan"} icon="mapPin" />
@@ -126,7 +138,7 @@ export function VisitsView({
         ) : d.view === "by-tutor" && d.byTutor ? (
           <VisitsByTutorTable rows={d.byTutor.items} sort={d.sort} filtered={d.filtered} activeTutorId={typeof sp.tutor === "string" ? sp.tutor : undefined} />
         ) : d.all ? (
-          <VisitsTable rows={d.all.items} sort={d.sort} filtered={d.filtered} showTutor={!tutorMode} />
+          <VisitsTable rows={d.all.items} sort={d.sort} filtered={d.filtered} showTutor={!tutorMode} canCreate={canCreate} />
         ) : null}
         {paged && paged.total > 0 ? <Pagination path={path} sp={sp} page={paged.page} size={paged.size} total={paged.total} /> : null}
       </div>

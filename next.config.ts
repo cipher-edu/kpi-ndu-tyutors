@@ -1,20 +1,20 @@
 import type { NextConfig } from "next";
-
-const isProd = process.env.NODE_ENV === "production";
-const securityHeaders = [
-  { key: "X-Frame-Options", value: "DENY" },
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self), payment=(), usb=()" },
-  ...(isProd ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
-];
+// W4 (S-W4-03 qoldig'i): xavfsizlik sarlavhalari YAGONA manbadan — middleware bilan bir xil qiymatlar.
+// CSP bu yerda YO'Q: nonce har so'rovga xos, faqat `src/middleware.ts` qo'yadi (S-W4-01).
+import { staticSecurityHeaders } from "./src/server/security/headers";
 
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  experimental: {
+    // S-W4-04: middleware bor bo'lgani uchun Next so'rov tanasini shu hajmgacha buferlaydi va ORTIG'INI JIM KESADI (standart 10 MiB).
+    // Dalil fayli 10 MiB (`UPLOAD_MAX_BYTES`) + multipart sarlavhalari undan katta → kesilgan tana 400 berardi. 11 MiB:
+    // chegara (`uploadMaxBytes() + MULTIPART_OVERHEAD`) route'da 413 bilan ishlaydi; nginx `client_max_body_size 12m`.
+    middlewareClientMaxBodySize: 11 * 1024 * 1024,
+  },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [{ source: "/:path*", headers: staticSecurityHeaders(process.env.NODE_ENV === "production") }];
   },
 };
 

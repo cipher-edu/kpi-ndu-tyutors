@@ -53,7 +53,7 @@ export function RatingTab({ d, sp, path, canSync }: { d: DashboardRatingDto; sp:
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <ChartPanel title="GPA taqsimoti (0,1 qadam)" source={d.source === "student_gpa" ? "HEMIS student-gpa-list" : "HEMIS student-list · avg_gpa"}>
+        <ChartPanel title="GPA taqsimoti (0,1 qadam)" source={d.source === "student_gpa" ? "HEMIS student-gpa-list" : "HEMIS student-list · GPA"}>
           <BarList data={d.histogram.map((h) => ({ key: String(h.from), label: formatScore(h.from), value: h.count }))} />
         </ChartPanel>
         <ChartPanel

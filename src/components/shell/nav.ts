@@ -65,6 +65,8 @@ export const NAV: readonly NavGroupDef[] = [
     items: [
       { id: "kpi-my", label: "kpiMy", href: "/kpi/my", icon: "fileText", perm: "kpi.evidence.manage_own" },
       { id: "kpi-review", label: "kpiReview", href: "/kpi/review", icon: "clipboardCheck", perm: "kpi.evidence.review", flagFor: { dean: "kpi.dean_precheck" } },
+      // I-QZ05: flaglar sahifasi (taklif — komissiya/dekan S, tasdiq — rais); dekanda `/kpi/review` flag o'chiq bo'lsa ham kirish yo'li bo'lsin.
+      { id: "kpi-flags", label: "kpiFlags", href: "/kpi/review/flags", icon: "shield", perm: ["kpi.flags.propose", "kpi.flags.confirm"] },
       { id: "kpi-results", label: "kpiResults", href: "/kpi/results", icon: "star", perm: "kpi.read", roles: STAFF },
       { id: "kpi-rating", label: "kpiRating", href: "/kpi/rating", icon: "barChart", perm: "kpi.rating.read", flagFor: { tutor: "rating.visible_to_tutors" } },
       { id: "kpi-incentives", label: "kpiIncentives", href: "/kpi/incentives", icon: "gift", perm: "kpi.incentives.read", roles: STAFF },

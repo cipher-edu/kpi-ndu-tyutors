@@ -43,3 +43,16 @@ describe("NAV ↔ sahifalar (I-QW01)", () => {
     expect(hrefs).toContain("/dashboard/overview");
   });
 });
+
+describe("I-QZ05: modifikator flaglari menyuda", () => {
+  it("dekan (kpi.flags.propose S) — flaglar bandi ko'rinadi, tyutor — yo'q", async () => {
+    const { accessFor } = await import("@/server/rbac");
+    const ids = (role: Role) =>
+      buildNav(NAV, { grants: [{ role }], allows: (r, p) => accessFor(r, p) !== null, flags: {}, locale: "uz" })
+        .flatMap((g) => g.items)
+        .map((i) => i.id);
+    expect(ids("dean")).toContain("kpi-flags");
+    expect(ids("commission_chair")).toContain("kpi-flags");
+    expect(ids("tutor")).not.toContain("kpi-flags");
+  });
+});

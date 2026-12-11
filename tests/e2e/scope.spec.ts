@@ -25,6 +25,19 @@ test("tyutor: o'z talabasi ochiladi, begona talaba → 404", async ({ page, cont
   expect([403, 404]).toContain((await context.request.get(`${BASE}/api/v1/tutors/${data.tutorB.id}`, { timeout: API_TIMEOUT })).status());
 });
 
+// S-W4-02 / I-W401: scope tekshiruvi [id] layout'ida (oqimdan oldin) → aniq HTTP 404. Talaba kartochkasi (scope ichida)
+// ochilmaydi — u HEMIS attendance-list'ga so'rov yuboradi.
+test("S-W4-02: begona talaba/tyutor sahifasi HTTP 404 (dekan, tyutor)", async ({ page, context, data }) => {
+  await loginAs(context, { role: "dean", faculty: data.facultyA });
+  await openOk(page, `/tutors/${data.tutorA.id}`);
+  expect(await expectNotFound(page, `/tutors/${data.tutorB.id}`)).toBe(404);
+  expect(await expectNotFound(page, `/students/${data.studentB.id}`)).toBe(404);
+  expect(await expectNotFound(page, "/students/not-a-uuid")).toBe(404);
+  expect(await expectNotFound(page, "/tutors/00000000-0000-4000-8000-000000000000")).toBe(404);
+  await loginAs(context, { role: "tutor", tutor: data.tutorA.id });
+  expect(await expectNotFound(page, `/students/${data.studentB.id}`)).toBe(404);
+});
+
 test("sessiyasiz: sahifa → login, API → 401; begona Origin bilan mutatsiya → 403", async ({ playwright }) => {
   const anon = await playwright.request.newContext({ baseURL: BASE, maxRedirects: 0, timeout: API_TIMEOUT });
   const r = await anon.get("/students");

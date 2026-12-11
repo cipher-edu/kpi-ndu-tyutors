@@ -41,6 +41,14 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
               : "Dalillarni baholash huquqi faqat komissiya a'zolari, komissiya raisi, rahbariyat (656-son buyruq, 3-blok) va profilaktika inspektorida bor."
           }
         />
+        {hasPermission(ctx, "kpi.flags.propose") || hasPermission(ctx, "kpi.flags.confirm") ? (
+          <p className="m-0 text-center text-sm text-muted">
+            Modifikator flagini taklif qilish mumkin:{" "}
+            <Link href="/kpi/review/flags" className="font-medium text-link hover:underline">
+              Modifikator flaglari →
+            </Link>
+          </p>
+        ) : null}
       </div>
     );
   }

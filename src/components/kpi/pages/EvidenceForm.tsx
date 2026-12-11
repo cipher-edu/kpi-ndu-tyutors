@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Alert, Badge, Button, formatDateTime, formatNumber, Textarea, Input, cn } from "@/components/ui";
+import { Alert, Badge, Button, formatDateTime, formatFileSize, formatNumber, Textarea, Input, cn } from "@/components/ui";
 import type { ActionState } from "@/app/(app)/kpi/my/actions";
 import type { SubmissionDto } from "@/server/kpi/submissions";
 
@@ -179,7 +179,7 @@ export function EvidenceForm({
                   {f.fileName}
                 </a>
                 <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
-                  {f.fileSize ? `${formatNumber(Math.round(f.fileSize / 1024))} KB` : null}
+                  {f.fileSize ? formatFileSize(f.fileSize) : null}
                   {f.scan === "infected" ? <Badge tone="danger" size="sm">Xavfli</Badge> : null}
                   {canEdit && f.fileId ? (
                     <Button type="button" size="xs" variant="danger-ghost" iconLeft="trash" onClick={() => removeFile(f.fileId!)}>

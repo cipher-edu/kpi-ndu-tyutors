@@ -284,6 +284,24 @@ export async function getTutor(actor: Actor, id: string, perm: Permission = "tut
   return toDto(row as Row);
 }
 
+const STRICT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * S-W4-02 / I-W401: yengil scope tekshiruvi (`getTutor` bilan bir xil shart, og'ir ustunlarsiz) — `/tutors/[id]/layout.tsx`
+ * uni oqimdan OLDIN chaqiradi, shunda begona/mavjud bo'lmagan tyutor sahifasi HTTP 404 bilan qaytadi.
+ */
+export async function tutorVisible(actor: Actor, id: string, perm: Permission = "tutors.read"): Promise<boolean> {
+  requirePermission(actor, perm);
+  if (!STRICT_UUID.test(id)) return false;
+  const [row] = await db
+    .select({ id: tutors.id })
+    .from(tutors)
+    .innerJoin(employees, eq(employees.id, tutors.employeeId))
+    .where(and(eq(tutors.id, id), tutorScopeWhere(actor, perm)))
+    .limit(1);
+  return !!row;
+}
+
 export async function listTutorGroups(actor: Actor, tutorId: string) {
   const t = await getTutor(actor, tutorId);
   const rows = await db

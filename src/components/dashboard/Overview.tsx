@@ -144,7 +144,7 @@ export function OverviewTab({ o, canSync }: { o: OverviewDto | null; canSync: bo
         <ChartPanel title="Ijtimoiy toifa" source="HEMIS student-list · socialCategory">
           <ShareBar label="Ijtimoiy toifa" data={o.social} />
         </ChartPanel>
-        <ChartPanel title="GPA oraliqlari (5 ballik)" source="HEMIS student-list · avg_gpa">
+        <ChartPanel title="GPA oraliqlari (5 ballik)" source="HEMIS student-list · GPA">
           <ShareBar label="GPA oraliqlari" data={o.gpaBands} />
         </ChartPanel>
       </div>

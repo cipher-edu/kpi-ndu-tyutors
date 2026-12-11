@@ -119,6 +119,45 @@ export async function readBytesLimited(req: Request, max: number): Promise<Uint8
   return buf;
 }
 
+/** Multipart sarlavha/chegaralar uchun zaxira (fayl hajmi chegarasidan tashqari). */
+export const MULTIPART_OVERHEAD = 64 * 1024;
+
+/**
+ * S-W4-04: multipart tanani hajm chegarasi bilan o'qiydi — `formData()` butun tanani buferlashidan OLDIN.
+ * 1) `Content-Length` > `maxBytes` → darhol 413 (tana o'qilmaydi); 2) sarlavhasiz/yolg'on (chunked) tana — oqim sanagichi
+ * `maxBytes` dan oshishi bilan uziladi → 413. `maxBytes` — butun tana (fayl chegarasi + `MULTIPART_OVERHEAD`).
+ */
+export async function readFormDataLimited(req: Request, maxBytes: number): Promise<FormData> {
+  const ct = req.headers.get("content-type") ?? "";
+  if (!/^multipart\/form-data\b/i.test(ct)) throw new UnsupportedMediaTypeError("multipart/form-data kutilgan");
+  const declared = Number(req.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await req.body?.cancel().catch(() => {});
+    throw new PayloadTooLargeError();
+  }
+  if (!req.body) throw new ValidationError("So'rov tanasi bo'sh");
+  let total = 0;
+  let tooLarge = false;
+  const limiter = new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, ctl) {
+      total += chunk.byteLength;
+      if (total > maxBytes) {
+        tooLarge = true;
+        ctl.error(new PayloadTooLargeError());
+        return;
+      }
+      ctl.enqueue(chunk);
+    },
+  });
+  try {
+    return await new Response(req.body.pipeThrough(limiter), { headers: { "content-type": ct } }).formData();
+  } catch (e) {
+    if (tooLarge) throw new PayloadTooLargeError();
+    if (e instanceof PayloadTooLargeError) throw e;
+    throw new ValidationError("Multipart tana noto'g'ri");
+  }
+}
+
 /* ───────── Umumiy zod bloklari (§6, §9.1) ───────── */
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
