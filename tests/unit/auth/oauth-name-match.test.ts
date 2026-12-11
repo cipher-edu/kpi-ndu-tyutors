@@ -15,3 +15,10 @@ describe("D-76: OAuth xodim — F.I.O. bo'yicha moslik", () => {
     expect(nameTokens("o‘g‘li")).toEqual([]);
   });
 });
+
+describe("D-76: Tutor API ismi", () => {
+  it("lotin/kirill aralash bo'lmagan oddiy holat", () => {
+    expect(samePerson("RAXIMOV FARRUX AKBARALIYEVICH", "RAXIMOV FARRUX AKBARALIYEVICH")).toBe(true);
+    expect(samePerson("ABDURAIMOV OYBEK ULUG‘BEK O‘G‘LI", "MO‘MINOV ELYOR TO‘RAYEVICH")).toBe(false);
+  });
+});

@@ -27,6 +27,14 @@ export async function runNightly(o: { trigger?: SyncTrigger; signal?: AbortSigna
       if (isPermanentSyncError(e) || code === "RATE_LIMITED") break;
     }
   }
+  // D-76: barcha foydalanuvchi ↔ xodim bog'lanishlarini F.I.O. bo'yicha tekshirish (HEMIS so'rovisiz)
+  try {
+    const { verifyAllUserLinks } = await import("../auth/identity");
+    const v = await verifyAllUserLinks();
+    console.info(JSON.stringify({ level: "info", event: "auth.links_verified", ...v }));
+  } catch (e) {
+    console.warn(JSON.stringify({ level: "warn", event: "auth.links_verify_failed", code: e instanceof Error ? e.name : "error" }));
+  }
   console.info(JSON.stringify({ level: "info", event: "sync.nightly_done", ok: out.filter((r) => r.ok).length, failed: out.filter((r) => !r.ok).map((r) => r.resource) }));
   return out;
 }

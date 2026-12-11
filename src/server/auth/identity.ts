@@ -140,6 +140,47 @@ export async function matchEmployee(tx: Tx, info: OAuthUser): Promise<string | n
   return null;
 }
 
+/**
+ * D-76: foydalanuvchi bog'langan xodim F.I.O.si OAuth ismiga mos kelmasa — to'g'ri xodimga qayta bog'lash
+ * (noto'g'ri tyutor bog'lanishi uziladi, to'g'ri tyutor bo'sh bo'lsa bog'lanadi, tyutor roli aks holda yopiladi, audit).
+ * Har kirishda va tungi tekshiruvda chaqiriladi.
+ */
+export async function relinkIfMismatch(tx: Tx, userId: string, info: Pick<OAuthUser, "id" | "name">, now: Date): Promise<boolean> {
+  const [cur] = await tx
+    .select({ employeeId: users.employeeId, name: employees.fullName })
+    .from(users)
+    .leftJoin(employees, eq(employees.id, users.employeeId))
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (cur?.name && samePerson(info.name, cur.name)) return false;
+  const right = await matchEmployee(tx, info as OAuthUser);
+  if (cur && right === cur.employeeId) return false;
+  await tx.update(tutors).set({ userId: null }).where(eq(tutors.userId, userId));
+  await tx.update(users).set({ employeeId: right }).where(eq(users.id, userId));
+  let tutorLinked = false;
+  if (right) {
+    const t = await tx.update(tutors).set({ userId }).where(and(eq(tutors.employeeId, right), isNull(tutors.userId))).returning({ id: tutors.id });
+    tutorLinked = t.length > 0;
+  }
+  if (!tutorLinked)
+    await tx.update(userRoles).set({ validTo: now }).where(and(eq(userRoles.userId, userId), eq(userRoles.role, "tutor"), eq(userRoles.source, "hemis_tutor"), isNull(userRoles.validTo)));
+  await tx.execute(sql`insert into audit_log (actor_label, action, entity, entity_id, after) values ('system:D-76', 'auth.employee_relinked', 'user', ${userId}, ${JSON.stringify({ fromEmployee: cur?.employeeId ?? null, toEmployee: right, tutorLinked })}::jsonb)`);
+  console.warn(JSON.stringify({ level: "warn", event: "auth.employee_relinked", tutorLinked, matched: !!right }));
+  return true;
+}
+
+/** D-76: tungi tekshiruv — HEMIS orqali kirgan barcha foydalanuvchilar bog'lanishi F.I.O. bo'yicha to'g'rimi. */
+export async function verifyAllUserLinks(now = new Date()): Promise<{ checked: number; relinked: number }> {
+  const rows = await db
+    .select({ id: users.id, name: users.name, ext: userIdentities.externalId })
+    .from(users)
+    .innerJoin(userIdentities, and(eq(userIdentities.userId, users.id), eq(userIdentities.provider, "oauth_employee")))
+    .where(sql`${users.login} not like 'dev:%'`);
+  let relinked = 0;
+  for (const r of rows) if (await db.transaction((tx) => relinkIfMismatch(tx, r.id, { id: Number(r.ext), name: r.name }, now))) relinked++;
+  return { checked: rows.length, relinked };
+}
+
 /** OAuth xodim portali. Avtomatik rol YO'Q (D-08) — yangi foydalanuvchi `pending`. */
 export async function linkOAuthEmployee(info: OAuthUser, now = new Date()): Promise<LinkResult> {
   const externalId = String(info.id);
@@ -150,6 +191,7 @@ export async function linkOAuthEmployee(info: OAuthUser, now = new Date()): Prom
     if (found) {
       if (found.status === "blocked") return { kind: "blocked", userId: found.userId };
       await touchProfile(tx, found.userId, "oauth_employee", externalId, profile, now);
+      await relinkIfMismatch(tx, found.userId, info, now);
       res = { kind: "ok", userId: found.userId, status: found.status, created: false, roleChanged: false };
     } else {
       // D-76: OAuth `id` — HEMIS FOYDALANUVCHI hisobi id'si, xodim (employee-list) id'si EMAS (tasodifan boshqa xodimga
@@ -204,7 +246,12 @@ export async function linkTutor(profile: TutorProfile, login: string, now = new 
       .from(tutors)
       .where(eq(tutors.hemisTutorId, profile.tutor.id))
       .limit(2);
-    const tutorRow = trow.length === 1 ? trow[0] : null;
+    let tutorRow = trow.length === 1 ? trow[0] : null;
+    if (tutorRow) {
+      // D-76: Tutor API tutor.id ↔ tutors.hemis_tutor_id moslikni F.I.O. bilan tasdiqlash
+      const [emp] = await tx.select({ name: employees.fullName }).from(employees).where(eq(employees.id, tutorRow.employeeId)).limit(1);
+      if (!emp || !samePerson(profile.tutor.full_name, emp.name)) tutorRow = null;
+    }
     if (found) {
       if (found.status === "blocked") return { kind: "blocked", userId: found.userId };
       await touchProfile(tx, found.userId, "tutor_api", externalId, p, now);
