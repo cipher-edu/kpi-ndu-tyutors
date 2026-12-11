@@ -2,7 +2,8 @@
  * DEV-ONLY (K1): brauzer sinovidan keyin dev tyutor (faqat `users.login like 'dev:%'` ga bog'langan tyutor) KPI sinov ma'lumotlarini
  * ko'rish va o'chirish — real tyutorlar natijasiga ta'sir qolmasligi uchun.
  *   GET  ?tutor=<id>                                → hisoblar (dalil, flag, natija, fayl)
- *   POST ?cleanup=<id>&since=<ISO>&periods=<id,id>  → `since` dan keyin yaratilgan dalil/flag/fayl, ERP tashriflari (I-QZ04 sinovi) + shu davrlardagi tyutor natijasi
+ *   POST ?cleanup=<id>&since=<ISO>&periods=<id,id>  → `since` dan keyin yaratilgan dalil/flag/fayl, ERP tashriflari va ularning fayllari
+ *                                                     (I-QZ04/I-QZ10 sinovi) + shu davrlardagi tyutor natijasi
  * Himoya: NODE_ENV=development + DEV_INPROC_SYNC=true + `x-dev-token` (timing-safe). Prod'da 404.
  */
 import "server-only";
@@ -39,6 +40,7 @@ async function summary(tutorId: string) {
     results: await rows(sql`select p.name period, r.score_a::float a, r.category_code from kpi_results r join kpi_periods p on p.id = r.period_id where r.tutor_id = ${tutorId}`),
     scores: await rows(sql`select count(*)::int n from kpi_scores where tutor_id = ${tutorId}`),
     visits: await rows(sql`select count(*)::int n, count(*) filter (where deleted_at is null)::int active from visits where tutor_id = ${tutorId} and source = 'erp'`),
+    visitFiles: await rows(sql`select count(*)::int n from visit_files vf join visits v on v.id = vf.visit_id where v.tutor_id = ${tutorId}`),
     periodResults: await rows(sql`select p.name period, count(r.*)::int n from kpi_periods p left join kpi_results r on r.period_id = p.id where p.deleted_at is null group by p.name, p.starts_on order by p.starts_on`),
   };
 }
@@ -60,7 +62,13 @@ export async function POST(req: Request) {
   if (!(await devTutor(id))) return NextResponse.json({ error: "not_dev_tutor" }, { status: 403 });
   const fileRows = await rows<{ id: string; storage_key: string }>(
     sql`select f.id, f.storage_key from files f join kpi_evidence_items i on i.file_id = f.id join kpi_submissions s on s.id = i.submission_id
-        where s.tutor_id = ${id} and s.created_at >= ${since}::timestamptz`,
+        where s.tutor_id = ${id} and s.created_at >= ${since}::timestamptz
+        union
+        select f.id, f.storage_key from files f join visit_files vf on vf.file_id = f.id join visits v on v.id = vf.visit_id
+        where v.tutor_id = ${id} and v.source = 'erp' and v.created_at >= ${since}::timestamptz
+        union
+        select f.id, f.storage_key from files f where f.storage_key like 'visits/%' and f.deleted_at is not null and f.created_at >= ${since}::timestamptz
+          and f.uploaded_by = (select user_id from tutors where id = ${id})`,
   );
   const subs = await rows<{ id: string }>(sql`delete from kpi_submissions where tutor_id = ${id} and created_at >= ${since}::timestamptz returning id`);
   const flags = await rows<{ id: string }>(sql`delete from kpi_flags where tutor_id = ${id} and created_at >= ${since}::timestamptz returning id`);
@@ -68,7 +76,7 @@ export async function POST(req: Request) {
   let removedFiles = 0;
   const dir = path.resolve(process.cwd(), process.env.UPLOAD_DIR?.trim() || ".data/uploads");
   for (const f of fileRows) {
-    const still = await rows(sql`select 1 from kpi_evidence_items where file_id = ${f.id} limit 1`);
+    const still = await rows(sql`select 1 from kpi_evidence_items where file_id = ${f.id} union all select 1 from visit_files where file_id = ${f.id} limit 1`);
     if (still.length) continue;
     await db.execute(sql`delete from files where id = ${f.id}`);
     const full = path.join(dir, f.storage_key);

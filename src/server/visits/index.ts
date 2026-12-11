@@ -15,7 +15,17 @@ export {
   VISIT_LIST_OPTIONS,
   VISITS_BY_TUTOR_OPTIONS,
   VISIT_EDIT_WINDOW_MS,
+  VISIT_EDIT_EXPIRED,
+  createVisitIdempotent,
+  getVisit,
+  livingOptions,
+  LivingCheckInput,
+  DeleteReason,
+  visitFarKm,
+  type LivingOptions,
+  type VisitDetail,
   type VisitDto,
   type VisitsByTutorRow,
 } from "./service";
 export { tutorStudentVisits, STUDENT_VISIT_STATUSES, type StudentVisitStatus, type StudentVisitInfo, type TutorStudentVisitRow, type TutorStudentVisits } from "./students";
+export { listVisitFiles, uploadVisitFile, deleteVisitFile, readVisitFile, isVisitFileKind, VISIT_FILE_LIMITS, VISIT_FILE_WINDOW_MS, type VisitFileDto, type VisitFilesView } from "./files";

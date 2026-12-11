@@ -247,7 +247,7 @@ export async function POST(req: Request) {
     const m = await import("@/server/kpi/manage/models");
     const ctx = { userId: uid, tutorId: null, grants: [{ role: "superadmin", scopeKind: "global", facultyId: null }] } as unknown as Parameters<typeof m.createAModel>[0];
     const existing = (await db.execute(sql`select m.id model_id, v.id version_id, v.status from kpi_models m join kpi_model_versions v on v.model_id = m.id where m.code = 'otfiv501' order by v.version_no desc limit 1`)) as unknown as { rows: { model_id: string; version_id: string; status: string }[] };
-    let ids = existing.rows[0] ? { modelId: existing.rows[0].model_id, versionId: existing.rows[0].version_id } : await m.createAModel(ctx, "otfiv501");
+    const ids = existing.rows[0] ? { modelId: existing.rows[0].model_id, versionId: existing.rows[0].version_id } : await m.createAModel(ctx, "otfiv501");
     if (!existing.rows[0] || existing.rows[0].status === "draft") await m.publishVersion(ctx, ids.versionId, { docNumber: "501", docDate: "2025-12-10" });
     await m.activateModel(ctx, ids.modelId);
     const chk = (await db.execute(sql`select m.is_active, v.status, v.approval_doc_number, v.approval_doc_date, v.total_max, (select count(*)::int from kpi_criteria c join kpi_blocks b on b.id = c.block_id where b.version_id = v.id) criteria, (select sum(b.max_score) from kpi_blocks b where b.version_id = v.id) blocks_sum from kpi_models m join kpi_model_versions v on v.model_id = m.id where m.id = ${ids.modelId} order by v.version_no desc limit 1`)) as unknown as { rows: unknown[] };

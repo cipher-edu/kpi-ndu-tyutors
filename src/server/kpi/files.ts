@@ -71,19 +71,28 @@ export async function uploadEvidenceFile(actor: Actor, submissionId: string, fil
   const buf = new Uint8Array(await file.arrayBuffer());
   const mime = sniffMime(buf, file.name);
   if (!mime) throw new UnsupportedMediaTypeError("Fayl turi qo'llab-quvvatlanmaydi (PDF, JPG, PNG, WebP, DOCX, XLSX)");
+  const f = await storeFile(actor, buf, file.name, mime, "kpi");
+  await db.insert(kpiEvidenceItems).values({ submissionId: sub.id, kind: "file", fileId: f.id });
+  await audit(actor, { action: "kpi.submission.file_add", entity: "kpi_submission", entityId: sub.id, after: { fileId: f.id, mime, size: buf.length } }, meta);
+  return f;
+}
+
+/**
+ * Umumiy saqlash (KPI dalili, tashrif fayllari — D-94): `UPLOAD_DIR/<prefix>/<uuid>` (0600), sha256, `files` qatori.
+ * `duplicate` — xuddi shu sha256 boshqa foydalanuvchida bor (`evidence_duplicate_file` signali). Tekshiruvlar (hajm, tur, scope) — chaqiruvchida.
+ */
+export async function storeFile(actor: Actor, buf: Uint8Array, originalName: string, mime: string, prefix: "kpi" | "visits"): Promise<UploadResult> {
   const sha256 = createHash("sha256").update(buf).digest("hex");
   const [dup] = await db.select({ n: count() }).from(files).where(and(eq(files.sha256, sha256), isNull(files.deletedAt), ne(files.uploadedBy, actor.userId)));
-  const key = `kpi/${randomUUID()}`;
+  const key = `${prefix}/${randomUUID()}`;
   const full = path.join(uploadDir(), key);
   await mkdir(path.dirname(full), { recursive: true });
   await writeFile(full, buf, { mode: 0o600 });
-  const name = safeName(file.name);
+  const name = safeName(originalName);
   const [f] = await db
     .insert(files)
     .values({ storageKey: key, originalName: name, mime, sizeBytes: buf.length, sha256, scanStatus: "skipped", uploadedBy: actor.userId })
     .returning({ id: files.id });
-  await db.insert(kpiEvidenceItems).values({ submissionId: sub.id, kind: "file", fileId: f.id });
-  await audit(actor, { action: "kpi.submission.file_add", entity: "kpi_submission", entityId: sub.id, after: { fileId: f.id, mime, size: buf.length } }, meta);
   return { id: f.id, name, size: buf.length, mime, duplicate: (dup?.n ?? 0) > 0 };
 }
 

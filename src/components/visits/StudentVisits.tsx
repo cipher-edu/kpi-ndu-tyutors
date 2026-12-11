@@ -13,7 +13,8 @@ import type { StudentShow, StudentVisitsPanelData } from "./data.server";
  *  - "Etilmagan" — umuman oxirgi tashrif (bo'lsa) va undan beri o'tgan kunlar; hech qachon bo'lmagan → "Hech qachon".
  */
 
-export const KIND_LABEL: Record<string, string> = { home: "Uyiga", dorm: "TTJ (yotoqxona)", rent: "Ijara", online: "Onlayn", other: "Boshqa" };
+import { KIND_LABEL } from "./labels";
+export { KIND_LABEL };
 
 const SHOW_ITEMS: { id: StudentShow; label: string }[] = [
   { id: "all", label: "Hammasi" },

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { buttonClasses, Icon } from "@/components/ui";
 import { homePathFor, LogoutButton } from "@/components/shell";
@@ -79,9 +80,9 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
               HEMIS ID&apos;ingizni ayting (HEMIS profilingizda ko&apos;rsatilgan).
             </p>
             <div className="mt-6">
-              <a href="/login" className={buttonClasses({ variant: "primary" })}>
+              <Link href="/login" className={buttonClasses({ variant: "primary" })}>
                 Kirish sahifasiga qaytish
-              </a>
+              </Link>
             </div>
           </>
         ) : null}
@@ -94,9 +95,9 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
               {s ? (
                 <LogoutButton className={logoutCls}>Chiqish</LogoutButton>
               ) : (
-                <a href="/login" className={logoutCls}>
+                <Link href="/login" className={logoutCls}>
                   Kirish sahifasiga qaytish
-                </a>
+                </Link>
               )}
             </div>
           </>

@@ -141,10 +141,13 @@ describe("visits", () => {
     await expect(patchVisit(other, visitId, { version: 2, note: "x" }, {}, now)).rejects.toMatchObject({ code: "NOT_FOUND" });
     const later = new Date(Date.now() + 25 * 3600_000);
     await expect(patchVisit(actors.tutor, visitId, { version: 2, note: "x" }, {}, later)).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(deleteVisit(actors.tutor, visitId, undefined, {}, now)).rejects.toMatchObject({ code: "VALIDATION" });
-    await deleteVisit(actors.tutor, visitId, 2, {}, now);
+    await expect(deleteVisit(actors.tutor, visitId, undefined, "Xato kiritilgan", {}, now)).rejects.toMatchObject({ code: "VALIDATION" });
+    // D-94: sabab majburiy
+    await expect(deleteVisit(actors.tutor, visitId, 2, "", {}, now)).rejects.toMatchObject({ code: "VALIDATION", fields: { reason: expect.any(String) } });
+    await deleteVisit(actors.tutor, visitId, 2, "Xato talabaga kiritilgan", {}, now);
     const [row] = await db.select().from(visits).where(eq(visits.id, visitId));
     expect(row.deletedAt).not.toBeNull();
+    expect(row.deletedReason).toBe("Xato talabaga kiritilgan");
     expect((await listVisits(actors.admin, q(VISIT_LIST_OPTIONS), WINDOW)).total).toBe(0);
     expect(await auditCount("visit.delete")).toBe(1);
   });

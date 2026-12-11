@@ -7,11 +7,12 @@ import "server-only";
 import { and, asc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../db/client";
-import { departments, groups } from "../../db/schema/org";
+import { classifiers, departments, groups } from "../../db/schema/org";
+import { appSettings } from "../../db/schema/settings";
 import { employees, tutors } from "../../db/schema/people";
 import { students } from "../../db/schema/students";
-import { VISIT_KINDS, visits } from "../../db/schema/visits";
-import { ForbiddenError, NotFoundError, ValidationError } from "../http/errors";
+import { VISIT_KINDS, visits, type VisitLivingCheck } from "../../db/schema/visits";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../http/errors";
 import { assertVersion } from "../http/lock";
 import { offsetOf, parseSort, type ListQuery, type ListQueryOptions } from "../http/query";
 import { academicYearStart, assertUuid, audit, type Actor, type RequestMeta } from "../http/service";
@@ -83,6 +84,11 @@ const cols = {
   editable: visits.editable,
   version: visits.version,
   createdAt: visits.createdAt,
+  livingCheck: visits.livingCheck,
+  studentGeoLat: students.geoLat,
+  studentGeoLng: students.geoLng,
+  photoCount: sql<number>`(select count(*)::int from visit_files vf join files f on f.id = vf.file_id and f.deleted_at is null where vf.visit_id = ${visits.id} and vf.kind = 'photo')`,
+  actCount: sql<number>`(select count(*)::int from visit_files vf join files f on f.id = vf.file_id and f.deleted_at is null where vf.visit_id = ${visits.id} and vf.kind = 'act')`,
 };
 
 export type VisitDto = {
@@ -103,12 +109,52 @@ export type VisitDto = {
   canEdit: boolean;
   version: number;
   createdAt: string;
+  /** D-94: yashash joyi tekshiruvi (kodlar; nomlar — `getVisit`). */
+  livingCheck: VisitLivingCheck | null;
+  photoCount: number;
+  actCount: number;
+  /**
+   * Tashrif nuqtasidan talabaning HEMIS manzil nuqtasigacha (2 xonaga yaxlitlangan, D-63) masofa, km (1 xona); biror nuqta yo'q → null.
+   * `far` — `app_settings.visits.far_km` (standart 3) dan uzoq.
+   */
+  distanceKm: number | null;
+  far: boolean;
 };
 
 type Row = { [K in keyof typeof cols]: unknown };
 
-function toDto(r: Row, actor: Actor, now = new Date()): VisitDto {
+/** D-94: "uzoq" chegarasi (`app_settings.visits.far_km`, standart 3 km). */
+export const VISIT_FAR_KM_DEFAULT = 3;
+let farCache: { v: number; at: number } | null = null;
+export async function visitFarKm(): Promise<number> {
+  if (farCache && Date.now() - farCache.at < 60_000) return farCache.v;
+  let v = VISIT_FAR_KM_DEFAULT;
+  try {
+    const [r] = await db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, "visits.far_km")).limit(1);
+    const raw = typeof r?.value === "number" ? r.value : Number((r?.value as { km?: unknown } | undefined)?.km);
+    if (Number.isFinite(raw) && raw > 0 && raw <= 100) v = raw;
+  } catch {
+    /* jadval yo'q — standart */
+  }
+  farCache = { v, at: Date.now() };
+  return v;
+}
+
+/** Haversine, km. */
+export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const R = 6371;
+  const rad = (x: number) => (x * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat);
+  const dLng = rad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+function toDto(r: Row, actor: Actor, now = new Date(), farKm = VISIT_FAR_KM_DEFAULT): VisitDto {
   const created = r.createdAt as Date;
+  const vg = r.geoLat !== null && r.geoLng !== null ? { lat: Number(r.geoLat), lng: Number(r.geoLng) } : null;
+  const sg = r.studentGeoLat != null && r.studentGeoLng != null ? { lat: Number(r.studentGeoLat), lng: Number(r.studentGeoLng) } : null;
+  const dist = vg && sg ? Math.round(distanceKm(vg, sg) * 10) / 10 : null;
   return {
     id: r.id as string,
     tutorId: r.tutorId as string,
@@ -126,6 +172,11 @@ function toDto(r: Row, actor: Actor, now = new Date()): VisitDto {
     canEdit: r.editable === true && r.source === "erp" && actor.tutorId === r.tutorId && now.getTime() - created.getTime() <= VISIT_EDIT_WINDOW_MS,
     version: r.version as number,
     createdAt: created.toISOString(),
+    livingCheck: (r.livingCheck as VisitLivingCheck | null) ?? null,
+    photoCount: Number(r.photoCount ?? 0),
+    actCount: Number(r.actCount ?? 0),
+    distanceKm: dist,
+    far: dist !== null && dist > farKm,
   };
 }
 
@@ -171,7 +222,8 @@ export async function listVisits(actor: Actor, q: ListQuery, window: { from: Dat
       .where(where),
   ]);
   const now = new Date();
-  return { items: rows.map((r) => toDto(r as Row, actor, now)), total: Number(total) };
+  const farKm = await visitFarKm();
+  return { items: rows.map((r) => toDto(r as Row, actor, now, farKm)), total: Number(total) };
 }
 
 export type VisitsByTutorRow = {
@@ -286,6 +338,28 @@ export async function assignableStudents(actor: Actor): Promise<AssignableStuden
     .orderBy(asc(students.fullName));
   return rows.map((r) => ({ id: r.id, fullName: r.fullName, groupName: r.groupName ?? null, lastVisitAt: r.lastVisitAt ? new Date(r.lastVisitAt).toISOString() : null }));
 }
+const code = z.string().trim().min(1).max(64).nullable().optional();
+/** D-94 `living_check` kiritmasi: `confirmed=false` bo'lsa kamida bitta farq. `before` server tomonida to'ldiriladi. */
+export const LivingCheckInput = z
+  .object({
+    confirmed: z.boolean(),
+    changes: z
+      .object({
+        livingStatus: code,
+        accommodation: code,
+        roommates: z.number().int().min(0).max(50).nullable().optional(),
+        note: z.string().trim().max(300, "Ko'pi bilan 300 belgi").nullable().optional(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .refine((v) => v.confirmed || Object.values(v.changes ?? {}).some((x) => x !== null && x !== undefined && x !== ""), {
+    message: "O'zgargan bo'lsa, kamida bitta yangi qiymatni kiriting",
+    path: ["changes"],
+  });
+export type LivingCheckInput = z.infer<typeof LivingCheckInput>;
+
 export const CreateVisitInput = z
   .object({
     studentId: zId,
@@ -297,6 +371,9 @@ export const CreateVisitInput = z
       .optional(),
     note: text,
     result: text,
+    /** D-94 idempotentlik: UNIQUE(tutor_id, client_request_id); takror → mavjud yozuv (200). */
+    clientRequestId: z.string().uuid().optional(),
+    livingCheck: LivingCheckInput.nullable().optional(),
   })
   .strict();
 export type CreateVisitInput = z.infer<typeof CreateVisitInput>;
@@ -317,20 +394,98 @@ async function loadVisit(actor: Actor, id: string) {
   return row as Row;
 }
 
-export async function createVisit(actor: Actor, input: CreateVisitInput, meta: RequestMeta = {}, now = new Date()): Promise<VisitDto> {
+/** Yashash tekshiruvi uchun HEMIS klassifikatorlari (`h_student_living_status`, `h_accommodation`). */
+export const LIVING_CLASSIFIERS = { livingStatus: "h_student_living_status", accommodation: "h_accommodation" } as const;
+export type LivingOptions = { livingStatus: { code: string; name: string }[]; accommodation: { code: string; name: string }[] };
+
+export async function livingOptions(): Promise<LivingOptions> {
+  const rows = await db
+    .select({ classifier: classifiers.classifier, code: classifiers.code, name: sql<string>`coalesce(${classifiers.name}->>'uz', ${classifiers.code})` })
+    .from(classifiers)
+    .where(inArray(classifiers.classifier, Object.values(LIVING_CLASSIFIERS)))
+    .orderBy(asc(classifiers.code));
+  const pick = (c: string) => rows.filter((r) => r.classifier === c).map((r) => ({ code: r.code, name: r.name }));
+  return { livingStatus: pick(LIVING_CLASSIFIERS.livingStatus), accommodation: pick(LIVING_CLASSIFIERS.accommodation) };
+}
+
+/** Kiritmani tekshiradi (kodlar klassifikatorda bo'lishi shart) va `before` (HEMIS qiymatlari) bilan to'ldiradi. */
+async function buildLivingCheck(input: LivingCheckInput | null | undefined, studentId: string, keepBefore?: VisitLivingCheck["before"]): Promise<VisitLivingCheck | null> {
+  if (!input) return null;
+  const changes = input.confirmed ? undefined : input.changes;
+  if (changes) {
+    const opts = await livingOptions();
+    if (changes.livingStatus && !opts.livingStatus.some((o) => o.code === changes.livingStatus)) throw new ValidationError(undefined, { livingCheck: "Yashash holati noto'g'ri" });
+    if (changes.accommodation && !opts.accommodation.some((o) => o.code === changes.accommodation)) throw new ValidationError(undefined, { livingCheck: "Turar joy turi noto'g'ri" });
+  }
+  let before = keepBefore;
+  if (!before) {
+    const [st] = await db
+      .select({ livingStatus: students.livingStatusCode, accommodation: students.accommodationCode, roommates: students.roommateCount })
+      .from(students)
+      .where(eq(students.id, studentId))
+      .limit(1);
+    before = { livingStatus: st?.livingStatus ?? null, accommodation: st?.accommodation ?? null, roommates: st?.roommates ?? null };
+  }
+  const clean = changes
+    ? Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== null && v !== undefined && v !== ""))
+    : undefined;
+  return { confirmed: input.confirmed, before, ...(clean ? { changes: clean } : {}) };
+}
+
+/** Tashrif tafsiloti (scope ichida) + yashash tekshiruvi nomlari. */
+export type VisitDetail = VisitDto & { living: { label: string; before: string | null; after: string | null }[] };
+
+export async function getVisit(actor: Actor, id: string, now = new Date()): Promise<VisitDetail> {
+  requirePermission(actor, "visits.read");
+  const dto = toDto(await loadVisit(actor, id), actor, now, await visitFarKm());
+  const living: VisitDetail["living"] = [];
+  const lc = dto.livingCheck;
+  if (lc) {
+    const opts = await livingOptions();
+    const nm = (list: { code: string; name: string }[], c: string | null | undefined) => (c ? (list.find((o) => o.code === c)?.name ?? c) : null);
+    const rowsDef: [string, (v: VisitLivingCheck["changes"] | VisitLivingCheck["before"]) => string | null][] = [
+      ["Yashash holati", (v) => nm(opts.livingStatus, v?.livingStatus)],
+      ["Turar joy turi", (v) => nm(opts.accommodation, v?.accommodation)],
+      ["Xonadoshlar soni", (v) => (v?.roommates == null ? null : String(v.roommates))],
+    ];
+    for (const [label, f] of rowsDef) {
+      const after = lc.confirmed ? null : f(lc.changes);
+      living.push({ label, before: f(lc.before), after });
+    }
+  }
+  return { ...dto, living };
+}
+
+/** `createVisit` + takror belgisi (API: yangi → 201, takror → 200). */
+export async function createVisitIdempotent(actor: Actor, input: CreateVisitInput, meta: RequestMeta = {}, now = new Date()): Promise<{ visit: VisitDto; replayed: boolean }> {
   requirePermission(actor, "visits.create");
   if (!actor.tutorId) throw new ForbiddenError("Tashrif faqat tyutor profili bilan kiritiladi");
+  const tutorId = actor.tutorId;
+  const replay = async () => {
+    if (!input.clientRequestId) return null;
+    const [ex] = await db
+      .select({ id: visits.id, deletedAt: visits.deletedAt })
+      .from(visits)
+      .where(and(eq(visits.tutorId, tutorId), eq(visits.clientRequestId, input.clientRequestId)))
+      .limit(1);
+    if (!ex) return null;
+    if (ex.deletedAt) throw new ConflictError("Bu so'rov bilan kiritilgan tashrif o'chirilgan. Formani qayta oching.");
+    return toDto(await loadVisit(actor, ex.id), actor, now, await visitFarKm());
+  };
+  const prev = await replay();
+  if (prev) return { visit: prev, replayed: true };
   const visitedAt = checkVisitedAt(input.visitedAt, now);
   const [assigned] = await db
     .select({ id: students.id })
     .from(students)
-    .where(and(eq(students.id, input.studentId), sql`exists (select 1 from tutor_students ts where ts.student_id = ${students.id} and ts.tutor_id = ${actor.tutorId} and ts.valid_to is null)`))
+    .where(and(eq(students.id, input.studentId), sql`exists (select 1 from tutor_students ts where ts.student_id = ${students.id} and ts.tutor_id = ${tutorId} and ts.valid_to is null)`))
     .limit(1);
   if (!assigned) throw new NotFoundError("Talaba topilmadi yoki sizga biriktirilmagan");
-  const [row] = await db
+  const livingCheck = await buildLivingCheck(input.livingCheck, input.studentId);
+  const rows = await db
     .insert(visits)
     .values({
-      tutorId: actor.tutorId,
+      tutorId,
       studentId: input.studentId,
       visitedAt,
       kind: input.kind,
@@ -340,19 +495,38 @@ export async function createVisit(actor: Actor, input: CreateVisitInput, meta: R
       note: input.note ?? null,
       result: input.result ?? null,
       source: "erp",
+      clientRequestId: input.clientRequestId ?? null,
+      livingCheck,
     })
+    .onConflictDoNothing({ target: [visits.tutorId, visits.clientRequestId] })
     .returning({ id: visits.id });
-  const dto = toDto(await loadVisit(actor, row.id), actor, now);
-  await audit(actor, { action: "visit.create", entity: "visit", entityId: row.id, facultyId: dto.facultyId, after: { studentId: dto.studentId, visitedAt: dto.visitedAt, kind: dto.kind } }, meta);
-  return dto;
+  if (!rows.length) {
+    // Parallel so'rov birinchi bo'lib yozdi (UNIQUE) — o'sha yozuv qaytariladi.
+    const won = await replay();
+    if (won) return { visit: won, replayed: true };
+    throw new ConflictError("Tashrifni saqlab bo'lmadi. Qayta urinib ko'ring.");
+  }
+  const dto = toDto(await loadVisit(actor, rows[0].id), actor, now, await visitFarKm());
+  await audit(
+    actor,
+    { action: "visit.create", entity: "visit", entityId: dto.id, facultyId: dto.facultyId, after: { studentId: dto.studentId, visitedAt: dto.visitedAt, kind: dto.kind, livingCheck: livingCheck ? { confirmed: livingCheck.confirmed } : null } },
+    meta,
+  );
+  return { visit: dto, replayed: false };
 }
 
-function assertEditable(actor: Actor, r: Row, now: Date): void {
+export async function createVisit(actor: Actor, input: CreateVisitInput, meta: RequestMeta = {}, now = new Date()): Promise<VisitDto> {
+  return (await createVisitIdempotent(actor, input, meta, now)).visit;
+}
+
+/** Muallif + `source=erp` + `editable` + 24 soat (fayllar uchun oyna — `windowMs`). */
+export function assertEditable(actor: Actor, r: { tutorId: unknown; source: unknown; editable: unknown; createdAt: unknown }, now: Date, windowMs = VISIT_EDIT_WINDOW_MS): void {
   requirePermission(actor, "visits.create");
   if (r.tutorId !== actor.tutorId) throw new NotFoundError();
   if (r.source !== "erp" || r.editable !== true) throw new ForbiddenError("Bu tashrifni tahrirlab bo'lmaydi");
-  if (now.getTime() - (r.createdAt as Date).getTime() > VISIT_EDIT_WINDOW_MS) throw new ForbiddenError("Tashrif 24 soatdan keyin tahrirlanmaydi");
+  if (now.getTime() - (r.createdAt as Date).getTime() > windowMs) throw new ForbiddenError(VISIT_EDIT_EXPIRED);
 }
+export const VISIT_EDIT_EXPIRED = "Tashrifni faqat 24 soat ichida tahrirlash mumkin";
 
 export const PatchVisitInput = z
   .object({
@@ -361,15 +535,21 @@ export const PatchVisitInput = z
     kind: z.enum(VISIT_KINDS).optional(),
     note: text,
     result: text,
+    livingCheck: LivingCheckInput.nullable().optional(),
   })
   .strict();
 export type PatchVisitInput = z.infer<typeof PatchVisitInput>;
+
+/** Tahrir/o'chirish uchun yuklash (`loadVisit` + scope); sahifa ham shu orqali tekshiradi. */
+export { loadVisit as loadVisitRow };
 
 export async function patchVisit(actor: Actor, id: string, input: PatchVisitInput, meta: RequestMeta = {}, now = new Date()): Promise<VisitDto> {
   const cur = await loadVisit(actor, id);
   assertEditable(actor, cur, now);
   assertVersion(input.version, { version: cur.version as number });
-  const before = toDto(cur, actor, now);
+  const farKm = await visitFarKm();
+  const before = toDto(cur, actor, now, farKm);
+  const livingCheck = input.livingCheck === undefined ? undefined : await buildLivingCheck(input.livingCheck, before.studentId, before.livingCheck?.before);
   const upd = await db
     .update(visits)
     .set({
@@ -377,28 +557,38 @@ export async function patchVisit(actor: Actor, id: string, input: PatchVisitInpu
       kind: input.kind,
       note: input.note === undefined ? undefined : input.note,
       result: input.result === undefined ? undefined : input.result,
+      livingCheck,
       version: sql`${visits.version} + 1`,
       updatedAt: now,
     })
     .where(and(eq(visits.id, before.id), eq(visits.version, before.version)))
     .returning({ id: visits.id });
   if (!upd.length) assertVersion(input.version, { version: before.version + 1 });
-  const after = toDto(await loadVisit(actor, before.id), actor, now);
-  const pick = (v: VisitDto) => ({ visitedAt: v.visitedAt, kind: v.kind, note: v.note, result: v.result });
+  const after = toDto(await loadVisit(actor, before.id), actor, now, farKm);
+  const pick = (v: VisitDto) => ({ visitedAt: v.visitedAt, kind: v.kind, note: v.note, result: v.result, livingCheck: v.livingCheck });
   await audit(actor, { action: "visit.update", entity: "visit", entityId: before.id, facultyId: before.facultyId, before: pick(before), after: pick(after) }, meta);
   return after;
 }
 
-/** Yumshoq o'chirish (`deleted_at`), shartlar tahrir bilan bir xil. */
-export async function deleteVisit(actor: Actor, id: string, version: number | undefined, meta: RequestMeta = {}, now = new Date()): Promise<void> {
+/** D-94: o'chirish sababi majburiy (5–500 belgi). */
+export const DeleteReason = z.string().trim().min(5, "Sababni yozing (kamida 5 belgi)").max(500, "Ko'pi bilan 500 belgi");
+
+/** Yumshoq o'chirish (`deleted_at` + `deleted_reason`), shartlar tahrir bilan bir xil. */
+export async function deleteVisit(actor: Actor, id: string, version: number | undefined, reason: string | null | undefined, meta: RequestMeta = {}, now = new Date()): Promise<void> {
   const cur = await loadVisit(actor, id);
   assertEditable(actor, cur, now);
   assertVersion(version, { version: cur.version as number });
+  const r = DeleteReason.safeParse(reason ?? "");
+  if (!r.success) throw new ValidationError(undefined, { reason: r.error.issues[0]?.message ?? "Sabab majburiy" });
   const del = await db
     .update(visits)
-    .set({ deletedAt: now, version: sql`${visits.version} + 1`, updatedAt: now })
+    .set({ deletedAt: now, deletedReason: r.data, version: sql`${visits.version} + 1`, updatedAt: now })
     .where(and(eq(visits.id, cur.id as string), eq(visits.version, cur.version as number), isNull(visits.deletedAt)))
     .returning({ id: visits.id });
   if (!del.length) assertVersion(version, { version: (cur.version as number) + 1 });
-  await audit(actor, { action: "visit.delete", entity: "visit", entityId: cur.id as string, facultyId: (cur.facultyId as string | null) ?? null }, meta);
+  await audit(
+    actor,
+    { action: "visit.delete", entity: "visit", entityId: cur.id as string, facultyId: (cur.facultyId as string | null) ?? null, before: { studentId: cur.studentId, visitedAt: (cur.visitedAt as Date).toISOString(), kind: cur.kind }, after: { reason: r.data } },
+    meta,
+  );
 }

@@ -134,8 +134,23 @@ export function VisitsTable({
   canCreate?: boolean;
 }) {
   const { update } = useUrlUpdate();
+  const pushColumn: Column<VisitDto> = {
+    id: "push",
+    header: "HEMIS'ga yuborish",
+    cell: (v) =>
+      v.hemisPushStatus ? <StatusPill label={PUSH_LABEL[v.hemisPushStatus] ?? v.hemisPushStatus} tone={v.hemisPushStatus === "sent" ? "success" : v.hemisPushStatus === "failed" ? "danger" : "neutral"} size="sm" /> : "—",
+  };
   const columns: Column<VisitDto>[] = [
-    { id: "visitedAt", header: "Sana, vaqt", sortable: true, cell: (v) => <span className="te-num whitespace-nowrap">{formatDateTime(v.visitedAt)}</span> },
+    {
+      id: "visitedAt",
+      header: "Sana, vaqt",
+      sortable: true,
+      cell: (v) => (
+        <Link href={`/visits/${v.id}`} className="te-num whitespace-nowrap text-fg hover:underline" aria-label={`Tashrif tafsiloti: ${v.studentName}, ${formatDateTime(v.visitedAt)}`}>
+          {formatDateTime(v.visitedAt)}
+        </Link>
+      ),
+    },
     ...(showTutor ? [{ id: "tutorName", header: "Tyutor", sortable: true, truncate: true, cell: (v: VisitDto) => v.tutorName }] : []),
     {
       id: "studentName",
@@ -154,7 +169,11 @@ export function VisitsTable({
       id: "geo",
       header: "Joylashuv",
       cell: (v) =>
-        v.geo ? (
+        v.geo && v.far && v.distanceKm != null ? (
+          <Badge tone="warning" size="sm" icon="alert">
+            {`Uzoq ~${formatNumber(v.distanceKm)} km`}
+          </Badge>
+        ) : v.geo ? (
           <Badge tone="success" size="sm" icon="check">
             Joylashuv bor
           </Badge>
@@ -164,12 +183,37 @@ export function VisitsTable({
           </Badge>
         ),
     },
-    { id: "source", header: "Manba", cell: (v) => (v.source === "hemis" ? "HEMIS" : "ERP") },
     {
-      id: "push",
-      header: "HEMIS'ga yuborish",
+      id: "files",
+      header: "Foto / akt",
       cell: (v) =>
-        v.hemisPushStatus ? <StatusPill label={PUSH_LABEL[v.hemisPushStatus] ?? v.hemisPushStatus} tone={v.hemisPushStatus === "sent" ? "success" : v.hemisPushStatus === "failed" ? "danger" : "neutral"} size="sm" /> : "—",
+        v.photoCount || v.actCount ? <span className="te-num whitespace-nowrap">{[v.photoCount ? `Foto ${formatNumber(v.photoCount)}` : null, v.actCount ? `Akt ${formatNumber(v.actCount)}` : null].filter(Boolean).join(" · ")}</span> : <span className="text-subtle">—</span>,
+    },
+    { id: "source", header: "Manba", cell: (v) => (v.source === "hemis" ? "HEMIS" : "ERP") },
+    // HEMIS push (flag `visits.push_to_hemis`) yoqilmagan — ustun bo'sh bo'lsa joy egallamaydi (Amallar ko'rinadi).
+    ...(rows.some((v) => v.hemisPushStatus) ? [pushColumn] : []),
+    {
+      id: "actions",
+      header: "Amallar",
+      cell: (v) => (
+        <span className="flex items-center gap-1 whitespace-nowrap">
+          {/* Tafsilot — sana katagidagi havola. Tahrir/o'chirish — faqat muallif, 24 soat ichida (`canEdit` serverda hisoblanadi). */}
+          {v.canEdit ? (
+            <>
+              <Link href={`/visits/${v.id}/edit`} className="rounded px-1.5 py-1 text-sm text-link hover:underline" aria-label={`Tahrirlash: ${v.studentName}`}>
+                Tahrirlash
+              </Link>
+              <Link href={`/visits/${v.id}/edit#delete`} className="rounded px-1.5 py-1 text-sm text-danger-fg hover:underline" aria-label={`O'chirish: ${v.studentName}`}>
+                O&apos;chirish
+              </Link>
+            </>
+          ) : (
+            <Link href={`/visits/${v.id}`} className="rounded px-1.5 py-1 text-sm text-link hover:underline">
+              Batafsil
+            </Link>
+          )}
+        </span>
+      ),
     },
   ];
   return (

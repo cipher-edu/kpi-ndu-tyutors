@@ -31,7 +31,7 @@ describe("migratsiya (PGlite)", () => {
     const names = new Set(r.rows.map((x) => x.table_name));
     for (const t of [
       "departments", "groups", "classifiers", "employees", "tutors", "students", "student_profile_ext",
-      "tutor_groups", "tutor_students", "visits", "social_applications", "sync_runs", "sync_cursors",
+      "tutor_groups", "tutor_students", "visits", "visit_files", "social_applications", "sync_runs", "sync_cursors",
       "sync_errors", "sync_conflicts", "metric_defs", "monitoring_snapshots", "anomalies",
       "student_risk_scores", "ai_summaries", "feature_flags", "app_settings", "jobs", "report_files",
       "hemis_request_log", "hemis_rate_state", "hemis_rate_leases",

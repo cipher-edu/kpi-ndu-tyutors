@@ -115,14 +115,14 @@ tyutor-erp/
 | Talabalar reyestri: GPA, davomat, qoldirilgan soat, qarzdor fan, kontrakt qarzi, tashrif, tyutor | `/students` | ✅ |
 | Talaba profili: eng ko'p qoldirilgan fanlar (o'qituvchi bilan), har bir qoldirilgan dars kuni bilan, kontrakt, tashriflar | `/students/[id]` | ✅ |
 | Tyutorlar va tyutor kartochkasi: guruhlar, talabalar, kontrakt qarzi, qo'lda biriktirish | `/tutors`, `/tutors/[id]` | ✅ |
-| Tashriflar | `/visits` | 🔧 filtr tuzatilmoqda |
+| Tashriflar: filtrlar, kiritish, 24 soat ichida tahrir/o'chirish, foto/akt | `/visits`, `/visits/new`, `/visits/[id]` | ✅ |
 | Monitoring | `/monitoring` | ✅ |
 | Foydalanuvchilar va rollar (HEMIS xodimini topib huquq berish) | `/settings/users` | ✅ |
 | Sinxronlash holati | `/settings/sync` | ✅ |
-| KPI: mening KPI, tekshiruv, natijalar, reyting, modellar, davrlar, so'rovnomalar, rag'batlantirish, tanlov | `/kpi/*` | 🚧 qurilmoqda |
-| Hisobotlar (XLSX/CSV) | `/reports` | 🚧 qurilmoqda |
-| Arizalar | `/applications` | 🚧 qurilmoqda |
-| Talaba/tyutor sahifasida "HEMIS'dan yangilash" | | 🚧 qurilmoqda |
+| KPI (501-son nizom A-blok faol, 2026/2027 davrlari): dalil, tekshiruv, flaglar (−10%/+15/+10%), e'tiroz, natijalar matritsasi, reyting, modellar, davrlar, so'rovnomalar, rag'batlantirish, tanlov | `/kpi/*` | ✅ |
+| Hisobotlar (6 tur, XLSX/CSV) | `/reports` | ✅ |
+| Arizalar | `/applications` | ✅ |
+| Talaba/tyutor sahifasida "HEMIS'dan yangilash" | | ✅ |
 
 Rollar: `superadmin`, `admin`, `leadership`, `dean`, `commission_chair`, `tutor` — ruxsatlar `src/server/rbac.ts`.
 
@@ -166,8 +166,8 @@ Muhim muhit o'zgaruvchilari (qiymatlarsiz): `DATABASE_URL`, `HEMIS_BASE_URL`, `H
 |---|---|---|
 | W0 | Real HEMIS ma'lumoti, demo olib tashlash, tyutor↔talaba bog'lanishi | ✅ |
 | W1 | Dizayn v2, talaba/tyutor individual sahifalari | ✅ |
-| W2 | KPI moduli (A/B blok), hisobotlar, arizalar | 🚧 |
-| W3 | Reyting, so'rovnomalar, risk, rag'batlantirish | 🚧 |
-| W4 | E2E, xavfsizlik auditi, hujjatlar, deploy | ⏳ |
+| W2 | KPI moduli (A/B blok), hisobotlar, arizalar | ✅ |
+| W3 | Reyting, so'rovnomalar, flaglar, e'tiroz, rag'batlantirish | ✅ |
+| W4 | E2E (22 test), xavfsizlik auditi va CSP | ✅ · deploy ⏳ |
 
 Har bir bosqich alohida commit bilan `main` ga push qilinadi. Batafsil tarix — `docs/board/`.

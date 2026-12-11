@@ -1,13 +1,26 @@
 /** B1 — tashriflar va ijtimoiy faollik arizalari. ARCHITECTURE §6 #18–19. */
-import { boolean, check, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { geo, inList, pk, score, timestamps, tstz, editable } from "./_shared";
 import { tutors } from "./people";
 import { students } from "./students";
+import { files } from "./kpi-evidence";
 
 export const VISIT_KINDS = ["home", "dorm", "rent", "online", "other"] as const;
 export const VISIT_SOURCES = ["erp", "hemis"] as const;
 export const VISIT_PUSH_STATUSES = ["pending", "sent", "failed", "skipped"] as const;
+export const VISIT_FILE_KINDS = ["photo", "act"] as const;
+export type VisitFileKind = (typeof VISIT_FILE_KINDS)[number];
+
+/**
+ * D-94 `living_check`: tashrifdagi yashash joyi tekshiruvi. `before` — saqlash paytidagi HEMIS qiymatlari (talaba jadvali
+ * o'zgarmaydi — HEMIS master), `changes` — tyutor qayd etgan farq (faqat `confirmed=false` bo'lsa).
+ */
+export type VisitLivingCheck = {
+  confirmed: boolean;
+  before?: { livingStatus: string | null; accommodation: string | null; roommates: number | null };
+  changes?: { livingStatus?: string | null; accommodation?: string | null; roommates?: number | null; note?: string | null };
+};
 
 /** Tashriflar. Asosiy manba — ERP; HEMIS'dagilar `source='hemis'` bilan import qilinadi. */
 export const visits = pgTable(
@@ -31,6 +44,11 @@ export const visits = pgTable(
     hemisVisitId: integer("hemis_visit_id").unique(),
     hemisPushStatus: text("hemis_push_status"),
     editable: boolean("editable").notNull().default(true),
+    /** D-94: forma/klient kaliti — UNIQUE(tutor_id, client_request_id), takror → mavjud yozuv. */
+    clientRequestId: uuid("client_request_id"),
+    livingCheck: jsonb("living_check").$type<VisitLivingCheck>(),
+    /** D-94: yumshoq o'chirish sababi (majburiy, servis tekshiradi). */
+    deletedReason: text("deleted_reason"),
     ...editable,
   },
   (t) => [
@@ -42,7 +60,27 @@ export const visits = pgTable(
     ),
     index("visits_tutor_at_idx").on(t.tutorId, t.visitedAt),
     index("visits_student_at_idx").on(t.studentId, t.visitedAt),
+    uniqueIndex("visits_tutor_client_req_uq").on(t.tutorId, t.clientRequestId),
   ],
+);
+
+/** D-94: tashrif fayllari (foto/akt). Fayl — umumiy `files` (K1 infratuzilmasi), ko'rish — `students.read_sensitive` + audit. */
+export const visitFiles = pgTable(
+  "visit_files",
+  {
+    id: pk(),
+    visitId: uuid("visit_id")
+      .notNull()
+      .references(() => visits.id, { onDelete: "cascade" }),
+    fileId: uuid("file_id")
+      .notNull()
+      .references(() => files.id, { onDelete: "restrict" }),
+    kind: text("kind").notNull(),
+    /** Foto EXIF `DateTimeOriginal` (tozalashdan oldin o'qiladi), bo'lmasa null. */
+    takenAt: tstz("taken_at"),
+    createdAt: tstz("created_at").notNull().defaultNow(),
+  },
+  (t) => [check("visit_files_kind_chk", inList(t.kind, VISIT_FILE_KINDS)), uniqueIndex("visit_files_file_uq").on(t.fileId), index("visit_files_visit_idx").on(t.visitId)],
 );
 
 /** Ijtimoiy faollik arizalari (HEMIS `/v1/tutor/social-activity/*`), arizalar monitoringi uchun. */

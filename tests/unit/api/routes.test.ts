@@ -62,6 +62,13 @@ describe("/api/v1 routes", () => {
     const ok = await visitsRoute.POST(post("/api/v1/visits", body), ctx({}));
     expect(ok.status).toBe(201);
     expect((await ok.json()).data).toMatchObject({ studentId: ID.S1, version: 1 });
+    // D-94: `Idempotency-Key` / `clientRequestId` takrori → 200 + o'sha yozuv (DB UNIQUE)
+    const key = "e2000000-0000-4000-8000-0000000000bb";
+    const withKey = () => new Request(`${ORIGIN}/api/v1/visits`, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json", origin: ORIGIN, "idempotency-key": key } });
+    const first = await visitsRoute.POST(withKey(), ctx({}));
+    const again = await visitsRoute.POST(withKey(), ctx({}));
+    expect([first.status, again.status]).toEqual([201, 200]);
+    expect((await again.json()).data.id).toBe((await first.json()).data.id);
     const list = await visitsRoute.GET(get("/api/v1/visits?view=by-tutor"), ctx({}));
     expect((await list.json()).data[0]).toMatchObject({ tutorId: ID.T1, visitedStudents: 1 });
   });

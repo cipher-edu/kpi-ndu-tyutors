@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePageUser } from "@/server/auth";
-import { assignableStudents, VISIT_TEXT_MAX } from "@/server/visits";
+import { assignableStudents, livingOptions, VISIT_TEXT_MAX } from "@/server/visits";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { one, type SearchParams } from "@/components/tutors/list";
 import { VisitForm } from "@/components/visits/VisitForm";
+import { tashkentLocal } from "@/components/visits/time";
 import { createVisitAction } from "./actions";
 
 export const metadata: Metadata = { title: "Tashrif qo'shish" };
@@ -12,10 +13,6 @@ export const dynamic = "force-dynamic";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Toshkent (UTC+5, yozgi vaqt yo'q) bo'yicha `datetime-local` qiymati. */
-function tashkentLocal(d: Date): string {
-  return new Date(d.getTime() + 5 * 3600_000).toISOString().slice(0, 16);
-}
 
 /**
  * `/visits/new` (D-94, W1-F2-07) — tyutor o'ziga biriktirilgan talabaga tashrif kiritadi. Ruxsat `visits.create`
@@ -38,7 +35,7 @@ export default async function NewVisitPage({ searchParams }: { searchParams: Pro
       </div>
     );
   }
-  const students = await assignableStudents(ctx);
+  const [students, living] = await Promise.all([assignableStudents(ctx), livingOptions()]);
   if (!students.length) {
     return (
       <div className="flex flex-col gap-6">
@@ -62,6 +59,7 @@ export default async function NewVisitPage({ searchParams }: { searchParams: Pro
         nowLocal={tashkentLocal(now)}
         minLocal={tashkentLocal(new Date(now.getTime() - 30 * 24 * 3600_000 + 60 * 60_000))}
         textMax={VISIT_TEXT_MAX}
+        living={living}
       />
     </div>
   );

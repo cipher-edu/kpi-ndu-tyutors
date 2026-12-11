@@ -75,6 +75,18 @@ test("tashrif qo'shish faqat tyutorga: boshqa rollar /visits/new → 404", async
   }
 });
 
+test("tashrif tahrir/tafsilot (I-QZ10): mavjud bo'lmagan / begona id → 404, tahrir faqat tyutorga", async ({ page, context, data }) => {
+  const missing = "00000000-0000-4000-8000-000000000000";
+  await loginAs(context, { role: "tutor", tutor: data.tutorA.id });
+  for (const path of [`/visits/${missing}`, `/visits/${missing}/edit`, "/visits/not-a-uuid/edit"]) {
+    const res = await page.goto(path, { waitUntil: "domcontentloaded" });
+    expect(res!.status(), `tutor ${path}`).toBe(404);
+  }
+  await loginAs(context, { role: "superadmin" });
+  const res = await page.goto(`/visits/${missing}/edit`, { waitUntil: "domcontentloaded" });
+  expect(res!.status(), "superadmin edit").toBe(404);
+});
+
 test("superadmin: /reports CSV eksport yuklab olinadi", async ({ page, context }) => {
   await loginAs(context, { role: "superadmin" });
   await openOk(page, "/reports");
