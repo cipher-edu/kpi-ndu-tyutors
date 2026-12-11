@@ -8,3 +8,7 @@ export * from "./flags";
 export * from "./snapshots";
 export { cellView, matrixCriteria, exportResultsMatrix, type MatrixCriterion, type CellView } from "./matrix";
 export { METRIC_SOURCES, metricHasSource } from "./metrics";
+/* D-123: bajarish normalari va yakuniy natijadan keyingi e'tiroz. */
+export * from "./norms";
+export { applyPeriodNorms, effectiveModelHash, normSupported, normTargetText, parseNorm, rulesFor, suggestScore, RULE_LABEL } from "./norms-apply";
+export * from "./appeals";

@@ -20,6 +20,10 @@ export type JobKind =
   | "notify:dispatch"
   /** HEMIS 429 → Telegram ogohlantirish (BRIEF 8, I-39). */
   | "notify:hemis-429"
+  /** D-121: Telegram navbati (har daqiqa), monitoring (5 daq), xulosalar (kunlik 06:15). */
+  | "notify:outbox"
+  | "notify:monitor"
+  | "notify:digests"
   | "cleanup";
 
 export type JobStatus = "queued" | "running" | "done" | "failed";

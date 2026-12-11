@@ -4,6 +4,8 @@ import { Alert, Badge, ButtonLink, Card, EmptyState, LinkTabs, PageHeader, StatC
 import { KpiAnalysisPanel } from "@/components/kpi/KpiAnalysisPanel";
 import { RecalcButton } from "@/components/kpi/pages/RecalcButton";
 import { UrlDrawer } from "@/components/kpi/pages/UrlDrawer";
+import { tutorNormProgressForPeriod } from "@/server/visits";
+import { NormProgress } from "@/components/visits/NormProgress";
 import { CategoryBadge, Forbidden, KpiNotConfigured, PeriodMeta, href, one, type SP } from "@/components/kpi/pages/common";
 import { hasPermission, requirePageUser } from "@/server/auth";
 import { cellView, getPanelData, listResults, matrixCriteria, type MatrixCriterion, type ResultRowDto } from "@/server/kpi";
@@ -53,6 +55,9 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
   const forcedCount = all.filter((r) => r.categoryForced).length;
   const panel = tutorParam ? await getPanelData(ctx, period.id, tutorParam).catch(() => undefined) : undefined;
   const sel = cn(controlClasses, "h-9 px-2.5 text-sm text-fg");
+  // D-120: drawer — talaba kesimida "bajarildi x/norma" (faqat panel ochilsa, ya'ni ko'rish huquqi tasdiqlangan).
+  const normRemaining = one(sp, "norm") === "remaining";
+  const norm = panel && tutorParam ? await tutorNormProgressForPeriod(tutorParam, period.id).catch(() => null) : null;
 
   const cols: Column<ResultRowDto>[] = [
     {
@@ -108,7 +113,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
     ),
     {
       id: "a",
-      header: "A",
+      header: "Nizom (100)",
       align: "end",
       cell: (r) => (
         <span className="te-num font-semibold">
@@ -119,8 +124,8 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
     },
     ...(data.hasB
       ? [
-          { id: "b", header: "B", align: "end", cell: (r: ResultRowDto) => <span className="te-num">{formatScore(r.B)}</span> } as Column<ResultRowDto>,
-          { id: "total", header: "Jami", align: "end", cell: (r: ResultRowDto) => <span className="te-num font-semibold">{formatScore(r.total)}</span> } as Column<ResultRowDto>,
+          { id: "b", header: "Ish beruvchi (100)", align: "end", cell: (r: ResultRowDto) => <span className="te-num">{r.B === null ? "—" : formatScore(r.B)}</span> } as Column<ResultRowDto>,
+          ...(data.period.weightSetId ? [{ id: "total", header: "Umumiy", align: "end", cell: (r: ResultRowDto) => <span className="te-num font-semibold">{formatScore(r.total)}</span> } as Column<ResultRowDto>] : []),
         ]
       : []),
     { id: "cat", header: "Toifa", cell: (r) => <CategoryBadge code={r.categoryCode} label={r.categoryLabel} forced={r.categoryForced} /> },
@@ -144,7 +149,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
     <div className="flex flex-col gap-6">
       <PageHeader
         title="KPI natijalari"
-        description="A — vazirlik nizomi bo'yicha 100 ballik baho (toifa faqat A bo'yicha); B — ish beruvchi mezonlari. Tartib: Jami → A → xom A."
+        description="Nizom (100) — vazirlik nizomi bo'yicha baho (toifa faqat shu bo'yicha); Ish beruvchi (100) — ichki buyruq bilan qabul qilingan alohida mezonlar; Umumiy — og'irliklar to'plami biriktirilgan bo'lsa. Tartib: Umumiy → Nizom → xom ball."
         meta={
           <span className="flex flex-wrap items-center gap-2">
             <PeriodMeta periods={data.periods} period={period} basePath="/kpi/results" />
@@ -265,7 +270,15 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
       {tutorParam ? (
         <UrlDrawer size="lg" title="Tyutor KPI tahlili" closeHref={href("/kpi/results", keep)}>
           {panel ? (
-            <KpiAnalysisPanel result={panel.result} context={panel.context} viewer="staff" showTitle={false} />
+            <>
+              <KpiAnalysisPanel result={panel.result} context={panel.context} viewer="staff" showTitle={false} />
+              {norm ? (
+                <section className="mt-6 flex flex-col gap-3" aria-labelledby="sec-norm">
+                  <h3 id="sec-norm" className="m-0 text-sm font-semibold text-fg">Tashrif normasi (V.c) — talabalar kesimida</h3>
+                  <NormProgress data={norm} onlyRemaining={normRemaining} remainingHref={href("/kpi/results", { ...keep, tutor: tutorParam, norm: "remaining" })} allHref={href("/kpi/results", { ...keep, tutor: tutorParam })} />
+                </section>
+              ) : null}
+            </>
           ) : panel === null ? (
             <EmptyState title="Natija hali hisoblanmagan" description="Bu tyutor uchun tanlangan davrda natija yo'q." />
           ) : (
@@ -316,7 +329,7 @@ function MatrixTable({ rows, crit, tutorHref, activeId }: { rows: ResultRowDto[]
         },
       }),
     ),
-    { id: "a", header: "A", align: "end", cell: (r) => <span className="te-num font-semibold">{formatScore(r.A)}</span> },
+    { id: "a", header: "Nizom (100)", align: "end", cell: (r) => <span className="te-num font-semibold">{formatScore(r.A)}</span> },
     { id: "cat", header: "Toifa", cell: (r) => <CategoryBadge code={r.categoryCode} label={r.categoryLabel} forced={r.categoryForced} /> },
   ];
   return (

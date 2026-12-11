@@ -5,7 +5,7 @@
  *   o'lchamlar "data descriptor" (flag bit 3) da — butun fayl xotirada yig'ilmaydi.
  * - Katakchalar: matn `inlineStr` (sharedStrings yo'q → oqimga mos), son `<v>`; formula YO'Q (matn hech qachon formula
  *   sifatida yozilmaydi — formula-injection imkonsiz).
- * - Uslublar: 0 oddiy, 1 sarlavha (qalin, kulrang fon), 2 butun son `#,##0`, 3 o'nlik `0.0`, 4 o'nlik `0.00`.
+ * - Uslublar: 0 oddiy, 1 sarlavha (qalin, kulrang fon), 2 butun son `#,##0`, 3 o'nlik `0.0`, 4 o'nlik `0.00`, 5 qalin (preambula, D-122).
  */
 import "server-only";
 import { constants, crc32, createDeflateRaw } from "node:zlib";
@@ -18,6 +18,10 @@ export type XlsxSheet = {
   name: string;
   columns: readonly XlsxColumn[];
   rows: AsyncIterable<readonly XlsxCell[][]> | Iterable<readonly XlsxCell[][]>;
+  /** D-122: jadval ustidagi sarlavha qatorlari (qalin; birinchi ustunda) — rasmiy shakl: universitet, hisobot nomi, davr, sana. */
+  preamble?: readonly string[];
+  /** D-122: jadvaldan keyingi qatorlar (bitta bo'sh qatordan so'ng) — masalan imzo joylari. */
+  footer?: readonly (readonly XlsxCell[])[];
 };
 
 const enc = new TextEncoder();
@@ -59,12 +63,16 @@ export function sheetName(s: string): string {
 async function* sheetXml(sheet: XlsxSheet): AsyncGenerator<string> {
   const cols = sheet.columns;
   const widths = cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${c.width ?? (c.kind === "text" ? 24 : 12)}" customWidth="1"/>`).join("");
+  const pre = sheet.preamble ?? [];
+  // Sarlavha qatori raqami: preambula + bitta bo'sh qator (bo'lsa) + 1.
+  const h = pre.length ? pre.length + 2 : 1;
   yield `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
-    `<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
+    `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${h}" topLeftCell="A${h + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>` +
     `<sheetFormatPr defaultRowHeight="15"/><cols>${widths}</cols><sheetData>`;
-  const head = cols.map((c, i) => `<c r="${colName(i)}1" t="inlineStr" s="1"><is><t xml:space="preserve">${xmlEscape(c.header)}</t></is></c>`).join("");
-  yield `<row r="1">${head}</row>`;
-  let r = 1;
+  if (pre.length) yield pre.map((t, i) => `<row r="${i + 1}"><c r="A${i + 1}" t="inlineStr" s="5"><is><t xml:space="preserve">${xmlEscape(t)}</t></is></c></row>`).join("");
+  const head = cols.map((c, i) => `<c r="${colName(i)}${h}" t="inlineStr" s="1"><is><t xml:space="preserve">${xmlEscape(c.header)}</t></is></c>`).join("");
+  yield `<row r="${h}">${head}</row>`;
+  let r = h;
   for await (const chunk of sheet.rows) {
     let buf = "";
     for (const row of chunk) {
@@ -75,8 +83,19 @@ async function* sheetXml(sheet: XlsxSheet): AsyncGenerator<string> {
     }
     if (buf) yield buf;
   }
-  const last = `${colName(Math.max(cols.length - 1, 0))}${Math.max(r, 1)}`;
-  yield `</sheetData>${cols.length ? `<autoFilter ref="A1:${last}"/>` : ""}</worksheet>`;
+  const last = `${colName(Math.max(cols.length - 1, 0))}${Math.max(r, h)}`;
+  if (sheet.footer?.length) {
+    let buf = "";
+    let fr = r + 1;
+    for (const row of sheet.footer) {
+      fr++;
+      let cells = "";
+      for (let i = 0; i < row.length; i++) cells += cellXml(`${colName(i)}${fr}`, row[i], "text");
+      buf += `<row r="${fr}">${cells}</row>`;
+    }
+    yield buf;
+  }
+  yield `</sheetData>${cols.length ? `<autoFilter ref="A${h}:${last}"/>` : ""}</worksheet>`;
 }
 
 const STYLES_XML =
@@ -87,11 +106,12 @@ const STYLES_XML =
   `<fill><patternFill patternType="solid"><fgColor rgb="FFEEF0F4"/><bgColor indexed="64"/></patternFill></fill></fills>` +
   `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
   `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-  `<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+  `<cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
   `<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>` +
   `<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
   `<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
-  `<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>` +
+  `<xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` +
+  `<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>` +
   `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 function staticParts(sheets: readonly XlsxSheet[], created: Date): { name: string; body: string }[] {

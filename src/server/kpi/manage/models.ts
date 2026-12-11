@@ -15,7 +15,8 @@ import { metricDefs } from "../../../db/schema/monitoring";
 import { computeModelHash, validateModel, type CriterionDef, type KpiModelVersionDef, type ModelValidationIssue } from "../engine";
 import { loadModelDef } from "../model";
 import { A_TEMPLATES, isATemplateCode, type ATemplateCode, type ModelContent } from "./templates";
-import { audit, conflict, fail, n, need, notFound, num, optYmd, text, todayTashkent, uuid, ymd, type Actor } from "./common";
+import { sniffMime, storeFile } from "../files";
+import { audit, conflict, fail, n, need, notFound, num, optYmd, text, todayTashkent, uuid, UUID_RE, ymd, type Actor } from "./common";
 
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 
@@ -28,6 +29,10 @@ export type ModelVersionRow = {
   effectiveFrom: string | null;
   approvalDocNumber: string | null;
   approvalDocDate: string | null;
+  /** D-123: ish beruvchi — tasdiqlagan (lavozim, F.I.O.) va buyruq fayli. */
+  approverPosition: string | null;
+  approverName: string | null;
+  approvalDocFileId: string | null;
   modelHash: string | null;
   publishedAt: string | null;
   publishedByName: string | null;
@@ -49,7 +54,11 @@ export type ModelSummary = {
   draft: ModelVersionRow | null;
 };
 
-const BLOCK_B = { code: "B", name: { uz: "Ichki mezonlar (B-blok)" } };
+const BLOCK_B = { code: "1", name: { uz: "Ish beruvchi mezonlari" } };
+/** D-123: ish beruvchi modeli — alohida 100 ballik shkala (Σ mezon max = 100), B = Σ ball. */
+const EMPLOYER_POLICY = { cap: { mode: "clamp", limit: 100 }, missing: "zero", zero: "not_evaluated", bScoring: "sum" } as const;
+const BLOCK_CODE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,7}$/;
+export const PDF_MAX_BYTES = 5 * 1024 * 1024;
 const DOC_RE = /^[\p{L}\d\-/ .№]{1,40}$/u;
 const CODE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,15}$/;
 const MODEL_CODE_RE = /^[a-z][a-z0-9_]{2,31}$/;
@@ -83,6 +92,9 @@ export async function listModels(): Promise<ModelSummary[]> {
         effectiveFrom: v.effectiveFrom,
         approvalDocNumber: v.approvalDocNumber,
         approvalDocDate: v.approvalDocDate,
+        approverPosition: v.approverPosition,
+        approverName: v.approverName,
+        approvalDocFileId: v.approvalDocFileId,
         modelHash: v.modelHash,
         publishedAt: v.publishedAt?.toISOString() ?? null,
         publishedByName: publishedByName ?? null,
@@ -122,6 +134,8 @@ export type VersionDetail = {
   version: ModelVersionRow;
   def: KpiModelVersionDef;
   criteriaIds: Record<string, string>;
+  /** D-123: blok kodi → id (ish beruvchi modeli bloklarini tahrirlash). */
+  blockIds: Record<string, string>;
   issues: ModelValidationIssue[];
   bWeightPct: number | null;
 };
@@ -138,11 +152,13 @@ export async function getVersionDetail(modelId: string, versionId?: string | nul
     .from(kpiCriteria)
     .innerJoin(kpiBlocks, eq(kpiBlocks.id, kpiCriteria.blockId))
     .where(eq(kpiBlocks.versionId, version.id));
+  const blocks = await db.select({ id: kpiBlocks.id, code: kpiBlocks.code }).from(kpiBlocks).where(eq(kpiBlocks.versionId, version.id));
   return {
     model,
     version,
     def,
     criteriaIds: Object.fromEntries(crit.map((c) => [c.code, c.id])),
+    blockIds: Object.fromEntries(blocks.map((b) => [b.code, b.id])),
     issues: validateVersion(def),
     bWeightPct: def.part === "B" ? bWeightPct(def) : null,
   };
@@ -162,6 +178,18 @@ function bWeightPct(def: KpiModelVersionDef): number {
 
 /** Dvigatel `validateModel` + B-blok qo'shimchalari (mezon bor, Σ og'irlik = 100%). */
 export function validateVersion(def: KpiModelVersionDef): ModelValidationIssue[] {
+  if (def.part === "B" && def.bScoring === "sum") {
+    // D-123: ish beruvchi — har blokda mezon bor, jami aniq 100 ball (dvigatel `validateModel` qat'iy rejimi).
+    const issues = validateModel(def).filter((i) => !(i.code === "bad_max" && /^blocks\[\d+\]\.max$/.test(i.path)));
+    def.blocks.forEach((b, i) => {
+      if (!b.criteria.length) issues.push({ path: `blocks[${i}].criteria`, code: "criteria_empty", message: `“${b.code}. ${b.name.uz}” blokida mezon yo'q` });
+    });
+    const total = def.blocks.reduce((s, b) => s + b.criteria.reduce((x, c) => x + c.max, 0), 0);
+    if (!issues.some((i) => i.code === "block_sum") && Math.abs(total - def.totalMax) > 0.001) {
+      issues.push({ path: "blocks", code: "block_sum", message: `Mezonlar jami ${Math.round(total * 100) / 100} ball, kerak aniq ${def.totalMax}` });
+    }
+    return issues.map((i) => (i.code === "block_sum" ? { ...i, message: `Mezonlar jami ${Math.round(total * 100) / 100} ball, kerak aniq ${def.totalMax}` } : i));
+  }
   const issues = validateModel(def).filter((i) => !(def.part === "B" && i.code === "bad_max" && i.path.startsWith("blocks[") && !i.path.includes("criteria")));
   if (def.part === "B") {
     const crit = def.blocks.flatMap((b) => b.criteria);
@@ -258,7 +286,7 @@ export async function createAModel(ctx: Actor, templateCode: unknown): Promise<{
   return out;
 }
 
-/** B-model (ish beruvchi ichki mezonlari): bo'sh B-blokli v1 qoralama. */
+/** Ish beruvchi modeli (ichki buyruq, D-123): bitta bo'sh blokli v1 qoralama; bloklar/mezonlar — jami aniq 100 ball. */
 export async function createBModel(ctx: Actor, input: { code: unknown; name: unknown; legalBasis?: unknown }): Promise<{ modelId: string; versionId: string }> {
   need(ctx, "kpi.models.manage");
   const code = text(input.code, "Model kodi", "code", { max: 32 }).toLowerCase();
@@ -272,7 +300,7 @@ export async function createBModel(ctx: Actor, input: { code: unknown; name: unk
     const [m] = await tx.insert(kpiModels).values({ code, part: "B", name: { uz: name }, legalBasis }).returning({ id: kpiModels.id });
     const [v] = await tx
       .insert(kpiModelVersions)
-      .values({ modelId: m.id, versionNo: 1, status: "draft", totalMax: 100, policy: { cap: { mode: "clamp", limit: 100 }, missing: "zero", zero: "not_evaluated" }, loadNorm: { min: 120, max: 150 } })
+      .values({ modelId: m.id, versionNo: 1, status: "draft", totalMax: 100, policy: { ...EMPLOYER_POLICY }, loadNorm: { min: 120, max: 150 } })
       .returning({ id: kpiModelVersions.id });
     await tx.insert(kpiBlocks).values({ versionId: v.id, code: BLOCK_B.code, name: BLOCK_B.name, maxScore: 0, evaluatorRole: null, sortOrder: 1 });
     return { modelId: m.id, versionId: v.id };
@@ -296,9 +324,17 @@ export async function createDraftVersion(ctx: Actor, modelId: unknown): Promise<
     const no = await nextVersionNo(tx, id);
     const [v] = await tx
       .insert(kpiModelVersions)
-      .values({ modelId: id, versionNo: no, status: "draft", totalMax: src ? n(src.totalMax) : 100, policy: src?.policy ?? null, loadNorm: src?.loadNorm ?? { min: 120, max: 150 } })
+      .values({
+        modelId: id,
+        versionNo: no,
+        status: "draft",
+        totalMax: src ? n(src.totalMax) : 100,
+        // D-123: ish beruvchi modelining yangi versiyalari — 100 ballik yig'indi (eski og'irlikli versiyalar o'zgarmaydi).
+        policy: m.part === "B" ? { ...(src?.policy ?? {}), ...EMPLOYER_POLICY } : (src?.policy ?? null),
+        loadNorm: src?.loadNorm ?? { min: 120, max: 150 },
+      })
       .returning({ id: kpiModelVersions.id });
-    if (srcDef) await writeContent(tx, v.id, srcDef);
+    if (srcDef) await writeContent(tx, v.id, m.part === "B" ? { ...srcDef, blocks: srcDef.blocks.map((b) => ({ ...b, criteria: b.criteria.map((c) => ({ ...c, weight: undefined })) })) } : srcDef);
     else await tx.insert(kpiBlocks).values({ versionId: v.id, code: BLOCK_B.code, name: BLOCK_B.name, maxScore: 0, sortOrder: 1 });
     return { versionId: v.id };
   });
@@ -337,7 +373,11 @@ export type BCriterionInput = {
   name: unknown;
   kind: unknown;
   max: unknown;
-  weightPct: unknown;
+  /** Eski og'irlikli B-modellar uchun; ish beruvchi (sum) modelida e'tiborsiz. */
+  weightPct?: unknown;
+  /** D-123: mezon bloki (`kpi_blocks.id`). Bo'sh — birinchi blok. */
+  blockId?: unknown;
+  description?: unknown;
   metric?: unknown;
   threshold?: unknown;
   perUnit?: unknown;
@@ -349,15 +389,15 @@ const B_KINDS = ["manual_scale", "boolean", "quantity_capped", "auto_metric"] as
 const B_EVALUATORS = ["commission", "commission_chair", "leadership", "prevention_inspector"] as const;
 
 /** B-mezon kiritishini dvigatel `CriterionDef` ga aylantiradi (zod o'rniga qo'lda — xabarlar o'zbekcha). */
-export async function parseBCriterion(input: BCriterionInput, sortOrder: number): Promise<CriterionDef> {
+export async function parseBCriterion(input: BCriterionInput, sortOrder: number, scoring: "sum" | "weighted" = "weighted"): Promise<CriterionDef> {
   const code = text(input.code, "Kod", "code", { max: 16 });
   if (!CODE_RE.test(code)) return fail("Kod: harf/raqam, . _ - (≤16)", "code");
   const name = text(input.name, "Nomi", "name", { max: 200 });
   const kind = B_KINDS.find((k) => k === input.kind) ?? fail("Hisoblash turi tanlanmagan", "kind");
   const max = num(input.max, "Max ball", "max", { min: 0.5, max: 100, step: 0.5 });
-  const weight = num(input.weightPct, "Og'irlik", "weightPct", { min: 0.01, max: 100 }) / 100;
+  const weight = scoring === "sum" ? undefined : Math.round((num(input.weightPct, "Og'irlik", "weightPct", { min: 0.01, max: 100 }) / 100) * 10000) / 10000;
   const evaluatorRole = B_EVALUATORS.find((r) => r === input.evaluatorRole) ?? "commission";
-  const base = { code, name: { uz: name }, max, weight: Math.round(weight * 10000) / 10000, frequency: "quarter" as const, visibleToTutor: true, sortOrder, evaluatorRole };
+  const base = { code, name: { uz: name }, max, ...(weight !== undefined ? { weight } : {}), frequency: "quarter" as const, visibleToTutor: true, sortOrder, evaluatorRole };
   switch (kind) {
     case "manual_scale":
       return { ...base, kind, evidenceRequired: true, config: { step: 0.5 } };
@@ -379,9 +419,79 @@ export async function parseBCriterion(input: BCriterionInput, sortOrder: number)
   }
 }
 
-async function bBlockOf(tx: Tx | DB, versionId: string) {
-  const [b] = await tx.select().from(kpiBlocks).where(eq(kpiBlocks.versionId, versionId)).orderBy(asc(kpiBlocks.sortOrder)).limit(1);
-  return b ?? notFound("B-blok topilmadi");
+async function bBlockOf(tx: Tx | DB, versionId: string, blockId?: unknown) {
+  const id = typeof blockId === "string" && UUID_RE.test(blockId) ? blockId : null;
+  const [b] = await tx
+    .select()
+    .from(kpiBlocks)
+    .where(id ? and(eq(kpiBlocks.versionId, versionId), eq(kpiBlocks.id, id)) : eq(kpiBlocks.versionId, versionId))
+    .orderBy(asc(kpiBlocks.sortOrder))
+    .limit(1);
+  return b ?? notFound("Blok topilmadi");
+}
+
+async function scoringOf(versionId: string): Promise<"sum" | "weighted"> {
+  const [v] = await db.select({ policy: kpiModelVersions.policy }).from(kpiModelVersions).where(eq(kpiModelVersions.id, versionId)).limit(1);
+  return (v?.policy as { bScoring?: unknown } | null)?.bScoring === "sum" ? "sum" : "weighted";
+}
+
+/** Versiyadagi barcha mezon kodlari (bloklar bo'yicha unikal bo'lishi shart). */
+async function versionCodes(versionId: string, exceptId?: string): Promise<Set<string>> {
+  const rows = await db
+    .select({ id: kpiCriteria.id, code: kpiCriteria.code })
+    .from(kpiCriteria)
+    .innerJoin(kpiBlocks, eq(kpiBlocks.id, kpiCriteria.blockId))
+    .where(eq(kpiBlocks.versionId, versionId));
+  return new Set(rows.filter((r) => r.id !== exceptId).map((r) => r.code));
+}
+
+/* ── D-123: ish beruvchi modeli bloklari ── */
+
+export async function addBBlock(ctx: Actor, versionId: unknown, input: { code: unknown; name: unknown }): Promise<void> {
+  need(ctx, "kpi.models.manage");
+  const vid = uuid(versionId, "Versiya", "versionId");
+  const d = await draftOf(vid);
+  if (d.part !== "B") return fail("Vazirlik nizomi bloklari normativ — o'zgartirib bo'lmaydi");
+  const code = text(input.code, "Blok kodi", "blockCode", { max: 8 });
+  if (!BLOCK_CODE_RE.test(code)) return fail("Blok kodi: harf/raqam, . _ - (≤8)", "blockCode");
+  const name = text(input.name, "Blok nomi", "blockName", { max: 160 });
+  const blocks = await db.select({ code: kpiBlocks.code, sort: kpiBlocks.sortOrder }).from(kpiBlocks).where(eq(kpiBlocks.versionId, vid));
+  if (blocks.some((b) => b.code === code)) return conflict(`Blok kodi takrorlangan: ${code}`);
+  if (blocks.length >= 20) return fail("Ko'pi bilan 20 ta blok");
+  await db.insert(kpiBlocks).values({ versionId: vid, code, name: { uz: name }, maxScore: 0, evaluatorRole: null, sortOrder: blocks.reduce((m, b) => Math.max(m, b.sort), 0) + 1 });
+  await audit(ctx, "kpi.block.create", "kpi_model_version", vid, { code, name });
+}
+
+export async function updateBBlock(ctx: Actor, versionId: unknown, blockId: unknown, input: { code: unknown; name: unknown }): Promise<void> {
+  need(ctx, "kpi.models.manage");
+  const vid = uuid(versionId, "Versiya", "versionId");
+  const bid = uuid(blockId, "Blok", "blockId");
+  const d = await draftOf(vid);
+  if (d.part !== "B") return fail("Vazirlik nizomi bloklari normativ — o'zgartirib bo'lmaydi");
+  const code = text(input.code, "Blok kodi", "blockCode", { max: 8 });
+  if (!BLOCK_CODE_RE.test(code)) return fail("Blok kodi: harf/raqam, . _ - (≤8)", "blockCode");
+  const name = text(input.name, "Blok nomi", "blockName", { max: 160 });
+  const [cur] = await db.select().from(kpiBlocks).where(and(eq(kpiBlocks.id, bid), eq(kpiBlocks.versionId, vid))).limit(1);
+  if (!cur) return notFound("Blok topilmadi");
+  const [dup] = await db.select({ id: kpiBlocks.id }).from(kpiBlocks).where(and(eq(kpiBlocks.versionId, vid), eq(kpiBlocks.code, code), ne(kpiBlocks.id, bid))).limit(1);
+  if (dup) return conflict(`Blok kodi takrorlangan: ${code}`);
+  await db.update(kpiBlocks).set({ code, name: { uz: name } }).where(eq(kpiBlocks.id, bid));
+  await audit(ctx, "kpi.block.update", "kpi_model_version", vid, { code, name }, { code: cur.code, name: cur.name.uz });
+}
+
+export async function deleteBBlock(ctx: Actor, versionId: unknown, blockId: unknown): Promise<void> {
+  need(ctx, "kpi.models.manage");
+  const vid = uuid(versionId, "Versiya", "versionId");
+  const bid = uuid(blockId, "Blok", "blockId");
+  const d = await draftOf(vid);
+  if (d.part !== "B") return fail("Vazirlik nizomi bloklari normativ — o'chirib bo'lmaydi");
+  const [cnt] = await db.select({ n: sql<number>`count(*)::int` }).from(kpiCriteria).where(eq(kpiCriteria.blockId, bid));
+  if ((cnt?.n ?? 0) > 0) return conflict("Blokda mezonlar bor — avval ularni o'chiring yoki boshqa blokka o'tkazing");
+  const all = await db.select({ id: kpiBlocks.id }).from(kpiBlocks).where(eq(kpiBlocks.versionId, vid));
+  if (all.length <= 1) return fail("Kamida bitta blok qolishi kerak");
+  const del = await db.delete(kpiBlocks).where(and(eq(kpiBlocks.id, bid), eq(kpiBlocks.versionId, vid))).returning({ code: kpiBlocks.code });
+  if (!del.length) return notFound("Blok topilmadi");
+  await audit(ctx, "kpi.block.delete", "kpi_model_version", vid, { code: del[0].code });
 }
 
 async function syncBlockMax(tx: Tx, blockId: string) {
@@ -396,10 +506,10 @@ export async function addBCriterion(ctx: Actor, versionId: unknown, input: BCrit
   const id = uuid(versionId, "Versiya", "versionId");
   const d = await draftOf(id);
   if (d.part !== "B") return fail("A-blok mezonlari normativ — o'zgartirib bo'lmaydi (501-ilova2 §3)");
-  const blk = await bBlockOf(db, id);
+  const blk = await bBlockOf(db, id, input.blockId);
   const existing = await db.select({ code: kpiCriteria.code, sort: kpiCriteria.sortOrder }).from(kpiCriteria).where(eq(kpiCriteria.blockId, blk.id));
-  const c = await parseBCriterion(input, existing.reduce((m, x) => Math.max(m, x.sort), 0) + 1);
-  if (existing.some((x) => x.code === c.code)) return conflict(`Kod takrorlangan: ${c.code}`);
+  const c = await parseBCriterion(input, existing.reduce((m, x) => Math.max(m, x.sort), 0) + 1, await scoringOf(id));
+  if ((await versionCodes(id)).has(c.code)) return conflict(`Kod takrorlangan: ${c.code}`);
   await db.transaction(async (tx) => {
     await tx.insert(kpiCriteria).values(criterionRow(blk.id, c));
     await syncBlockMax(tx, blk.id);
@@ -413,16 +523,22 @@ export async function updateBCriterion(ctx: Actor, versionId: unknown, criterion
   const cid = uuid(criterionId, "Mezon", "criterionId");
   const d = await draftOf(vid);
   if (d.part !== "B") return fail("A-blok mezonlari normativ — o'zgartirib bo'lmaydi (501-ilova2 §3)");
-  const blk = await bBlockOf(db, vid);
-  const [cur] = await db.select().from(kpiCriteria).where(and(eq(kpiCriteria.id, cid), eq(kpiCriteria.blockId, blk.id))).limit(1);
+  const [cur] = await db
+    .select({ c: kpiCriteria })
+    .from(kpiCriteria)
+    .innerJoin(kpiBlocks, eq(kpiBlocks.id, kpiCriteria.blockId))
+    .where(and(eq(kpiCriteria.id, cid), eq(kpiBlocks.versionId, vid)))
+    .limit(1)
+    .then((r) => r.map((x) => x.c));
   if (!cur) return notFound("Mezon topilmadi");
-  const c = await parseBCriterion(input, cur.sortOrder);
-  const [dup] = await db.select({ id: kpiCriteria.id }).from(kpiCriteria).where(and(eq(kpiCriteria.blockId, blk.id), eq(kpiCriteria.code, c.code), ne(kpiCriteria.id, cid))).limit(1);
-  if (dup) return conflict(`Kod takrorlangan: ${c.code}`);
+  const blk = typeof input.blockId === "string" && input.blockId ? await bBlockOf(db, vid, input.blockId) : await bBlockOf(db, vid, cur.blockId);
+  const c = await parseBCriterion(input, cur.sortOrder, await scoringOf(vid));
+  if ((await versionCodes(vid, cid)).has(c.code)) return conflict(`Kod takrorlangan: ${c.code}`);
   await db.transaction(async (tx) => {
     const row = criterionRow(blk.id, c);
-    await tx.update(kpiCriteria).set({ ...row, blockId: undefined }).where(eq(kpiCriteria.id, cid));
+    await tx.update(kpiCriteria).set(row).where(eq(kpiCriteria.id, cid));
     await syncBlockMax(tx, blk.id);
+    if (cur.blockId !== blk.id) await syncBlockMax(tx, cur.blockId);
   });
   await audit(ctx, "kpi.criterion.update", "kpi_model_version", vid, { code: c.code, kind: c.kind, max: c.max, weight: c.weight }, { code: cur.code, max: n(cur.maxScore), weight: n(cur.weight) });
 }
@@ -433,10 +549,13 @@ export async function deleteBCriterion(ctx: Actor, versionId: unknown, criterion
   const cid = uuid(criterionId, "Mezon", "criterionId");
   const d = await draftOf(vid);
   if (d.part !== "B") return fail("A-blok mezonlari normativ — o'chirib bo'lmaydi");
-  const blk = await bBlockOf(db, vid);
+  const blocks = await db.select({ id: kpiBlocks.id }).from(kpiBlocks).where(eq(kpiBlocks.versionId, vid));
   const del = await db.transaction(async (tx) => {
-    const r = await tx.delete(kpiCriteria).where(and(eq(kpiCriteria.id, cid), eq(kpiCriteria.blockId, blk.id))).returning({ code: kpiCriteria.code });
-    await syncBlockMax(tx, blk.id);
+    const r = await tx
+      .delete(kpiCriteria)
+      .where(and(eq(kpiCriteria.id, cid), inArray(kpiCriteria.blockId, blocks.map((b) => b.id))))
+      .returning({ code: kpiCriteria.code, blockId: kpiCriteria.blockId });
+    if (r[0]) await syncBlockMax(tx, r[0].blockId);
     return r[0];
   });
   if (!del) return notFound("Mezon topilmadi");
@@ -444,20 +563,46 @@ export async function deleteBCriterion(ctx: Actor, versionId: unknown, criterion
 }
 
 /** Nashr: tekshiruv yashil + tasdiqlovchi hujjat № va sana (NORMATIVE §2: ichki hujjat raqami). Oldingi nashr → `archived`. */
-export async function publishVersion(ctx: Actor, versionId: unknown, input: { docNumber: unknown; docDate: unknown; effectiveFrom?: unknown }): Promise<{ modelHash: string }> {
+export type PublishInput = {
+  docNumber: unknown;
+  docDate: unknown;
+  effectiveFrom?: unknown;
+  /** D-123: ish beruvchi modeli uchun MAJBURIY — tasdiqlagan shaxs lavozimi, F.I.O. va ichki buyruq fayli (PDF ≤ 5 MB). */
+  approverPosition?: unknown;
+  approverName?: unknown;
+  docFile?: File | null;
+};
+
+export async function publishVersion(ctx: Actor, versionId: unknown, input: PublishInput): Promise<{ modelHash: string }> {
   need(ctx, "kpi.models.manage");
   const id = uuid(versionId, "Versiya", "versionId");
   const d = await draftOf(id);
-  const docNumber = text(input.docNumber, "Tasdiqlovchi hujjat №", "docNumber", { max: 40 });
+  const employer = d.part === "B";
+  const docNumber = text(input.docNumber, employer ? "Ichki buyruq raqami" : "Tasdiqlovchi hujjat №", "docNumber", { max: 40 });
   if (!DOC_RE.test(docNumber)) return fail("Hujjat №: harf, raqam, - / . № (≤40)", "docNumber");
   const docDate = ymd(input.docDate, "Hujjat sanasi", "docDate");
   if (docDate > todayTashkent()) return fail("Hujjat sanasi kelajakda bo'lishi mumkin emas", "docDate");
   const effectiveFrom = optYmd(input.effectiveFrom, "Kuchga kirish sanasi", "effectiveFrom") ?? docDate;
   if (effectiveFrom < docDate) return fail("Kuchga kirish sanasi hujjat sanasidan oldin bo'lmaydi", "effectiveFrom");
+  let approverPosition: string | null = null;
+  let approverName: string | null = null;
+  if (employer) {
+    approverPosition = text(input.approverPosition, "Tasdiqlagan shaxs lavozimi", "approverPosition", { min: 3, max: 120 });
+    approverName = text(input.approverName, "Tasdiqlagan shaxs F.I.O.", "approverName", { min: 5, max: 120 });
+    const f = input.docFile;
+    if (!f || typeof f !== "object" || !("size" in f) || f.size === 0) return fail("Ichki buyruq fayli (PDF) majburiy", "docFile");
+    if (f.size > PDF_MAX_BYTES) return fail("Buyruq fayli 5 MB dan katta", "docFile");
+  }
   const def = await loadModelDef(id);
   if (!def) return notFound("Versiya topilmadi");
   const issues = validateVersion(def);
   if (issues.length) return fail(`Tekshiruvdan o'tmadi: ${issues.slice(0, 3).map((i) => i.message).join("; ")}${issues.length > 3 ? ` (+${issues.length - 3})` : ""}`);
+  let approvalDocFileId: string | null = null;
+  if (employer && input.docFile) {
+    const buf = new Uint8Array(await input.docFile.arrayBuffer());
+    if (sniffMime(buf, input.docFile.name) !== "application/pdf") return fail("Buyruq fayli PDF bo'lishi kerak", "docFile");
+    approvalDocFileId = (await storeFile({ userId: ctx.userId, tutorId: ctx.tutorId, grants: ctx.grants }, buf, input.docFile.name, "application/pdf", "kpi")).id;
+  }
   const modelHash = computeModelHash({ ...def, status: "published" });
   await db.transaction(async (tx) => {
     await tx
@@ -466,10 +611,20 @@ export async function publishVersion(ctx: Actor, versionId: unknown, input: { do
       .where(and(eq(kpiModelVersions.modelId, d.v.modelId), eq(kpiModelVersions.status, "published")));
     await tx
       .update(kpiModelVersions)
-      .set({ status: "published", approvalDocNumber: docNumber, approvalDocDate: docDate, effectiveFrom, modelHash, publishedAt: new Date(), publishedBy: ctx.userId, version: sql`${kpiModelVersions.version} + 1` })
+      .set({
+        status: "published",
+        approvalDocNumber: docNumber,
+        approvalDocDate: docDate,
+        effectiveFrom,
+        ...(employer ? { approverPosition, approverName, approvalDocFileId } : {}),
+        modelHash,
+        publishedAt: new Date(),
+        publishedBy: ctx.userId,
+        version: sql`${kpiModelVersions.version} + 1`,
+      })
       .where(eq(kpiModelVersions.id, id));
   });
-  await audit(ctx, "kpi.version.publish", "kpi_model_version", id, { docNumber, docDate, effectiveFrom, modelHash });
+  await audit(ctx, "kpi.version.publish", "kpi_model_version", id, { docNumber, docDate, effectiveFrom, modelHash, ...(employer ? { approverPosition, approverName, approvalDocFileId } : {}) });
   return { modelHash };
 }
 

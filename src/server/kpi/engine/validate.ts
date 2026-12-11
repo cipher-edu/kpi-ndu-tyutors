@@ -41,7 +41,8 @@ export const validateModel: ValidateModelFn = (model: KpiModelVersionDef) => {
 
   if (!model.blocks.length) push("blocks", "blocks_empty", "Model bloklari yo'q");
   const blockSum = model.blocks.reduce((s, b) => s + toCenti(b.max), 0);
-  if (model.part === "A" && blockSum !== toCenti(model.totalMax)) {
+  const strict = model.part === "A" || model.bScoring === "sum";
+  if (strict && blockSum !== toCenti(model.totalMax)) {
     push("blocks", "block_sum", `Bloklar yig'indisi ${blockSum / 100}, kerak ${model.totalMax}`);
   }
 
@@ -53,7 +54,7 @@ export const validateModel: ValidateModelFn = (model: KpiModelVersionDef) => {
     blockCodes.add(b.code);
     if (!(b.max > 0) || !twoDecimals(b.max)) push(`${bp}.max`, "bad_max", "Blok maksimumi musbat, ≤ 2 xona");
     const cSum = b.criteria.reduce((s, c) => s + toCenti(c.max), 0);
-    if (model.part === "A" && cSum !== toCenti(b.max)) {
+    if (strict && cSum !== toCenti(b.max)) {
       push(`${bp}.criteria`, "criteria_sum", `Blok ${b.code}: mezonlar yig'indisi ${cSum / 100}, kerak ${b.max}`);
     }
     b.criteria.forEach((c, ci) => {

@@ -13,6 +13,7 @@ import type { SessionContext } from "../auth";
 import { coerceAppError, ForbiddenError, UnauthorizedError } from "./errors";
 import { redactSecrets } from "./redact";
 import { NO_STORE, toErrorResponse } from "./response";
+import { record5xx } from "../notify/counters";
 
 export type Params = Record<string, string | string[]>;
 export type RouteContext<P extends Params = Params> = { params: Promise<P> };
@@ -128,7 +129,10 @@ export function route<P extends Params = Params>(handler: RouteHandler<P>, opts:
       return finalize(res, requestId);
     } catch (e) {
       if (!coerceAppError(e)) logServerError(requestId, req, e);
-      return toErrorResponse(e, requestId);
+      const res = toErrorResponse(e, requestId);
+      // D-121: monitoring — 5xx ko'payishi (oddiy jarayon ichidagi hisoblagich).
+      if (res.status >= 500) record5xx();
+      return res;
     }
   };
 }

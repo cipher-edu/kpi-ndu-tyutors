@@ -101,7 +101,10 @@ export function buildCsp(nonce: string, opts: { dev: boolean; maps?: boolean }):
     ["img-src", ["'self'", "data:", "blob:", ...(m?.img ?? [])]],
     ["font-src", ["'self'", "data:"]],
     ["connect-src", ["'self'", ...(opts.dev ? ["ws:"] : []), ...(m?.connect ?? [])]],
-    ...(m ? ([["frame-src", [...m.frame, ...m.widgetFrame]], ["child-src", [...m.frame, ...m.widgetFrame]]] as [string, string[]][]) : []),
+    // Kalitsiz Yandex vidjeti (faqat iframe) HAMMA sahifada ruxsat: ilova ichidagi client-side o'tishda hujjat CSP'si
+    // birinchi ochilgan sahifaniki bo'lib qoladi — aks holda /dashboard → /visits/[id] o'tishda vidjet "bloklangan" chiqadi.
+    ["frame-src", [...(m ? m.frame : []), ...YANDEX_MAPS_CSP.widgetFrame]],
+    ["child-src", [...(m ? m.frame : []), ...YANDEX_MAPS_CSP.widgetFrame]],
     ["frame-ancestors", ["'none'"]],
     ["base-uri", ["'self'"]],
     ["form-action", ["'self'"]],

@@ -3,14 +3,17 @@
 import { requirePageUser } from "@/server/auth";
 import {
   activateModel,
+  addBBlock,
   addBCriterion,
   createAModel,
   createBModel,
   createDraftVersion,
   createWeightSet,
+  deleteBBlock,
   deleteBCriterion,
   deleteDraftVersion,
   publishVersion,
+  updateBBlock,
   updateBCriterion,
 } from "@/server/kpi/manage";
 import { runAction, safeBack, str } from "@/components/kpi-admin/actions-util";
@@ -26,6 +29,7 @@ const crit = (f: FormData) => ({
   perUnit: str(f, "perUnit"),
   unit: str(f, "unit"),
   evaluatorRole: str(f, "evaluatorRole"),
+  blockId: str(f, "blockId"),
 });
 
 export async function createAModelAction(f: FormData) {
@@ -40,7 +44,7 @@ export async function createBModelAction(f: FormData) {
   const ctx = await requirePageUser("kpi.models.manage");
   await runAction("/kpi/models", async () => {
     const r = await createBModel(ctx, { code: str(f, "code"), name: str(f, "name"), legalBasis: str(f, "legalBasis") });
-    return { ok: "B-model yaratildi. Mezonlar va og'irliklarni kiriting.", next: `/kpi/models/${r.modelId}` };
+    return { ok: "Ish beruvchi modeli yaratildi. Bloklar va mezonlarni kiriting (jami aniq 100 ball), so'ng ichki buyruq bilan nashr qiling.", next: `/kpi/models/${r.modelId}` };
   });
 }
 
@@ -64,7 +68,15 @@ export async function activateAction(f: FormData) {
 export async function publishAction(f: FormData) {
   const ctx = await requirePageUser("kpi.models.manage");
   await runAction(safeBack(f.get("back"), "/kpi/models"), async () => {
-    const r = await publishVersion(ctx, str(f, "versionId"), { docNumber: str(f, "docNumber"), docDate: str(f, "docDate"), effectiveFrom: str(f, "effectiveFrom") });
+    const file = f.get("docFile");
+    const r = await publishVersion(ctx, str(f, "versionId"), {
+      docNumber: str(f, "docNumber"),
+      docDate: str(f, "docDate"),
+      effectiveFrom: str(f, "effectiveFrom"),
+      approverPosition: str(f, "approverPosition"),
+      approverName: str(f, "approverName"),
+      docFile: file instanceof File && file.size > 0 ? file : null,
+    });
     return `Versiya nashr qilindi (hash ${r.modelHash.slice(0, 8)}). Endi u o'zgarmaydi.`;
   });
 }
@@ -107,5 +119,30 @@ export async function createWeightSetAction(f: FormData) {
   await runAction("/kpi/models?tab=weights", async () => {
     await createWeightSet(ctx, { name: str(f, "name"), wA: str(f, "wA"), docNumber: str(f, "docNumber"), docDate: str(f, "docDate") });
     return "Og'irliklar to'plami saqlandi (o'zgarmas)";
+  });
+}
+
+/* D-123: ish beruvchi modeli bloklari. */
+export async function addBlockAction(f: FormData) {
+  const ctx = await requirePageUser("kpi.models.manage");
+  await runAction(safeBack(f.get("back"), "/kpi/models"), async () => {
+    await addBBlock(ctx, str(f, "versionId"), { code: str(f, "code"), name: str(f, "name") });
+    return "Blok qo'shildi";
+  });
+}
+
+export async function updateBlockAction(f: FormData) {
+  const ctx = await requirePageUser("kpi.models.manage");
+  await runAction(safeBack(f.get("back"), "/kpi/models"), async () => {
+    await updateBBlock(ctx, str(f, "versionId"), str(f, "blockId"), { code: str(f, "code"), name: str(f, "name") });
+    return "Blok saqlandi";
+  });
+}
+
+export async function deleteBlockAction(f: FormData) {
+  const ctx = await requirePageUser("kpi.models.manage");
+  await runAction(safeBack(f.get("back"), "/kpi/models"), async () => {
+    await deleteBBlock(ctx, str(f, "versionId"), str(f, "blockId"));
+    return "Blok o'chirildi";
   });
 }

@@ -5,8 +5,10 @@
  *  - `role`        — foydalanuvchiga oxirgi 90 kunda berilgan rollar (`user_roles`);
  *  - `sync_error`  — oxirgi 7 kundagi muvaffaqiyatsiz/qisman sinxronlar (`sync_runs`) — faqat `integrations.read`/`sync.run`;
  *  - `anomaly`     — ochiq anomaliyalar (`anomalies`) — faqat `settings.manage`;
- *  - `system`      — tyutorga: biriktirilgan talaba yo'q (Q-02) — real holat.
- * O'qilgan belgisi saqlanmaydi (jadval yo'q) → `readAt: null`, `meta.readTracking: false`. Istisno: hal bo'lgan sinxron xatosi
+ *  - `system`      — tyutorga: biriktirilgan talaba yo'q (Q-02) — real holat;
+ *  - `review`      — tyutorga: oxirgi 30 kunda rad etilgan tashriflari (D-120, sabab bilan).
+ * D-121: `notifications` (saqlangan) qo'shildi, o'qilgan belgisi `notification_reads` da → `meta.readTracking: true`.
+ * (Eski izoh:) O'qilgan belgisi saqlanmaydi (jadval yo'q) → `readAt: null`, `meta.readTracking: false`. Istisno: hal bo'lgan sinxron xatosi
  * (keyin shu resurs muvaffaqiyatli sinxronlangan) — `readAt` = hal bo'lgan vaqt, sarlavhada "hal qilindi" (I-QX06). PII/token yo'q.
  */
 import "server-only";
@@ -17,7 +19,7 @@ import type { Actor } from "../http/service";
 import { parseInput } from "../http/validation";
 import { hasPermission } from "../rbac";
 
-export const NOTIFICATION_KINDS = ["sla", "returned", "review", "result", "period", "sync_error", "anomaly", "report", "role", "system"] as const;
+export const NOTIFICATION_KINDS = ["sla", "returned", "review", "result", "period", "sync_error", "anomaly", "report", "role", "system", "attendance", "visit", "digest", "monitoring"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export type NotificationDto = { id: string; kind: NotificationKind; title: string; body: string | null; link: string | null; readAt: string | null; createdAt: string };
@@ -128,6 +130,36 @@ export async function listNotifications(actor: Actor, input: URLSearchParams | R
     }
   }
 
+  if (actor.tutorId) {
+    // D-120: tyutorga — oxirgi 30 kunda rad etilgan tashriflari (sabab bilan). Qayta qabul qilinsa ro'yxatdan chiqadi.
+    const rej = rowsOf(
+      await db.execute(sql`select v.id, v.review_note, v.reviewed_at, v.visited_at from visits v
+        where v.tutor_id = ${actor.tutorId} and v.deleted_at is null and v.review_status = 'rejected' and v.reviewed_at >= ${new Date(now.getTime() - 30 * day).toISOString()}::timestamptz
+        order by v.reviewed_at desc limit 30`),
+    );
+    for (const r of rej) {
+      out.push({ id: `visit_rejected:${r.id}`, kind: "review", title: `Tashrifingiz rad etildi (${new Intl.DateTimeFormat("uz-UZ", { timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso(r.visited_at)))})`, body: r.review_note ? `Sabab: ${String(r.review_note).slice(0, 200)}` : null, link: `/visits/${r.id}`, readAt: null, createdAt: iso(r.reviewed_at) });
+    }
+  }
+
+  // D-121: saqlangan bildirishnomalar (`notify()` — Telegram bilan bir xil matn) + o'qilgan belgilari (`notification_reads`).
+  // Hosila hodisa bilan bir xil dedupe kaliti (masalan `visit_rejected:<id>`) bo'lsa — saqlangani ko'rsatilmaydi (takror yo'q).
+  const derivedIds = new Set(out.map((x) => x.id));
+  const stored = rowsOf(
+    await db.execute(sql`select id, kind, title, body, link, dedupe_key, created_at from notifications
+      where user_id = ${actor.userId} and created_at >= ${new Date(now.getTime() - 30 * day).toISOString()}::timestamptz
+      order by created_at desc limit 100`),
+  );
+  for (const r of stored) {
+    if (r.dedupe_key && derivedIds.has(String(r.dedupe_key))) continue;
+    const kind = (NOTIFICATION_KINDS as readonly string[]).includes(String(r.kind)) ? (String(r.kind) as NotificationKind) : "system";
+    out.push({ id: `n:${r.id}`, kind, title: String(r.title), body: (r.body as string | null) ?? null, link: (r.link as string | null) ?? null, readAt: null, createdAt: iso(r.created_at) });
+  }
+  const reads = new Map(
+    rowsOf(await db.execute(sql`select ref, read_at from notification_reads where user_id = ${actor.userId} and read_at >= ${new Date(now.getTime() - 120 * day).toISOString()}::timestamptz`)).map((r) => [String(r.ref), iso(r.read_at)]),
+  );
+  for (const x of out) if (!x.readAt && reads.has(x.id)) x.readAt = reads.get(x.id)!;
+
   const filtered = (q.kind ? out.filter((x) => x.kind === q.kind) : out).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
   return {
     items: filtered.slice((q.page - 1) * q.size, q.page * q.size),
@@ -136,6 +168,23 @@ export async function listNotifications(actor: Actor, input: URLSearchParams | R
     unread: out.filter((x) => !x.readAt).length,
     page: q.page,
     size: q.size,
-    readTracking: false as const,
+    readTracking: true as const,
   };
+}
+
+export const MarkReadInput = z.union([z.object({ ids: z.array(z.string().min(1).max(200)).min(1).max(200) }).strict(), z.object({ all: z.literal(true) }).strict()]);
+
+/** D-121 · `POST /api/v1/notifications/read {ids}|{all:true}` — o'qilgan belgisi (faqat o'z bildirishnomalari; id'lar ro'yxatdan olinadi). */
+export async function markNotificationsRead(actor: Actor, input: unknown, now = new Date()): Promise<{ marked: number }> {
+  const body = parseInput(MarkReadInput, input);
+  const list = await listNotifications(actor, { page: "1", size: "200" }, now);
+  const own = new Set(list.items.map((x) => x.id));
+  const ids = "all" in body ? [...own] : body.ids.filter((id) => own.has(id));
+  if (!ids.length) return { marked: 0 };
+  const values = sql.join(
+    ids.map((ref) => sql`(${actor.userId}::uuid, ${ref}, ${now.toISOString()}::timestamptz)`),
+    sql`, `,
+  );
+  await db.execute(sql`insert into notification_reads (user_id, ref, read_at) values ${values} on conflict do nothing`);
+  return { marked: ids.length };
 }

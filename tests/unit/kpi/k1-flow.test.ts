@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/db/client", async () => (await import("../api/_db")).createTestDb());
 
+import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import * as s from "@/db/schema";
 import { addWorkingDays, slaState } from "@/server/kpi/sla";
@@ -76,8 +77,11 @@ describe("K1 · dalil → tasdiq → natija", () => {
     ]);
     const [p] = await db.insert(s.kpiPeriods).values({ name: "2026 IV chorak", kind: "quarter", startsOn: "2026-10-01", endsOn: "2026-12-31", aVersionId: v.id, status: "open" }).returning();
     periodId = p.id;
-    // real tashrif: T1 ning 2 talabasidan 1 tasi (50% qamrov)
-    await db.insert(s.visits).values({ tutorId: ID.T1, studentId: ID.S1, visitedAt: new Date("2026-11-10T10:00:00+05:00"), kind: "home" });
+    // D-120: V.c = tashrif normasi bajarilishi. Norma — "Noma'lum" kategoriyasi 1 ta/chorak; T1 ning 2 talabasidan 1 tasiga
+    // qabul qilingan tashrif → 1/2 = 50%.
+    const [unk] = await db.select().from(s.visitNormCategories).where(eq(s.visitNormCategories.code, "unknown"));
+    await db.insert(s.visitNorms).values({ categoryId: unk.id, periodId: p.id, requiredCount: 1, offlineRequired: false });
+    await db.insert(s.visits).values({ tutorId: ID.T1, studentId: ID.S1, visitedAt: new Date("2026-11-10T10:00:00+05:00"), kind: "home", reviewStatus: "approved" });
   });
 
   it("tyutor: mezonlar ko'rinadi, avtomatik mezon dalil talab qilmaydi", async () => {

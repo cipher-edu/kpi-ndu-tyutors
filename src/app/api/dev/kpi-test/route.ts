@@ -4,6 +4,8 @@
  *   GET  ?tutor=<id>                                → hisoblar (dalil, flag, natija, fayl)
  *   POST ?cleanup=<id>&since=<ISO>&periods=<id,id>  → `since` dan keyin yaratilgan dalil/flag/fayl, ERP tashriflari va ularning fayllari
  *                                                     (I-QZ04/I-QZ10 sinovi) + shu davrlardagi tyutor natijasi
+ *   POST ?d123setup=<devTutorId>                     → D-123 e2e: `dev:D-123` sinov davrlari (2019/2020; biri yopilgan, yakuniy natija)
+ *   POST ?d123cleanup=1                              → `dev:D-123` davrlari (kaskad), `dev_*` modellar, ularning fayllari
  * Himoya: NODE_ENV=development + DEV_INPROC_SYNC=true + `x-dev-token` (timing-safe). Prod'da 404.
  */
 import "server-only";
@@ -47,14 +49,101 @@ async function summary(tutorId: string) {
 
 export async function GET(req: Request) {
   if (!allowed(req)) return new NextResponse(null, { status: 404 });
+  if (new URL(req.url).searchParams.get("d120")) {
+    // DEV (D-120): tashrif normalari/tasdiqlash diagnostikasi — faqat agregatlar, PII yo'q.
+    return NextResponse.json({
+      accommodation: await rows(sql`select s.accommodation_code c, (select name->>'uz' from classifiers where classifier = 'h_accommodation' and code = s.accommodation_code) nm, count(*)::int n from students s where s.hemis_active group by 1 order by 3 desc`),
+      livingCls: await rows(sql`select classifier, code, name->>'uz' nm from classifiers where classifier in ('h_student_living_status','h_accommodation') order by 1,2`),
+      housing: await rows(sql`select housing, count(*)::int n from student_profile_ext group by 1`),
+      risk: await rows(sql`select level, count(*)::int n from student_risk_scores group by 1`),
+      visits: await rows(sql`select v.source, v.kind, (v.deleted_at is null) alive, count(*)::int n, count(v.geo_lat)::int geo, count(*) filter (where v.geo_accuracy_m <= 100)::int acc_ok, count(*) filter (where v.photo_required)::int photo_req, count(*) filter (where coalesce(jsonb_array_length(v.geo_flags),0) > 0)::int flagged, min(v.visited_at) min_at, max(v.visited_at) max_at, count(distinct v.tutor_id)::int tutors, count(*) filter (where u.login like 'dev:%')::int dev from visits v join tutors t on t.id = v.tutor_id left join users u on u.id = t.user_id group by 1,2,3`),
+      review: await rows(sql`select v.review_status, v.auto_approved, v.review_flags, (v.deleted_at is null) alive, (u.login like 'dev:%') dev, count(*)::int n from visits v join tutors t on t.id = v.tutor_id left join users u on u.id = t.user_id group by 1,2,3,4,5`),
+      norms: await rows(sql`select (select count(*)::int from visit_norm_categories where deleted_at is null) cats, (select count(*)::int from visit_norms) cells, (select count(*)::int from student_zones) zones`),
+      studentsGeo: await rows(sql`select count(*)::int n, count(geo_lat)::int geo from students where hemis_active`),
+      notifications: await rows(sql`select table_name from information_schema.tables where table_schema = 'public' and table_name ilike '%notif%'`),
+      settings: await rows(sql`select key from app_settings order by 1`),
+    });
+  }
+  if (new URL(req.url).searchParams.get("d123")) {
+    // DEV (D-123): KPI konfiguratsiyasi diagnostikasi — faqat tuzilma/agregatlar, PII yo'q.
+    return NextResponse.json({
+      models: await rows(sql`select m.id, m.code, m.part, m.name->>'uz' nm, m.is_active, m.legal_basis from kpi_models m where m.deleted_at is null order by m.part, m.code`),
+      versions: await rows(sql`select v.id, v.model_id, v.version_no, v.status, v.approval_doc_number, v.approval_doc_date, v.total_max::float from kpi_model_versions v where v.deleted_at is null order by v.model_id, v.version_no`),
+      blocks: await rows(sql`select b.version_id, b.code, b.name->>'uz' nm, b.max_score::float mx, (select count(*)::int from kpi_criteria c where c.block_id = b.id) n from kpi_blocks b order by b.version_id, b.sort_order`),
+      periods: await rows(sql`select p.id, p.name, p.kind, p.parent_id, p.starts_on, p.ends_on, p.status, p.a_version_id, p.b_version_id, p.weight_set_id, (select count(*)::int from kpi_results r where r.period_id = p.id) results, (select count(*)::int from kpi_results r where r.period_id = p.id and r.status = 'final') finals from kpi_periods p where p.deleted_at is null order by p.starts_on`),
+      weightSets: await rows(sql`select id, name, w_a::float, w_b::float, doc_number, doc_date from kpi_weight_sets`),
+      subs: await rows(sql`select type, status, count(*)::int n from kpi_submissions group by 1,2`),
+      snapshots: await rows(sql`select period_id, seq, reason, n from kpi_rating_snapshots`),
+      tables: await rows(sql`select table_name from information_schema.tables where table_schema = 'public' and (table_name like 'kpi_%' or table_name like 'notif%' or table_name like 'app_notif%') order by 1`),
+      settings: await rows(sql`select key from app_settings where key like 'kpi%' order by 1`),
+      devTutors: await rows(sql`select t.id from tutors t join users u on u.id = t.user_id where u.login like 'dev:%' limit 5`),
+      norms: await rows(sql`select p.name, n.part, n.criterion_code from kpi_period_norms n join kpi_periods p on p.id = n.period_id order by 1, 2, 3`),
+    });
+  }
   const id = new URL(req.url).searchParams.get("tutor") ?? "";
   if (!UUID.test(id)) return NextResponse.json({ error: "tutor" }, { status: 400 });
   return NextResponse.json({ dev: await devTutor(id), ...(await summary(id)) });
 }
 
+/** DEV (D-123) e2e: alohida sinov davrlari (2019/2020, nomi `dev:D-123`) — real davr/natijalarga tegmaydi. */
+const D123_PREFIX = "dev:D-123";
+
+async function d123Files(): Promise<{ id: string; storage_key: string }[]> {
+  return rows(sql`select f.id, f.storage_key from files f join kpi_evidence_items i on i.file_id = f.id join kpi_submissions s on s.id = i.submission_id join kpi_periods p on p.id = s.period_id where p.name like ${`${D123_PREFIX}%`}
+    union select f.id, f.storage_key from files f join kpi_model_versions v on v.approval_doc_file_id = f.id join kpi_models m on m.id = v.model_id where m.code like 'dev_%'`);
+}
+
+async function d123Setup(tutorId: string) {
+  const [a] = await rows<{ id: string }>(sql`select v.id from kpi_model_versions v join kpi_models m on m.id = v.model_id where m.part = 'A' and m.is_active and v.status = 'published' order by v.version_no desc limit 1`);
+  if (!a) return { error: "no_a" };
+  const [y] = await rows<{ id: string }>(sql`insert into kpi_periods (name, kind, starts_on, ends_on, a_version_id, status) values (${`${D123_PREFIX} 2019/2020`}, 'year', '2019-09-01', '2020-08-31', ${a.id}, 'draft') returning id`);
+  const [q1] = await rows<{ id: string }>(sql`insert into kpi_periods (name, kind, parent_id, starts_on, ends_on, submit_deadline, a_version_id, status) values (${`${D123_PREFIX} 1-chorak`}, 'quarter', ${y.id}, '2019-09-01', '2019-11-30', '2019-12-05', ${a.id}, 'review') returning id`);
+  const [q2] = await rows<{ id: string }>(sql`insert into kpi_periods (name, kind, parent_id, starts_on, ends_on, submit_deadline, a_version_id, status) values (${`${D123_PREFIX} 2-chorak`}, 'quarter', ${y.id}, '2019-12-01', '2020-02-29', '2020-03-05', ${a.id}, 'open') returning id`);
+  for (const q of [q1.id, q2.id]) await db.execute(sql`insert into kpi_participants (period_id, tutor_id, student_count) values (${q}, ${tutorId}, 25)`);
+  const crit = await rows<{ id: string; code: string; kind: string; max: number }>(sql`select c.id, c.code, c.kind, c.max_score::float max from kpi_criteria c join kpi_blocks b on b.id = c.block_id where b.version_id = ${a.id} order by b.sort_order, c.sort_order`);
+  const manual = crit.filter((c) => c.kind === "manual_scale").slice(0, 3);
+  for (const c of manual) await db.execute(sql`insert into kpi_submissions (period_id, tutor_id, criterion_id, status, approved_score, note) values (${q1.id}, ${tutorId}, ${c.id}, 'approved', ${Math.floor(c.max / 2)}, 'dev:D-123 e2e')`);
+  const qty = crit.find((c) => c.kind === "quantity_capped");
+  if (qty) await db.execute(sql`insert into kpi_submissions (period_id, tutor_id, criterion_id, status, approved_quantity, note) values (${q1.id}, ${tutorId}, ${qty.id}, 'approved', 1, 'dev:D-123 e2e')`);
+  const { recalcTutors } = await import("@/server/kpi/results");
+  const { snapshotRating } = await import("@/server/kpi/snapshots");
+  await recalcTutors(q1.id, [tutorId]);
+  await db.execute(sql`update kpi_results set status = 'final', finalized_at = now() where period_id = ${q1.id}`);
+  await db.execute(sql`update kpi_periods set status = 'closed', closed_at = now() where id = ${q1.id}`);
+  const snap = await snapshotRating(q1.id, null, "close");
+  return { year: y.id, closed: q1.id, open: q2.id, criteria: manual.map((c) => c.code).concat(qty ? [qty.code] : []), snapshot: snap?.seq ?? null };
+}
+
+async function d123Cleanup() {
+  const fileRows = await d123Files();
+  const periods = await rows<{ id: string }>(sql`delete from kpi_periods where name like ${`${D123_PREFIX}%`} returning id`);
+  const models = await rows<{ id: string }>(sql`delete from kpi_models m where m.code like 'dev_%' and not exists (select 1 from kpi_periods p join kpi_model_versions v on v.id in (p.a_version_id, p.b_version_id) where v.model_id = m.id) returning id`);
+  const ws = await rows<{ id: string }>(sql`delete from kpi_weight_sets w where w.name like ${`${D123_PREFIX}%`} and not exists (select 1 from kpi_periods p where p.weight_set_id = w.id) returning id`);
+  let removedFiles = 0;
+  const dir = path.resolve(process.cwd(), process.env.UPLOAD_DIR?.trim() || ".data/uploads");
+  for (const f of fileRows) {
+    const still = await rows(sql`select 1 from kpi_evidence_items where file_id = ${f.id} union all select 1 from kpi_model_versions where approval_doc_file_id = ${f.id} limit 1`);
+    if (still.length) continue;
+    await db.execute(sql`delete from files where id = ${f.id}`);
+    const full = path.join(dir, f.storage_key);
+    if (full.startsWith(dir + path.sep)) await unlink(full).catch(() => undefined);
+    removedFiles++;
+  }
+  const settings = await rows<{ key: string }>(sql`delete from app_settings where key in ('kpi.norms', 'kpi.appeals') and updated_by in (select id from users where login like 'dev:%') returning key`);
+  return { periods: periods.length, models: models.length, weightSets: ws.length, files: removedFiles, settings: settings.map((x) => x.key) };
+}
+
 export async function POST(req: Request) {
   if (!allowed(req)) return new NextResponse(null, { status: 404 });
   const u = new URL(req.url);
+  if (u.searchParams.get("d123setup")) {
+    const t = u.searchParams.get("d123setup") ?? "";
+    if (!UUID.test(t) || !(await devTutor(t))) return NextResponse.json({ error: "not_dev_tutor" }, { status: 403 });
+    const [ex] = await rows(sql`select 1 from kpi_periods where name like ${`${D123_PREFIX}%`} limit 1`);
+    if (ex) return NextResponse.json({ error: "exists" }, { status: 409 });
+    return NextResponse.json(await d123Setup(t));
+  }
+  if (u.searchParams.get("d123cleanup")) return NextResponse.json(await d123Cleanup());
   const id = u.searchParams.get("cleanup") ?? "";
   const since = u.searchParams.get("since") ?? "";
   const periods = (u.searchParams.get("periods") ?? "").split(",").filter((x) => UUID.test(x));

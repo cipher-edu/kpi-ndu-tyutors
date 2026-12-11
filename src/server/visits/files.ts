@@ -7,17 +7,28 @@
  * Ko'rish — tashrif scope (`visits.read`) + `students.read_sensitive` scope; har ko'rish audit (`visit.photo.view` / `visit.act.view`).
  */
 import "server-only";
-import { and, asc, count, eq, isNull, ne } from "drizzle-orm";
+import { and, asc, count, eq, isNull, notInArray } from "drizzle-orm";
 import { db } from "../../db/client";
 import { files } from "../../db/schema/kpi-evidence";
-import { VISIT_FILE_KINDS, visitFiles, type VisitFileKind } from "../../db/schema/visits";
+import { VISIT_FILE_KINDS, visitFiles, visits, type VisitFileKind } from "../../db/schema/visits";
 import { ForbiddenError, NotFoundError, PayloadTooLargeError, UnsupportedMediaTypeError, ValidationError } from "../http/errors";
 import { assertUuid, audit, type Actor, type RequestMeta } from "../http/service";
 import { readStoredFile, sniffMime, storeFile, uploadMaxBytes } from "../kpi/files";
 import { hasPermission, requirePermission, resolveScope } from "../rbac";
 import { checkPhotoCapture, distanceM, PHOTO_SOURCE_LIVE, type PhotoCaptureInput } from "./capture";
 import { sanitizeImage } from "./image";
+import { autoReviewVisits } from "./review";
 import { assertEditable, loadVisitRow, VISIT_EDIT_WINDOW_MS } from "./service";
+
+/** D-120: xonadon tashrifi qatorlari (fayllar bitta marta saqlanadi va hammasiga bog'lanadi). Yolg'iz → [id]. */
+async function householdIds(v: { id: unknown; householdId?: unknown }): Promise<string[]> {
+  if (!v.householdId) return [v.id as string];
+  const rows = await db
+    .select({ id: visits.id })
+    .from(visits)
+    .where(and(eq(visits.householdId, v.householdId as string), isNull(visits.deletedAt)));
+  return rows.length ? rows.map((r) => r.id) : [v.id as string];
+}
 
 export const VISIT_FILE_LIMITS: Record<VisitFileKind, number> = { photo: 5, act: 3 };
 export const VISIT_FILE_WINDOW_MS: Record<VisitFileKind, number> = { photo: VISIT_EDIT_WINDOW_MS, act: 7 * 24 * 3600_000 };
@@ -180,12 +191,13 @@ export async function uploadVisitFile(
     kind === "photo"
       ? checkPhotoCapture(capture, { userId: actor.userId, visit: { id: v.id as string, createdAt: v.createdAt as Date, geo: visitGeo(v) }, now })
       : null;
+  const family = await householdIds(v);
   if (cap) {
-    // Bir martalik: shu nonce boshqa tashrifda ishlatilgan bo'lsa — rad.
+    // Bir martalik: shu nonce boshqa tashrifda (shu xonadondan tashqari) ishlatilgan bo'lsa — rad.
     const [used] = await db
       .select({ id: visitFiles.id })
       .from(visitFiles)
-      .where(and(eq(visitFiles.captureNonce, cap.nonce), ne(visitFiles.visitId, v.id as string)))
+      .where(and(eq(visitFiles.captureNonce, cap.nonce), notInArray(visitFiles.visitId, family)))
       .limit(1);
     if (used) throw new ValidationError("Surat sessiyasi boshqa tashrifda ishlatilgan — sahifani yangilang va suratni qayta oling", { captureToken: "Qayta ishlatilgan" });
   }
@@ -213,6 +225,15 @@ export async function uploadVisitFile(
     .insert(visitFiles)
     .values({ visitId: v.id as string, fileId: stored.id, kind, takenAt, ...row, captureNonce: cap?.nonce ?? null })
     .returning({ createdAt: visitFiles.createdAt });
+  // D-120: xonadon — shu fayl (bitta nusxa) qolgan qatorlarga ham bog'lanadi.
+  const siblings = family.filter((id) => id !== v.id);
+  if (siblings.length) {
+    await db
+      .insert(visitFiles)
+      .values(siblings.map((id) => ({ visitId: id, fileId: stored.id, kind, takenAt, ...row, captureNonce: cap?.nonce ?? null })))
+      .onConflictDoNothing();
+  }
+  if (kind === "photo") await autoReviewVisits(family, now);
   await audit(
     actor,
     {
@@ -244,8 +265,10 @@ export async function deleteVisitFile(actor: Actor, visitId: string, fileId: str
   const v = await loadVisitRow(actor, visitId);
   const r = await fileOf(v.id as string, fileId);
   assertEditable(actor, v, now, VISIT_FILE_WINDOW_MS[r.kind as VisitFileKind]);
+  // D-120: xonadonda fayl barcha qatorlardan olib tashlanadi (bitta nusxa).
   await db.delete(visitFiles).where(eq(visitFiles.fileId, r.f.id));
   await db.update(files).set({ deletedAt: now }).where(eq(files.id, r.f.id));
+  if (r.kind === "photo") await autoReviewVisits(await householdIds(v), now);
   await audit(actor, { action: "visit.file.delete", entity: "visit", entityId: v.id as string, facultyId: (v.facultyId as string | null) ?? null, before: { fileId: r.f.id, kind: r.kind } }, meta);
 }
 

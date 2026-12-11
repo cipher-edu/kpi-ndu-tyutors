@@ -9,5 +9,8 @@ export async function register(): Promise<void> {
     enforceStartupConfig();
     const { startDevNightly } = await import("./server/sync/dev-nightly");
     startDevNightly();
+    // D-121: dev — bildirishnoma navbati/monitoring/xulosalar taymeri (+ ixtiyoriy Telegram long-polling).
+    const { startDevNotify } = await import("./server/notify/dev-runner");
+    startDevNotify();
   }
 }

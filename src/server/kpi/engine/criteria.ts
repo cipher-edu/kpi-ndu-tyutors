@@ -3,7 +3,7 @@
  * Manba ustuvorligi: override (dispute, §8.1) → tur bo'yicha qiymat.
  */
 import { clamp, compare, fmtCenti, fmtNum, fmtPct, roundHalfUp, toCenti } from "./math";
-import type { Centi, CriterionDef, CriterionResult, KpiInput, KpiPolicy, RangeDef, ScoreSource } from "./types";
+import type { Centi, CriterionDef, CriterionNorm, CriterionResult, KpiInput, KpiPolicy, RangeDef, ScoreSource } from "./types";
 
 export type EvalContext = {
   input: KpiInput;
@@ -23,9 +23,40 @@ type Raw = {
   denominator?: number;
   detail: string; // izohning o'rta qismi
   vars?: Record<string, string>;
+  /** D-120: shablon o'rniga `Hisob: <detail>` (metrika izohi `note` berilgan — masalan norma belgilanmagan). */
+  plain?: boolean;
 };
 
 const missing = (detail = "ma'lumot yo'q"): Raw => ({ points: null, source: "none", rawValue: null, detail });
+
+/** D-123: norma qoidasi bo'yicha ball (yaxlitlanmagan, [0, max]). */
+export function normPoints(norm: CriterionNorm, max: number, v: number): number {
+  const val = Number.isFinite(v) ? Math.max(0, v) : 0;
+  const t = norm.target ?? 0;
+  switch (norm.rule) {
+    case "proportional":
+      return t > 0 ? max * clamp(val / t, 0, 1) : val > 0 ? max : 0;
+    case "boolean":
+      return val + 1e-9 >= t && (t > 0 || val > 0) ? max : 0;
+    case "steps": {
+      const hit = [...(norm.steps ?? [])].sort((a, b) => b.min - a.min).find((st) => val + 1e-9 >= st.min);
+      return hit ? clamp(hit.points, 0, max) : 0;
+    }
+    case "per_unit":
+      return clamp(val * (norm.perUnit ?? 0), 0, Math.min(norm.cap ?? max, max));
+  }
+}
+
+export function fmtNormValue(norm: Pick<CriterionNorm, "unit" | "unitLabel">, v: number | null): string {
+  if (v === null) return "—";
+  return norm.unit === "pct" ? fmtPct(v) : `${fmtNum(v)}${norm.unitLabel ? ` ${norm.unitLabel}` : ""}`;
+}
+
+function normDetail(norm: CriterionNorm, v: number): string {
+  const rule = norm.rule === "proportional" ? "proporsional" : norm.rule === "steps" ? "pog'onali" : norm.rule === "boolean" ? "ha/yo'q" : `${fmtNum(norm.perUnit ?? 0)} ball × birlik`;
+  const need = norm.target !== null ? `kerak ${fmtNormValue(norm, norm.target)} · ` : "";
+  return `Norma: ${need}bajarildi ${fmtNormValue(norm, v)} (${rule})`;
+}
 
 /** Qiymat tushgan oraliq (§7.2 `range`). */
 export function findRange(ranges: readonly RangeDef[], v: number): RangeDef | null {
@@ -76,8 +107,11 @@ function evalRaw(c: CriterionDef, ctx: EvalContext): Raw {
   switch (c.kind) {
     case "auto_metric": {
       const v = metricValue(ctx, c.code, c.config.metric);
-      if (v === null) return missing();
       const det = input.metricDetails?.[c.config.metric];
+      if (v === null) return missing(det?.note ?? "ma'lumot yo'q");
+      if (c.norm && !det?.note) {
+        return { points: normPoints(c.norm, c.max, v), source: "auto", rawValue: v, numerator: det?.num, denominator: det?.den, detail: normDetail(c.norm, v), plain: true };
+      }
       const pct = c.config.unit === "pct";
       if (c.config.transform === "ranges") {
         const r = withRanges(c.config.ranges ?? [], v, pct);
@@ -94,8 +128,9 @@ function evalRaw(c: CriterionDef, ctx: EvalContext): Raw {
         rawValue: v,
         numerator: det?.num,
         denominator: det?.den,
-        detail: `${shown}${frac}; ${thShown}+ maksimal ball`,
+        detail: det?.note ?? `${shown}${frac}; ${thShown}+ maksimal ball`,
         vars: { threshold: thShown },
+        ...(det?.note ? { plain: true } : {}),
       };
     }
     case "range": {
@@ -109,6 +144,7 @@ function evalRaw(c: CriterionDef, ctx: EvalContext): Raw {
         }
       }
       if (v === null) return missing();
+      if (c.norm) return { points: normPoints(c.norm, c.max, v), source, rawValue: v, detail: normDetail(c.norm, v), plain: true };
       return { ...withRanges(c.config.ranges, v, c.config.unit === "pct"), source };
     }
     case "manual_scale": {
@@ -130,6 +166,7 @@ function evalRaw(c: CriterionDef, ctx: EvalContext): Raw {
       const ev = input.evidence[c.code];
       if (!ev) return missing("dalil topshirilmagan");
       const n = ev.approved ? Math.max(0, ev.quantity ?? 0) : 0;
+      if (c.norm) return { points: normPoints(c.norm, c.max, n), source: "approved", rawValue: n, detail: normDetail(c.norm, n), plain: true };
       const p = Math.min(c.config.cap, n * c.config.perUnit);
       return {
         points: p,
@@ -207,8 +244,11 @@ export function evaluateCriterion(c: CriterionDef, ctx: EvalContext): CriterionR
   const tpl = c.explain ? (locale === "ru" ? (c.explain.ru ?? c.explain.uz) : c.explain.uz) : null;
   const tail = points === null ? "kutilmoqda" : `${fmtCenti(points)}/${fmtCenti(max)}`;
   const explanation =
-    tpl && raw.points !== null ? render(tpl, vars) : `Hisob: ${raw.detail} → ${tail}`;
+    tpl && raw.points !== null && !raw.plain ? render(tpl, vars) : `Hisob: ${raw.detail} → ${tail}`;
 
+  const norm = c.norm
+    ? { target: c.norm.target, unit: c.norm.unit, ...(c.norm.unitLabel ? { unitLabel: c.norm.unitLabel } : {}), rule: c.norm.rule, actual: c.kind === "manual_scale" || c.kind === "boolean" || c.kind === "survey" || c.kind === "competitive" ? null : raw.rawValue }
+    : undefined;
   return {
     code: c.code,
     blockCode: ctx.blockCode,
@@ -219,6 +259,7 @@ export function evaluateCriterion(c: CriterionDef, ctx: EvalContext): CriterionR
     status,
     source: raw.points === null ? "none" : raw.source,
     rawValue: raw.rawValue,
+    ...(norm ? { norm } : {}),
     ...(raw.numerator !== undefined ? { numerator: raw.numerator } : {}),
     ...(raw.denominator !== undefined ? { denominator: raw.denominator } : {}),
     evaluatorRole: c.evaluatorRole ?? null,

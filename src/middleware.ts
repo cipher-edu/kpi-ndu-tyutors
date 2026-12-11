@@ -30,6 +30,8 @@ import { originAllowed } from "./server/security/ip";
 import { isScannerPath } from "./server/security/scanner";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+/** D-121: Telegram serveri Origin yubormaydi — himoya maxfiy sarlavha bilan (route ichida). */
+const TELEGRAM_WEBHOOK_PATH = "/api/telegram/webhook";
 
 export function isPublicPath(p: string): boolean {
   return (
@@ -44,6 +46,8 @@ export function isPublicPath(p: string): boolean {
     p === "/api/v1/public" ||
     p.startsWith("/api/v1/public/") ||
     p === "/api/health" ||
+    // D-121: Telegram webhook — sessiyasiz; route `X-Telegram-Bot-Api-Secret-Token` (HMAC) ni timing-safe tekshiradi.
+    p === TELEGRAM_WEBHOOK_PATH ||
     // I-D01: faqat APP_ORIGIN'ga (login/maintenance) redirect qiladi, `next` tozalanadi — ochiq bo'lishi xavfsiz.
     p === REDIRECT_BOUNCE_PATH ||
     // DEV-ONLY (D-61d): route'lar o'zi NODE_ENV + flag (DEV_INPROC_SYNC / DEV_LOGIN) + x-dev-token bilan himoyalangan, prod'da 404.
@@ -143,7 +147,7 @@ export function middleware(req: NextRequest) {
     return redirectTo(req, ctx, fwd, "maintenance");
   }
 
-  if (isApi && !SAFE_METHODS.has(req.method) && !originAllowed(req.headers, req.url)) {
+  if (isApi && !SAFE_METHODS.has(req.method) && pathname !== TELEGRAM_WEBHOOK_PATH && !originAllowed(req.headers, req.url)) {
     return jsonError(ctx, 403, "FORBIDDEN", "Origin tekshiruvidan o'tmadi");
   }
 

@@ -174,6 +174,12 @@ function categorize(A: Centi, model: KpiModelVersionDef, policy: KpiPolicy, thre
 /** B-blok (§7.8): B = round2(100·Σ(w·p/max)/Σw). `renormalize`da yo'q mezonlar hisobdan chiqadi. */
 function computeB(bModel: KpiModelVersionDef, input: KpiInput, policy: KpiPolicy, ranks?: Ranks) {
   const { criteria, blocks } = evalBlocks(bModel, input, policy, "B", ranks);
+  if (bModel.bScoring === "sum") {
+    // D-123: ish beruvchi mezonlari — alohida 100 ballik shkala: B = min(Σ blok, totalMax).
+    const pending = policy.missing === "pending" && criteria.some((c) => c.points === null);
+    const sum = blocks.reduce((s, b) => s + b.points, 0);
+    return { B: Math.min(sum, toCenti(bModel.totalMax || 100)), criteria, blocks, pending };
+  }
   const weightOf = new Map(bModel.blocks.flatMap((b) => b.criteria.map((c) => [c.code, c.weight ?? 1] as const)));
   let num = 0;
   let den = 0;
@@ -227,11 +233,15 @@ function computeOne(input: KpiInput, model: KpiModelVersionDef, policy: KpiPolic
 
   let B: Centi | null = null;
   let pendingB = false;
+  let bCriteria: CriterionResult[] | undefined;
+  let bBlocks: BlockResult[] | undefined;
   const bModel = opts.bModel ?? null;
   if (bModel) {
     const b = computeB(bModel, input, policy, bRanks);
     B = b.B;
     pendingB = b.pending;
+    bCriteria = b.criteria;
+    bBlocks = b.blocks;
   }
   const pending = pendingA || pendingB;
   const category = categorize(A, model, policy, thresholds, pending, noData);
@@ -257,6 +267,7 @@ function computeOne(input: KpiInput, model: KpiModelVersionDef, policy: KpiPolic
     category,
     B,
     bModelVersionId: bModel?.id ?? null,
+    ...(bCriteria ? { bCriteria, bBlocks } : {}),
     weights,
     total,
     warnings,

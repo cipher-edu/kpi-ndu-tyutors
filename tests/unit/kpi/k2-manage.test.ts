@@ -5,6 +5,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+// D-123: buyruq fayli (PDF) saqlanadi — loyiha `.data/uploads` emas, vaqtinchalik papka.
+process.env.UPLOAD_DIR = (await import("node:fs")).mkdtempSync((await import("node:path")).join((await import("node:os")).tmpdir(), "k2-up-"));
 vi.mock("@/db/client", async () => (await import("../api/_db")).createTestDb());
 
 import { db } from "@/db/client";
@@ -113,19 +115,28 @@ describe("Modellar", () => {
     expect((await loadModelDef(d.versionId))?.blocks.flatMap((b) => b.criteria)).toHaveLength(19);
   });
 
-  it("B-model: mezonlar, og'irlik jami 100% bo'lmaguncha nashr yo'q", async () => {
+  it("Ish beruvchi modeli (D-123): jami aniq 100 ball bo'lmaguncha va buyruq rekvizitlarisiz nashr yo'q", async () => {
     const r = await createBModel(admin, { code: "ichki_b", name: "Ichki B-blok" });
     bVersion = r.versionId;
-    await addBCriterion(admin, bVersion, { code: "B1", name: "Ota-onalar bilan aloqa", kind: "manual_scale", max: 10, weightPct: 60 });
-    await expect(addBCriterion(admin, bVersion, { code: "B1", name: "Dublikat", kind: "boolean", max: 5, weightPct: 10 })).rejects.toMatchObject({ code: "CONFLICT" });
+    await addBCriterion(admin, bVersion, { code: "B1", name: "Ota-onalar bilan aloqa", kind: "manual_scale", max: 60 });
+    await expect(addBCriterion(admin, bVersion, { code: "B1", name: "Dublikat", kind: "boolean", max: 5 })).rejects.toMatchObject({ code: "CONFLICT" });
     let def = await loadModelDef(bVersion);
-    expect(validateVersion(def!).map((i) => i.code)).toContain("weight_sum");
+    expect(def!.bScoring).toBe("sum");
+    expect(validateVersion(def!).map((i) => i.code)).toContain("block_sum");
     await expect(publishVersion(admin, bVersion, { docNumber: "7", docDate: "2026-12-01" })).rejects.toMatchObject({ code: "VALIDATION" });
-    await addBCriterion(admin, bVersion, { code: "B2", name: "Tashriflar soni", kind: "quantity_capped", max: 6, weightPct: 40, perUnit: 2, unit: "tashrif" });
+    await addBCriterion(admin, bVersion, { code: "B2", name: "Tashriflar soni", kind: "quantity_capped", max: 40, perUnit: 2, unit: "tashrif" });
     def = await loadModelDef(bVersion);
     expect(validateVersion(def!)).toEqual([]);
-    expect(def!.blocks[0].max).toBe(16);
-    await publishVersion(admin, bVersion, { docNumber: "7", docDate: "2026-12-01" });
+    expect(def!.blocks[0].max).toBe(100);
+    // buyruq rekvizitlari majburiy: lavozim, F.I.O., PDF fayl
+    await expect(publishVersion(admin, bVersion, { docNumber: "7", docDate: "2026-12-01" })).rejects.toMatchObject({ code: "VALIDATION" });
+    const notPdf = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4])], "x.png");
+    await expect(publishVersion(admin, bVersion, { docNumber: "7", docDate: "2026-12-01", approverPosition: "Rektor", approverName: "Test Testov", docFile: notPdf })).rejects.toMatchObject({ code: "VALIDATION" });
+    const pdf = new File([new TextEncoder().encode("%PDF-1.4\n%test\n")], "buyruq.pdf", { type: "application/pdf" });
+    await publishVersion(admin, bVersion, { docNumber: "7", docDate: "2026-12-01", approverPosition: "Rektor", approverName: "Test Testov", docFile: pdf });
+    const [v] = await db.select().from(s.kpiModelVersions).where(sql`${s.kpiModelVersions.id} = ${bVersion}`);
+    expect(v).toMatchObject({ status: "published", approverPosition: "Rektor", approverName: "Test Testov" });
+    expect(v.approvalDocFileId).toMatch(/^[0-9a-f-]{36}$/);
   });
 });
 
@@ -141,10 +152,9 @@ describe("Og'irliklar", () => {
 let periodId = "";
 
 describe("Davrlar", () => {
-  it("yaratish: sanalar tekshiruvi, B bo'lsa og'irlik majburiy, kesishma 409", async () => {
+  it("yaratish: sanalar tekshiruvi, ish beruvchi + ixtiyoriy og'irliklar, kesishma 409", async () => {
     const base = { name: "2026-2027, 2-chorak", kind: "quarter", startsOn: "2026-10-01", endsOn: "2026-12-31", submitDeadline: "2027-01-05", aVersionId: aVersion };
     await expect(createPeriod(admin, { ...base, endsOn: "2026-09-01" })).rejects.toMatchObject({ code: "VALIDATION" });
-    await expect(createPeriod(admin, { ...base, bVersionId: bVersion })).rejects.toMatchObject({ code: "VALIDATION" });
     periodId = (await createPeriod(admin, { ...base, bVersionId: bVersion, weightSetId: weightSet })).id;
     await expect(createPeriod(admin, { ...base, name: "Kesishgan", startsOn: "2026-12-15", endsOn: "2027-03-31", submitDeadline: "2027-04-05" })).rejects.toMatchObject({ code: "CONFLICT" });
   });

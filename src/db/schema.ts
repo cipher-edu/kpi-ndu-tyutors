@@ -17,3 +17,4 @@ export * from "./schema/kpi-evidence"; // K1: dalil, tasdiqlash, flaglar — §6
 export * from "./schema/rating"; // K1: kpi_results, kpi_scores, kpi_result_diffs — §6 #47–#49
 export * from "./schema/surveys"; // K2: anonim so'rovnomalar — §6 #54–#58
 export * from "./schema/kpi-incentives"; // K2: rag'bat/ustama va tanlov — §6 #51–#53
+export * from "./schema/notify"; // D-121: Telegram, ilova bildirishnomalari, outbox, monitoring ogohlantirishlari

@@ -2,20 +2,25 @@
  * K1 · Avtomatik metrikalar — FAQAT lokal real bazadan (HEMIS sinxroni yozgan jadvallar; so'rov ichida HEMIS chaqirilmaydi).
  * Davr oralig'i `[starts_on, ends_on]` (Toshkent). Manba yo'q → `null` (dvigatel: "ma'lumot yo'q"), soxta 0 emas.
  *
- *  visits.coverage_pct  = davrda ≥1 oflayn tashrif qilingan noyob talabalar / biriktirilgan talabalar × 100 (ERP `visits`, `tutor_students`)
+ *  visits.norm_fulfillment_pct (D-120) = Σ_talaba min(davr choragida QABUL QILINGAN tashriflar, norma) / Σ norma × 100;
+ *                        norma — admin "Tashrif normalari" (kategoriya × chorak), norma 0 talabalar maxrajga kirmaydi; Σ norma = 0 →
+ *                        "qo'llanilmaydi" (null + izoh) yoki sozlama bo'yicha to'liq ball. Faol (nashr qilingan, o'zgarmas) 501 modelidagi
+ *                        `visits.coverage_pct` kaliti SHU ta'rif bilan qayta aniqlangan (taxallus).
  *  attendance.pct       = tyutor guruhlarining davrdagi kunlik qatnashish foizi, dars soni bo'yicha tortilgan (`attendance_group_daily`)
  *  academic.pass_pct    = akademik qarzi yo'q talabalar / fan ma'lumoti bor talabalar × 100 (`student_academic`, davr o'quv yili)
  */
 import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "../../db/client";
+import { normFulfillmentByTutor, NORM_METRIC_ALIASES, NORM_THRESHOLD_METRIC } from "../visits/norms";
 
 /**
  * Lokal manbasi bor metrikalar (kalit → manba). Modeldagi `auto_metric` kaliti bu ro'yxatda bo'lmasa — "manba yo'q"
  * (tizimda hali hisoblanmaydi; soxta 0 emas). Taxalluslar (656 shabloni) — aynan bir xil ta'rif, bir xil hisob.
  */
 export const METRIC_SOURCES: Record<string, { label: string; source: string }> = {
-  "visits.coverage_pct": { label: "Uyga tashrif qamrovi", source: "ERP tashriflari (visits) / biriktirilgan talabalar" },
+  "visits.norm_fulfillment_pct": { label: "Tashrif normasi bajarilishi", source: "ERP tashriflari (faqat qabul qilingan) / admin tashrif normalari (D-120)" },
+  "visits.coverage_pct": { label: "Tashrif normasi bajarilishi", source: "ERP tashriflari (faqat qabul qilingan) / admin tashrif normalari (D-120, qayta aniqlangan)" },
   "attendance.pct": { label: "Davomat", source: "HEMIS davomat sinxroni (attendance_group_daily)" },
   "attendance.avg_pct": { label: "Davomat", source: "HEMIS davomat sinxroni (attendance_group_daily)" },
   "academic.pass_pct": { label: "Qarzsiz talabalar", source: "HEMIS o'zlashtirish sinxroni (student_academic)" },
@@ -29,7 +34,7 @@ export function metricHasSource(key: string | null | undefined): boolean {
 export type MetricValues = {
   studentCount: number;
   metrics: Record<string, number | null>;
-  details: Record<string, { num?: number; den?: number }>;
+  details: Record<string, { num?: number; den?: number; note?: string }>;
 };
 
 type Row = Record<string, unknown>;
@@ -53,21 +58,13 @@ export async function buildMetrics(tutorIds: string[], startsOn: string, endsOn:
   );
   const year = educationYearOf(startsOn);
 
-  const [students, visits, attendance, academic] = await Promise.all([
+  const [students, norms, attendance, academic] = await Promise.all([
     db.execute(sql`
       select ts.tutor_id, count(distinct ts.student_id)::int n
         from tutor_students ts
        where ts.tutor_id in (${ids}) and ts.valid_from <= ${endsOn}::date and (ts.valid_to is null or ts.valid_to >= ${startsOn}::date)
        group by 1`),
-    db.execute(sql`
-      select ts.tutor_id, count(distinct v.student_id)::int n
-        from tutor_students ts
-        join visits v on v.student_id = ts.student_id and v.tutor_id = ts.tutor_id
-       where ts.tutor_id in (${ids}) and ts.valid_from <= ${endsOn}::date and (ts.valid_to is null or ts.valid_to >= ${startsOn}::date)
-         and v.kind <> 'online'
-         and v.visited_at >= (${startsOn}::date)::timestamp - interval '5 hours'
-         and v.visited_at < (${endsOn}::date + 1)::timestamp - interval '5 hours'
-       group by 1`),
+    normFulfillmentByTutor(tutorIds, startsOn, endsOn),
     db.execute(sql`
       select tg.tutor_id,
              sum(d.total_percent * greatest(coalesce(d.lessons, 1), 1)) / nullif(sum(greatest(coalesce(d.lessons, 1), 1)), 0) pct,
@@ -92,14 +89,14 @@ export async function buildMetrics(tutorIds: string[], startsOn: string, endsOn:
     const m = out.get(String(r.tutor_id));
     if (m) m.studentCount = n(r.n) ?? 0;
   }
-  const visited = new Map(rowsOf(visits).map((r) => [String(r.tutor_id), n(r.n) ?? 0]));
   for (const [id, m] of out) {
-    const den = m.studentCount;
-    if (den > 0) {
-      const num = visited.get(id) ?? 0;
-      m.metrics["visits.coverage_pct"] = r2((num / den) * 100);
-      m.details["visits.coverage_pct"] = { num, den };
-    } else m.metrics["visits.coverage_pct"] = null;
+    const f = norms.byTutor.get(id);
+    for (const key of NORM_METRIC_ALIASES) {
+      m.metrics[key] = f?.value == null ? null : r2(f.value);
+      m.details[key] = { num: f?.num ?? 0, den: f?.den ?? 0, ...(f?.note ? { note: f.note } : {}) };
+    }
+    // Admin to'liq ball chegarasi — kirish xeshiga kiradi (o'zgarsa natija qayta hisoblanadi).
+    m.metrics[NORM_THRESHOLD_METRIC] = norms.settings.fullThresholdPct;
     m.metrics["attendance.pct"] = m.metrics["attendance.avg_pct"] = null;
     m.metrics["academic.pass_pct"] = m.metrics["academic.no_debt_pct"] = null;
   }
@@ -118,4 +115,28 @@ export async function buildMetrics(tutorIds: string[], startsOn: string, endsOn:
     }
   }
   return out;
+}
+
+/**
+ * D-120: nashr qilingan modeldagi tashrif mezonlari (metrika `visits.norm_fulfillment_pct` yoki qayta aniqlangan `visits.coverage_pct`,
+ * `linear_to_threshold`) uchun hisob paytidagi moslash: to'liq ball chegarasi — admin sozlamasi (standart 80%), izoh — norma bajarilishi.
+ * DB'dagi model (va `model_hash`) o'zgarmaydi; chegara kirish xeshiga `visits.norm_threshold_pct` orqali kiradi.
+ */
+export function applyVisitNormOverrides<M extends { blocks: { criteria: { kind: string; config: unknown; explain?: { uz: string; ru?: string; en?: string } }[] }[] }>(model: M, thresholdPct: number): M {
+  const keys = NORM_METRIC_ALIASES as readonly string[];
+  return {
+    ...model,
+    blocks: model.blocks.map((b) => ({
+      ...b,
+      criteria: b.criteria.map((c) => {
+        const cfg = c.config as { metric?: string; transform?: string; threshold?: number };
+        if (c.kind !== "auto_metric" || !cfg.metric || !keys.includes(cfg.metric) || cfg.transform !== "linear_to_threshold") return c;
+        return {
+          ...c,
+          config: { ...cfg, threshold: thresholdPct },
+          explain: { uz: `Bajarilish {pct}% — {num}/{den} tashrif normasi (faqat qabul qilingan tashriflar); ${thresholdPct}%+ maksimal ball → {points}/{max}` },
+        };
+      }),
+    })),
+  };
 }

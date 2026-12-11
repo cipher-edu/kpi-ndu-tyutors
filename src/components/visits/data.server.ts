@@ -2,8 +2,8 @@ import "server-only";
 import type { RbacContext } from "@/server/auth";
 import { parseListQuery } from "@/server/http/query";
 import { facultyOptions, type ReasonCode, type Sourced } from "@/server/monitoring";
-import { resolveScope } from "@/server/rbac";
-import { listVisits, parseWindow, tutorStudentVisits, type TutorStudentVisits, VISIT_LIST_OPTIONS, VISITS_BY_TUTOR_OPTIONS, visitsByTutor, type VisitDto, type VisitsByTutorRow } from "@/server/visits";
+import { hasPermission, resolveScope } from "@/server/rbac";
+import { listNormCategories, listNormYears, listVisits, parseWindow, tutorStudentVisits, type TutorStudentVisits, VISIT_LIST_OPTIONS, VISITS_BY_TUTOR_OPTIONS, visitsByTutor, type VisitDto, type VisitsByTutorRow } from "@/server/visits";
 import { lastSync, PAGE_SOURCES } from "@/components/dashboard/freshness.server";
 import { load, type Loaded } from "@/components/dashboard/load.server";
 import { one, oneOf, type SearchParams } from "@/components/tutors/list";
@@ -18,6 +18,9 @@ export const VISIT_VIEWS = ["by-tutor", "all", "students"] as const;
 export type VisitView = (typeof VISIT_VIEWS)[number];
 const COVERAGE = ["green", "yellow", "red"] as const;
 const PERIODS = ["30", "90"] as const;
+/** D-120: tasdiqlash tablari. */
+export const REVIEW_TABS = ["all", "pending", "approved", "rejected"] as const;
+export type ReviewTab = (typeof REVIEW_TABS)[number];
 
 export type Paged<T> = { items: T[]; total: number; page: number; size: number };
 export type VisitSummary = {
@@ -37,6 +40,17 @@ export type VisitsResult = {
   filtered: boolean;
   /** Davr tanlangan (aks holda tashriflar o'quv yili boshidan) — I-QX10. */
   periodSelected: boolean;
+  /** D-120: tasdiqlash tabi va soni (joriy filtrlar bilan). */
+  status: ReviewTab;
+  statusCounts: Record<ReviewTab, number>;
+  /** D-120: filtr variantlari — chorak (`kpi_periods`), kategoriya, tyutor (oynadagi tashrif egalari). */
+  quarters: { id: string; name: string }[];
+  categories: { id: string; name: string }[];
+  tutors: { id: string; name: string }[];
+  /** `visits.review` — qabul/rad tugmalari va ommaviy qabul. */
+  canReview: boolean;
+  /** D-124: modal "Keyingi ko'rib chiqilmagan" navbati — ro'yxat filtri bilan bir xil. */
+  queue: { tutorId?: string; facultyId?: string; categoryId?: string; from?: string; to?: string };
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -78,10 +92,26 @@ export function fetchVisits(ctx: RbacContext, sp: SearchParams, opts: { view?: V
     const page = Math.max(1, Math.min(10_000, Number.parseInt(one(sp, "page") ?? "1", 10) || 1));
     const sizeRaw = Number.parseInt(one(sp, "size") ?? "50", 10);
     const size = [50, 100, 200].includes(sizeRaw) ? sizeRaw : 50;
-    const window = parseWindow(new URLSearchParams(period ? { from: daysAgo(Number(period)) } : {}));
+    // D-120: chorak (kpi davri) tanlansa — oyna aynan chorak sanalari.
+    const [years, cats] = await Promise.all([listNormYears().catch(() => []), listNormCategories().catch(() => [])]);
+    const quarters = years.flatMap((y) => y.quarters.map((q) => ({ id: q.id, name: `${y.name} · ${q.no}-chorak`, startsOn: q.startsOn, endsOn: q.endsOn })));
+    const quarterRaw = one(sp, "quarter");
+    const quarter = quarters.find((q) => q.id === quarterRaw) ?? null;
+    const window = quarter
+      ? parseWindow(new URLSearchParams({ from: quarter.startsOn, to: quarter.endsOn }), new Date(`${quarter.endsOn}T23:59:59+05:00`))
+      : parseWindow(new URLSearchParams(period ? { from: daysAgo(Number(period)) } : {}));
+    const status = oneOf(sp, "status", REVIEW_TABS) ?? "all";
+    const tidRaw = one(sp, "tid");
+    const tid = tidRaw && UUID_RE.test(tidRaw) ? tidRaw : undefined;
+    const catRaw = one(sp, "category");
+    const category = catRaw && cats.some((c) => c.id === catRaw) ? catRaw : undefined;
 
     const base = new URLSearchParams();
     if (faculty) base.set("filter[facultyId]", faculty);
+    // Ro'yxat filtrlari (tyutor, kategoriya) — faqat "Barcha tashriflar"/"Tashriflarim" jadvaliga va tab sonlariga.
+    const listBase = new URLSearchParams(base);
+    if (tid) listBase.set("filter[tutorId]", tid);
+    if (category) listBase.set("filter[categoryId]", category);
 
     // Xulosa: barcha tyutorlar (scope + fakultet) — qamrov = Σ tashrif etilgan / Σ biriktirilgan (o'rtacha foizlar emas).
     const [tutorsAll, visitsCount, faculties] = await Promise.all([
@@ -99,8 +129,29 @@ export function fetchVisits(ctx: RbacContext, sp: SearchParams, opts: { view?: V
           : { value: null, reason: "no_tutor_links" as ReasonCode },
       redTutors: assigned > 0 ? tutorsAll.filter((r) => covBand(r.coveragePct) === "red").length : null,
     };
-    const filtered = Boolean(q || (!locked && faculty) || coverage || period);
-    const common = { view, summary, faculties, lockedFacultyId: locked, filtered, periodSelected: Boolean(period) };
+    const filtered = Boolean(q || (!locked && faculty) || coverage || period || quarter || tid || category);
+    const countOf = async (st: ReviewTab) => {
+      const p = new URLSearchParams([...listBase, ["size", "1"]]);
+      if (st !== "all") p.set("filter[reviewStatus]", st);
+      return (await listVisits(ctx, parseListQuery(p, VISIT_LIST_OPTIONS), window)).total;
+    };
+    const [cAll, cPending, cApproved, cRejected] = await Promise.all(REVIEW_TABS.map(countOf));
+    const tutorOpts = tutorsAll.filter((r) => r.visits > 0).map((r) => ({ id: r.tutorId, name: r.fullName })).sort((x, y) => x.name.localeCompare(y.name, "uz"));
+    const common = {
+      view,
+      summary,
+      faculties,
+      lockedFacultyId: locked,
+      filtered,
+      periodSelected: Boolean(period || quarter),
+      status,
+      statusCounts: { all: cAll, pending: cPending, approved: cApproved, rejected: cRejected },
+      quarters: quarters.map((x) => ({ id: x.id, name: x.name })),
+      categories: cats.map((c) => ({ id: c.id, name: c.name })),
+      tutors: tutorOpts,
+      canReview: hasPermission(ctx, "visits.review"),
+      queue: { tutorId: tid, facultyId: faculty, categoryId: category, from: window.from.toISOString(), to: window.to.toISOString() },
+    };
 
     // Tyutor rejimi "Talabalarim" — jadval `fetchTutorStudentVisits` dan (bu yerda faqat kartalar).
     if (view === "students") return { ...common, sort: null, byTutor: null, all: null };
@@ -119,10 +170,11 @@ export function fetchVisits(ctx: RbacContext, sp: SearchParams, opts: { view?: V
 
     const sortRaw = one(sp, "sort");
     const sort = sortRaw && VISIT_LIST_OPTIONS.sortable.includes(sortRaw.replace(/^-/, "")) ? sortRaw : "-visitedAt";
-    const p = new URLSearchParams(base);
+    const p = new URLSearchParams(listBase);
     p.set("sort", sort);
     p.set("page", String(page));
     p.set("size", String(size));
+    if (status !== "all") p.set("filter[reviewStatus]", status);
     const r = await listVisits(ctx, parseListQuery(p, VISIT_LIST_OPTIONS), window);
     return { ...common, sort, byTutor: null, all: { items: r.items, total: r.total, page, size } };
   }, lastSync(PAGE_SOURCES.visits));

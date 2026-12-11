@@ -8,3 +8,8 @@ export const GEO_FLAG_LABEL: Record<string, string> = {
   coords_repeat: "Aynan shu koordinata tyutorning boshqa tashrifida ham bor",
   geo_late: "GPS vaqti tashrif vaqtidan 2 soatdan ko'p farq qiladi",
 };
+
+/** D-120: tashrif tasdiqlash holati. */
+export const REVIEW_STATUS_LABEL: Record<string, string> = { pending: "Ko'rib chiqish kerak", approved: "Qabul qilingan", rejected: "Rad etilgan" };
+export const REVIEW_STATUS_TONE: Record<string, "warning" | "success" | "danger"> = { pending: "warning", approved: "success", rejected: "danger" };
+export { REVIEW_FLAG_LABEL } from "@/server/visits/norms-calc";

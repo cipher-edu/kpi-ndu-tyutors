@@ -9,6 +9,10 @@ import { FilterBar, type FilterField } from "@/components/tutors/UrlControls";
 import type { StudentVisitsPanelData, VisitsResult } from "./data.server";
 import { StudentVisitsPanel, TutorStudentsDrawer } from "./StudentVisits";
 import { VisitsByTutorTable, VisitsTable } from "./VisitsTables";
+import { BulkReviewBar } from "./ReviewControls";
+import { reviewVisitsAction } from "@/app/(app)/visits/actions";
+import { VisitModal } from "./VisitModal";
+import type { VisitModalData } from "./visitModal.server";
 
 const PERIOD_FIELD: FilterField = {
   key: "period",
@@ -27,6 +31,7 @@ export function VisitsView({
   path,
   tutorMode,
   canCreate = false,
+  modal = null,
 }: {
   res: Loaded<VisitsResult>;
   /** Tyutor talabalari kesimi: admin — drawer (`?tutor=`), tyutor — "Talabalarim" ko'rinishi. */
@@ -36,6 +41,8 @@ export function VisitsView({
   tutorMode: boolean;
   /** `visits.create` (tyutor): "Tashrif qo'shish" tugmasi (I-QZ04). */
   canCreate?: boolean;
+  /** D-124: `?visit=<id>` tashrif modali. */
+  modal?: VisitModalData | null;
 }) {
   const title = tutorMode ? "Tashriflarim" : "Tashriflar";
   if (!res.ok) {
@@ -67,11 +74,15 @@ export function VisitsView({
       ]}
     />
   );
+  const listView = d.view === "all";
+  const quarterField: FilterField = { key: "quarter", label: "Chorak", options: d.quarters.map((q) => ({ value: q.id, label: q.name })) };
+  const categoryField: FilterField = { key: "category", label: "Kategoriya", options: d.categories.map((c) => ({ value: c.id, label: c.name })) };
   const fields: FilterField[] = tutorMode
-    ? [PERIOD_FIELD]
+    ? [PERIOD_FIELD, ...(listView ? [quarterField, categoryField] : [])]
     : [
         PERIOD_FIELD,
         { key: "faculty", label: "Fakultet", options: d.faculties.map((f) => ({ value: f.id, label: f.name })), lockedLabel: locked?.name },
+        ...(listView ? [{ key: "tid", label: "Tyutor", options: d.tutors.map((t) => ({ value: t.id, label: t.name })) }, quarterField, categoryField] : []),
         ...(d.view === "by-tutor"
           ? [
               {
@@ -114,6 +125,14 @@ export function VisitsView({
           tone={covTone}
         />
         <StatCard label="Tashrif etilmagan talabalar" value={cov.value ? formatNumber(cov.value.notVisited) : "—"} unit={ns} icon="users" tone={cov.value ? "warning" : "neutral"} href={tutorMode && cov.value ? hrefWith(path, {}, { view: "students", show: "not_visited" }) : undefined} />
+        <StatCard
+          label="Ko'rib chiqish kerak"
+          value={formatNumber(d.statusCounts.pending)}
+          unit={d.statusCounts.all ? `${formatNumber(d.statusCounts.approved)} qabul · ${formatNumber(d.statusCounts.rejected)} rad` : undefined}
+          icon="clipboardCheck"
+          tone={d.statusCounts.pending ? "warning" : "neutral"}
+          href={hrefWith(path, {}, { view: "all", status: "pending" })}
+        />
         {tutorMode ? null : (
           <StatCard
             label="Qizil zonadagi tyutorlar"
@@ -125,6 +144,19 @@ export function VisitsView({
           />
         )}
       </StatGrid>
+
+      {listView ? (
+        <LinkTabs
+          aria-label="Tasdiqlash holati"
+          value={d.status}
+          items={[
+            { id: "all", label: `Hammasi (${formatNumber(d.statusCounts.all)})`, href: hrefWith(path, sp, { status: undefined, page: undefined }) },
+            { id: "pending", label: `Ko'rib chiqish kerak (${formatNumber(d.statusCounts.pending)})`, href: hrefWith(path, sp, { status: "pending", page: undefined }) },
+            { id: "approved", label: `Qabul qilingan (${formatNumber(d.statusCounts.approved)})`, href: hrefWith(path, sp, { status: "approved", page: undefined }) },
+            { id: "rejected", label: `Rad etilgan (${formatNumber(d.statusCounts.rejected)})`, href: hrefWith(path, sp, { status: "rejected", page: undefined }) },
+          ]}
+        />
+      ) : null}
 
       <FilterBar idBase="visits" search={tutorMode || d.view === "all" ? undefined : { placeholder: "Tyutor F.I.O." }} fields={fields} />
 
@@ -138,12 +170,16 @@ export function VisitsView({
         ) : d.view === "by-tutor" && d.byTutor ? (
           <VisitsByTutorTable rows={d.byTutor.items} sort={d.sort} filtered={d.filtered} activeTutorId={typeof sp.tutor === "string" ? sp.tutor : undefined} />
         ) : d.all ? (
-          <VisitsTable rows={d.all.items} sort={d.sort} filtered={d.filtered} showTutor={!tutorMode} canCreate={canCreate} />
+          <>
+            {d.canReview && !tutorMode && d.all.items.some((v) => !(v.review.status === "approved" && v.review.human)) ? <BulkReviewBar action={reviewVisitsAction} /> : null}
+            <VisitsTable rows={d.all.items} sort={d.sort} filtered={d.filtered || d.status !== "all"} showTutor={!tutorMode} canCreate={canCreate} selectable={d.canReview && !tutorMode} />
+          </>
         ) : null}
         {paged && paged.total > 0 ? <Pagination path={path} sp={sp} page={paged.page} size={paged.size} total={paged.total} /> : null}
       </div>
 
       {tutorMode ? null : <TutorStudentsDrawer data={students} />}
+      {modal ? <VisitModal data={modal} closeHref={hrefWith(path, sp, { visit: undefined })} nextHref={modal.nextId ? hrefWith(path, sp, { visit: modal.nextId }) : null} /> : null}
     </div>
   );
 }

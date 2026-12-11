@@ -6,7 +6,7 @@
  */
 import { sql } from "drizzle-orm";
 import { boolean, check, date, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { editable, i18n, inList, pk, ratio, score, timestamps, tstz } from "./_shared";
+import { editable, i18n, inList, pk, ratio, score, timestamps, tstz, versioned } from "./_shared";
 import { tutors } from "./people";
 
 export const KPI_PARTS = ["A", "B"] as const;
@@ -46,7 +46,11 @@ export const kpiModelVersions = pgTable(
     effectiveFrom: date("effective_from"),
     approvalDocNumber: text("approval_doc_number"),
     approvalDocDate: date("approval_doc_date"),
-    /** `{ cap, missing, zero }` — dvigatel `KpiPolicy` (og'irliklarsiz). */
+    /** D-123: ish beruvchi (ichki buyruq) — tasdiqlagan shaxs lavozimi va F.I.O., buyruq fayli (PDF, `files.id`). */
+    approverPosition: text("approver_position"),
+    approverName: text("approver_name"),
+    approvalDocFileId: uuid("approval_doc_file_id"),
+    /** `{ cap, missing, zero }` — dvigatel `KpiPolicy` (og'irliklarsiz); B: `bScoring` (`sum` — D-123, `weighted` — eski). */
     policy: jsonb("policy").$type<Record<string, unknown>>(),
     /** Tyutor yuklama me'yori `{min, max}` (standart 120/150). */
     loadNorm: jsonb("load_norm").$type<{ min: number; max: number }>(),
@@ -226,4 +230,26 @@ export const kpiParticipants = pgTable(
     ...timestamps,
   },
   (t) => [primaryKey({ columns: [t.periodId, t.tutorId] })],
+);
+
+/**
+ * D-123: KPI bajarish normalari — davr (chorak) × mezon. Nashr qilingan model versiyasi o'zgarmaydi; dvigatel hisobda
+ * norma bor bo'lsa shuni, yo'q bo'lsa model config'ini ishlatadi. Max ball normada YO'Q (nizom bo'yicha qat'iy).
+ * `norm` — `CriterionNorm` (`src/server/kpi/engine/types.ts`), zod bilan tekshiriladi (`src/server/kpi/norms.ts`).
+ */
+export const kpiPeriodNorms = pgTable(
+  "kpi_period_norms",
+  {
+    id: pk(),
+    periodId: uuid("period_id")
+      .notNull()
+      .references(() => kpiPeriods.id, { onDelete: "cascade" }),
+    part: text("part").notNull().default("A"),
+    criterionCode: text("criterion_code").notNull(),
+    norm: jsonb("norm").$type<Record<string, unknown>>().notNull(),
+    updatedBy: uuid("updated_by"),
+    ...timestamps,
+    ...versioned,
+  },
+  (t) => [check("kpi_period_norms_part_chk", inList(t.part, KPI_PARTS)), uniqueIndex("kpi_period_norms_uq").on(t.periodId, t.part, t.criterionCode)],
 );

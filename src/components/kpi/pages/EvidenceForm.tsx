@@ -27,6 +27,7 @@ export function EvidenceForm({
   readOnlyReason,
   saveAction,
   transitionAction,
+  norm = null,
 }: {
   periodId: string;
   periodRange: { from: string; to: string };
@@ -36,6 +37,8 @@ export function EvidenceForm({
   readOnlyReason: string | null;
   saveAction: Act;
   transitionAction: Act;
+  /** D-123: chorak normasi ("kerak X") — komissiya bahosi mezonida tyutor o'z ko'rsatkichini kiritadi. */
+  norm?: { target: string; unit: "count" | "pct" } | null;
 }) {
   const router = useRouter();
   const [saveState, save, saving] = useActionState(saveAction, null);
@@ -148,6 +151,13 @@ export function EvidenceForm({
             <label className="flex flex-col gap-1 text-sm text-fg">
               Soni ({cfg.unit?.uz ?? "dona"})
               <Input type="number" name="quantity" min={0} max={1000} step={1} defaultValue={s?.quantity ?? ""} disabled={!canEdit} />
+            </label>
+          ) : null}
+          {criterion.kind === "manual_scale" && norm ? (
+            <label className="flex flex-col gap-1 text-sm text-fg">
+              Bajarildi (kerak {norm.target}){norm.unit === "pct" ? ", %" : ""}
+              <Input type="number" name="claimedValue" min={0} max={norm.unit === "pct" ? 100 : undefined} step="any" defaultValue={s?.claimedValue ?? ""} disabled={!canEdit} />
+              <span className="text-xs text-muted">Komissiya baholash oynasida norma bilan birga ko&apos;rsatiladi.</span>
             </label>
           ) : null}
           {criterion.kind === "range" ? (

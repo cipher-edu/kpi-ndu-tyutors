@@ -52,6 +52,8 @@ export const NAV: readonly NavGroupDef[] = [
     label: "groupGeneral",
     items: [
       { id: "dashboard", label: "dashboard", href: "/dashboard/overview", match: "/dashboard", icon: "dashboard", perm: "dashboard.read" },
+      // D-122: rahbariyat paneli — rektor/rahbariyat, superadmin (universitet), dekan (o'z fakulteti).
+      { id: "leadership", label: "leadership", href: "/dashboard/leadership", icon: "barChart", perm: "dashboard.read", roles: ["superadmin", "leadership", "dean"] },
       { id: "tutors", label: "tutors", href: "/tutors", icon: "users", perm: "tutors.read", roles: STAFF },
       { id: "students", label: "students", href: "/students", icon: "graduation", perm: "students.read", roles: STAFF },
       // D-117: HEMIS'da guruhiga tyutor tayinlanmagan faol talabalar (badge — scope ichidagi soni, `getShellData`).
@@ -69,6 +71,8 @@ export const NAV: readonly NavGroupDef[] = [
       { id: "kpi-review", label: "kpiReview", href: "/kpi/review", icon: "clipboardCheck", perm: "kpi.evidence.review", flagFor: { dean: "kpi.dean_precheck" } },
       // I-QZ05: flaglar sahifasi (taklif — komissiya/dekan S, tasdiq — rais); dekanda `/kpi/review` flag o'chiq bo'lsa ham kirish yo'li bo'lsin.
       { id: "kpi-flags", label: "kpiFlags", href: "/kpi/review/flags", icon: "shield", perm: ["kpi.flags.propose", "kpi.flags.confirm"] },
+      // D-123: yakuniy natijadan keyingi e'tirozlar — komissiya raisi (qaror), superadmin (o'qish).
+      { id: "kpi-appeals", label: "kpiAppeals", href: "/kpi/appeals", icon: "alert", perm: "kpi.periods.close" },
       { id: "kpi-results", label: "kpiResults", href: "/kpi/results", icon: "star", perm: "kpi.read", roles: STAFF },
       { id: "kpi-rating", label: "kpiRating", href: "/kpi/rating", icon: "barChart", perm: "kpi.rating.read", flagFor: { tutor: "rating.visible_to_tutors" } },
       { id: "kpi-incentives", label: "kpiIncentives", href: "/kpi/incentives", icon: "gift", perm: "kpi.incentives.read", roles: STAFF },

@@ -7,6 +7,6 @@ export { ENGINE_VERSION } from "./version";
 export { toKpiResultDto, centiToPoints, pointsToCenti } from "./dto";
 export { computeKpi, computeKpiBatch, computeInputHash, computeModelHash } from "./compute";
 export { validateModel, checkRanges } from "./validate";
-export { evaluateCriterion, findRange, competitiveRanks } from "./criteria";
+export { evaluateCriterion, findRange, competitiveRanks, normPoints } from "./criteria";
 export { canonicalJson, sha256Hex, hashOf } from "./hash";
 export { roundHalfUp, toCenti } from "./math";

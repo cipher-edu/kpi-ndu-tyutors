@@ -6,6 +6,9 @@ import { GPA_BANDS, REGISTRY_SORTS, getStudentRegistry, registryOptions, type Gp
 import { Alert, ButtonLink, EmptyState, PageHeader, Pagination, StatCard, Table, cn, controlClasses, formatDateTime, formatNumber, type Column, formatScore, formatPercent } from "@/components/ui";
 import { DataMeta } from "@/components/dashboard/PageBits";
 import { lastSync, PAGE_SOURCES } from "@/components/dashboard/freshness.server";
+import { canSetZone, normCodeOptions } from "@/server/visits";
+import { ZoneForm, ZoneSelectAll, ZONE_FORM_ID } from "@/components/students/ZoneForm";
+import { setZoneAction } from "./zone-actions";
 
 export const metadata: Metadata = { title: "Talabalar" };
 export const dynamic = "force-dynamic";
@@ -117,6 +120,12 @@ const COLUMNS: Column<RegistryRow>[] = [
 ];
 
 /** `/monitoring/students` — talabalar reyestri: real HEMIS ma'lumoti (D-62), GPA 5 ballik (D-65), nomlar (D-66). */
+const ZONE_COL: Column<RegistryRow> = {
+  id: "zoneSel",
+  header: <ZoneSelectAll />,
+  cell: (r) => <input type="checkbox" name="sid" value={r.id} form={ZONE_FORM_ID} aria-label={`Belgilash: ${r.fullName}`} />,
+};
+
 export default async function StudentsRegistryPage({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await requirePageUser("students.read", "/students");
   const sp = await searchParams;
@@ -138,6 +147,8 @@ export default async function StudentsRegistryPage({ searchParams }: { searchPar
     size: Number(one(sp, "size") ?? 50) || 50,
   };
   const [{ rows, summary, page, size }, opts] = await Promise.all([getStudentRegistry(ctx, filter), registryOptions(ctx, filter.facultyId)]);
+  // D-120: hududni ommaviy belgilash (`settings.manage`).
+  const zoneOpts = canSetZone(ctx) ? (await normCodeOptions()).livingStatus : null;
   const sel = cn(controlClasses, "h-9 px-2.5 text-sm text-fg");
   const syncedAt = await lastSync(PAGE_SOURCES.students);
   const scope = resolveScope(ctx, "students.read");
@@ -272,8 +283,9 @@ export default async function StudentsRegistryPage({ searchParams }: { searchPar
       ) : (
         <div className="flex flex-col gap-3">
           <div className="overflow-x-auto rounded-card border border-line bg-surface">
-            <Table caption="Talabalar ro'yxati" columns={COLUMNS} rows={rows} getRowId={(r) => r.id} />
+            <Table caption="Talabalar ro'yxati" columns={zoneOpts ? [ZONE_COL, ...COLUMNS] : COLUMNS} rows={rows} getRowId={(r) => r.id} />
           </div>
+          {zoneOpts ? <ZoneForm action={setZoneAction} options={zoneOpts} bulk /> : null}
           <Pagination page={page} size={size} total={summary.total} />
         </div>
       )}

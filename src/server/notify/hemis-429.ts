@@ -106,4 +106,18 @@ export function registerNotifyJobs(): void {
     maxAttempts: 3,
     handler: (_p, ctx) => runHemis429Alert({ db: ctx.db }),
   });
+  // D-121 (prod worker): navbat, monitoring, xulosalar. Telegram yuborish flag'i `notify()` ichida tekshiriladi.
+  registerJob({ kind: "notify:outbox", owner: "B3", maxAttempts: 1, handler: async (_p, ctx) => (await import("./outbox")).dispatchOutbox({ db: ctx.db }) });
+  registerJob({
+    kind: "notify:monitor",
+    owner: "B3",
+    maxAttempts: 1,
+    handler: async () => {
+      const m = await import("./runner");
+      const r = await m.runMonitor();
+      await (await import("./digests")).scanEvents();
+      return r;
+    },
+  });
+  registerJob({ kind: "notify:digests", owner: "B3", maxAttempts: 2, handler: async () => (await import("./digests")).runScheduledDigests() });
 }

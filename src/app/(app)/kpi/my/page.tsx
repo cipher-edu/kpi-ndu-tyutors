@@ -4,11 +4,12 @@ import { Alert, Badge, Card, EmptyState, LinkTabs, PageHeader, Progress, StatCar
 import { KpiAnalysisPanel } from "@/components/kpi/KpiAnalysisPanel";
 import { EvidenceForm } from "@/components/kpi/pages/EvidenceForm";
 import { DisputeForm } from "@/components/kpi/pages/DisputeForm";
+import { AppealForm } from "@/components/kpi/pages/AppealForm";
 import { UrlDrawer } from "@/components/kpi/pages/UrlDrawer";
 import { CategoryBadge, Forbidden, KIND_LABEL, KpiNotConfigured, PeriodMeta, SUB_STATUS_TONE, href, one, type SP } from "@/components/kpi/pages/common";
 import { hasPermission, requirePageUser } from "@/server/auth";
-import { getMyKpi, getPanelData, metricHasSource, myHistory, type MyCriterionDto } from "@/server/kpi";
-import { fileDisputeAction, saveDraftAction, tutorTransitionAction } from "./actions";
+import { getMyKpi, getPanelData, metricHasSource, myAppeals, myHistory, normTargetText, type MyCriterionDto } from "@/server/kpi";
+import { fileDisputeAction, saveAppealDraftAction, saveDraftAction, submitAppealAction, tutorTransitionAction } from "./actions";
 
 export const metadata: Metadata = { title: "Mening KPI" };
 export const dynamic = "force-dynamic";
@@ -35,6 +36,8 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
   const filter = one(sp, "filter") === "action" ? "action" : null;
   const critParam = one(sp, "criterion");
   const disputeParam = one(sp, "dispute");
+  const appealParam = one(sp, "appeal");
+  const submissionParam = one(sp, "submission");
   const data = await getMyKpi(ctx, one(sp, "periodId"));
 
   if (data.state === "not_tutor") {
@@ -57,7 +60,11 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
   const { period, criteria, counts } = data;
   const base = { periodId: period.id, tab: tab === "evidence" ? undefined : tab };
   const panel = await getPanelData(ctx, period.id, data.tutorId).catch(() => null);
-  const scoreOf = new Map((panel?.result.criteria ?? []).map((c) => [c.code, c]));
+  // D-123: ish beruvchi (B) mezonlari natijasi — `bCriteria` (kodlar A bilan kesishmaydi).
+  const scoreOf = new Map([...(panel?.result.criteria ?? []), ...(panel?.result.bCriteria ?? [])].map((c) => [c.code, c]));
+  const final = period.status === "closed" || period.status === "archived";
+  const aw = data.appealWindow;
+  const hasNorms = criteria.some((c) => c.norm);
   const editableBase = data.uploadEnabled && (period.status === "open" || period.status === "review");
   const disputeOpen = period.status === "open" || period.status === "review";
   const actionNeeded = (c: MyCriterionDto) => c.needsEvidence && (!c.submission || c.submission.status === "draft" || c.submission.status === "returned");
@@ -115,6 +122,24 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
         return <span className="text-subtle">—</span>;
       },
     },
+    ...(hasNorms
+      ? [
+          {
+            id: "norm",
+            header: "Norma",
+            minWidth: 150,
+            cell: (c: MyCriterionDto) => {
+              if (!c.norm) return <span className="text-subtle">—</span>;
+              const actual = scoreOf.get(c.code)?.norm?.actual ?? (c.kind === "manual_scale" ? (c.submission?.claimedValue ?? null) : (c.submission?.quantity ?? null));
+              return (
+                <span className="text-xs" title={c.norm.note ?? undefined}>
+                  kerak <b className="te-num text-fg">{normTargetText(c.norm)}</b> · bajarildi <b className="te-num text-fg">{actual === null ? "—" : `${formatScore(actual)}${c.norm.unit === "pct" ? "%" : ""}`}</b>
+                </span>
+              );
+            },
+          } as Column<MyCriterionDto>,
+        ]
+      : []),
     {
       id: "due",
       header: "Muddat",
@@ -124,6 +149,26 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
       id: "disp",
       header: "E'tiroz",
       cell: (c) => {
+        // D-123: yakuniy natijadan keyin — e'tiroz (rais ko'rib chiqadi).
+        if (c.appeal) {
+          const st = c.appeal.status;
+          return (
+            <Link href={href("/kpi/my", { ...base, filter, appeal: c.id })} scroll={false}>
+              <Badge size="sm" tone={st === "approved" ? "success" : st === "rejected" ? "danger" : st === "draft" ? "neutral" : "info"} dot>
+                {st === "approved" ? "Qanoatlantirildi" : st === "rejected" ? "Rad etildi" : st === "draft" ? "Qoralama" : "Ko'rilmoqda"}
+              </Badge>
+            </Link>
+          );
+        }
+        if (final) {
+          const r = scoreOf.get(c.code);
+          if (!r || aw.state !== "open" || c.kind === "survey") return <span className="text-subtle">—</span>;
+          return (
+            <Link href={href("/kpi/my", { ...base, filter, appeal: c.id })} scroll={false} className="text-xs font-medium text-link hover:underline">
+              E&apos;tiroz berish
+            </Link>
+          );
+        }
         if (c.dispute) {
           const st = c.dispute.status;
           return (
@@ -159,7 +204,11 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
 
   const blocks = [...new Set(rows.map((c) => `${c.part}|${c.blockCode}|${c.blockName}`))];
   const drawerCrit = critParam ? criteria.find((c) => c.id === critParam) : undefined;
-  const disputeCrit = disputeParam ? criteria.find((c) => c.id === disputeParam) : undefined;
+  // Bildirishnoma havolasi `?submission=<id>` — dalil, e'tiroz yoki yakuniy e'tirozga mos oyna.
+  const bySub = submissionParam ? criteria.find((c) => c.submission?.id === submissionParam || c.dispute?.id === submissionParam || c.appeal?.id === submissionParam) : undefined;
+  const drawerCritFinal = drawerCrit ?? (bySub && bySub.submission?.id === submissionParam ? bySub : undefined);
+  const disputeCrit = disputeParam ? criteria.find((c) => c.id === disputeParam) : bySub && bySub.dispute?.id === submissionParam ? bySub : undefined;
+  const appealCrit = appealParam ? criteria.find((c) => c.id === appealParam) : bySub && bySub.appeal?.id === submissionParam ? bySub : undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -187,7 +236,10 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
       ) : period.status === "review" ? (
         <Alert tone="warning">Topshirish muddati tugadi{deadline ? ` (${formatDate(deadline)})` : ""}. Faqat qaytarilgan dalillarni tuzatish mumkin.</Alert>
       ) : period.status === "closed" || period.status === "archived" ? (
-        <Alert tone="neutral">Davr yopilgan{period.closedAt ? ` (${formatDate(period.closedAt)})` : ""}. Natijalar yakuniy — o&apos;zgartirish mumkin emas.</Alert>
+        <Alert tone="neutral">
+          Davr yopilgan{period.closedAt ? ` (${formatDate(period.closedAt)})` : ""}. Natijalar yakuniy.
+          {aw.state === "open" ? ` Rozi bo'lmasangiz, ${aw.until ? formatDateTime(aw.until) : ""} gacha mezon bo'yicha e'tiroz berishingiz mumkin (“E'tiroz” ustuni).` : ""}
+        </Alert>
       ) : !data.uploadEnabled ? (
         <Alert tone="neutral">Dalil yuklash vaqtincha o&apos;chirilgan.</Alert>
       ) : data.participant && !data.participant.included ? (
@@ -201,11 +253,12 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
             <StatCard label="Baholash kutilmoqda" value={String(counts.submitted)} icon="inbox" tone="info" />
             <StatCard label="Qaytarilgan" value={String(counts.returned)} icon="alert" tone={counts.returned ? "warning" : "neutral"} href={href("/kpi/my", { periodId: period.id, filter: "action" })} />
             <StatCard
-              label={panel ? (panel.context.resultStatus === "final" ? "A-blok (yakuniy)" : "A-blok (oraliq)") : "A-blok"}
+              label={panel ? (panel.context.resultStatus === "final" ? "Nizom (yakuniy)" : "Nizom (oraliq)") : "Nizom"}
               value={panel ? formatScore(panel.result.A) : "—"}
               unit={panel ? "/ 100" : undefined}
               icon="star"
               tone="violet"
+              split={period.bVersionId && panel ? [{ label: "Ish beruvchi", value: panel.result.B === null ? "—" : `${formatScore(panel.result.B)} / 100` }] : undefined}
             />
           </div>
           <Card padding="sm">
@@ -236,24 +289,38 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
               const [part, code, name] = b.split("|");
               const list = rows.filter((c) => c.part === part && c.blockCode === code);
               return (
-                <Card key={b} title={`${part === "B" ? "B-blok (ish beruvchi)" : "A-blok"} · ${code}. ${name}`} padding="none">
+                <Card key={b} title={`${part === "B" ? "Ish beruvchi mezonlari" : "Vazirlik nizomi"} · ${code}. ${name}`} padding="none">
                   <Table columns={cols} rows={list} getRowId={(c) => c.id} caption={`${code} bloki mezonlari`} />
                 </Card>
               );
             })
           )}
-          {drawerCrit ? (
-            <UrlDrawer title={`${drawerCrit.code} · ${drawerCrit.name}`} closeHref={href("/kpi/my", { ...base, filter })}>
-              {drawerCrit.needsEvidence ? (
+          {appealCrit ? (
+            <UrlDrawer title={`E'tiroz (yakuniy natija) · ${appealCrit.code} · ${appealCrit.name}`} closeHref={href("/kpi/my", { ...base, filter })}>
+              <AppealForm
+                periodId={period.id}
+                criterion={{ id: appealCrit.id, code: appealCrit.code, name: appealCrit.name, maxScore: appealCrit.maxScore }}
+                currentScore={scoreOf.get(appealCrit.code)?.points ?? null}
+                appeal={appealCrit.appeal}
+                window={aw}
+                decideDays={data.appealSettings.decideDays}
+                saveAction={saveAppealDraftAction}
+                submitAction={submitAppealAction}
+              />
+            </UrlDrawer>
+          ) : drawerCritFinal ? (
+            <UrlDrawer title={`${drawerCritFinal.code} · ${drawerCritFinal.name}`} closeHref={href("/kpi/my", { ...base, filter })}>
+              {drawerCritFinal.needsEvidence ? (
                 <EvidenceForm
                   periodId={period.id}
                   periodRange={{ from: period.startsOn, to: period.endsOn }}
-                  criterion={{ id: drawerCrit.id, code: drawerCrit.code, name: drawerCrit.name, description: drawerCrit.description, kind: drawerCrit.kind, maxScore: drawerCrit.maxScore, config: drawerCrit.config, blockName: drawerCrit.blockName }}
-                  submission={drawerCrit.submission}
+                  criterion={{ id: drawerCritFinal.id, code: drawerCritFinal.code, name: drawerCritFinal.name, description: drawerCritFinal.description, kind: drawerCritFinal.kind, maxScore: drawerCritFinal.maxScore, config: drawerCritFinal.config, blockName: drawerCritFinal.blockName }}
+                  submission={drawerCritFinal.submission}
                   editable={editableBase && !(data.participant && !data.participant.included)}
                   readOnlyReason={!editableBase ? "Hozir dalilni o'zgartirib bo'lmaydi (davr holati yoki yuklash o'chirilgan)." : null}
                   saveAction={saveDraftAction}
                   transitionAction={tutorTransitionAction}
+                  norm={drawerCritFinal.norm ? { target: normTargetText(drawerCritFinal.norm), unit: drawerCritFinal.norm.unit } : null}
                 />
               ) : (
                 <p className="text-sm text-muted">Bu mezon avtomatik hisoblanadi — dalil talab qilinmaydi.</p>
@@ -271,7 +338,7 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
                 action={fileDisputeAction}
               />
             </UrlDrawer>
-          ) : critParam || disputeParam ? (
+          ) : critParam || disputeParam || appealParam || submissionParam ? (
             <UrlDrawer title="Topilmadi" closeHref={href("/kpi/my", { ...base, filter })}>
               <EmptyState variant="error" title="Sahifa topilmadi yoki sizda ko'rish huquqi yo'q." />
             </UrlDrawer>
@@ -286,7 +353,10 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
           <EmptyState title="Natija hali hisoblanmagan" description="Natija komissiya dalilni tasdiqlagach yoki administrator qayta hisoblagach paydo bo'ladi. Avtomatik mezonlar HEMIS sinxronidan keyin hisoblanadi." />
         )
       ) : (
-        <HistoryTab ctxPromise={myHistory(ctx)} />
+        <>
+          <HistoryTab ctxPromise={myHistory(ctx)} />
+          <AppealsHistory rowsPromise={myAppeals(ctx)} />
+        </>
       )}
     </div>
   );
@@ -308,6 +378,27 @@ async function HistoryTab({ ctxPromise }: { ctxPromise: ReturnType<typeof myHist
   return (
     <Card padding="none">
       <Table columns={cols} rows={rows} getRowId={(r) => r.periodId} caption="KPI tarixi" />
+    </Card>
+  );
+}
+
+/** D-123: tyutorning yakuniy natijadan keyingi e'tirozlari tarixi (arxiv). */
+async function AppealsHistory({ rowsPromise }: { rowsPromise: ReturnType<typeof myAppeals> }) {
+  const rows = await rowsPromise;
+  if (!rows.length) return null;
+  type R = (typeof rows)[number];
+  const cols: Column<R>[] = [
+    { id: "p", header: "Davr", cell: (r) => r.periodName },
+    { id: "c", header: "Mezon", minWidth: 220, cell: (r) => (<span><span className="font-mono text-xs">{r.criterionCode}</span> {r.criterionName}</span>) },
+    { id: "s", header: "Holat", cell: (r) => <Badge size="sm" tone={r.status === "approved" ? "success" : r.status === "rejected" ? "danger" : r.status === "draft" ? "neutral" : "info"}>{r.statusLabel}</Badge> },
+    { id: "o", header: "Avvalgi ball", align: "end", cell: (r) => <span className="te-num">{r.scoreAtFiling === null ? "—" : formatScore(r.scoreAtFiling)}</span> },
+    { id: "n", header: "Yangi ball", align: "end", cell: (r) => <span className="te-num font-semibold">{r.newScore === null ? "—" : formatScore(r.newScore)}</span> },
+    { id: "d", header: "Sana", cell: (r) => <span className="text-xs">{formatDateTime(r.decidedAt ?? r.submittedAt)}</span> },
+    { id: "r", header: "Qaror sababi", minWidth: 220, cell: (r) => <span className="text-xs text-muted">{r.reason ?? "—"}</span> },
+  ];
+  return (
+    <Card title="E'tirozlarim" padding="none">
+      <Table columns={cols} rows={rows} getRowId={(r) => r.id} caption="E'tirozlar tarixi" />
     </Card>
   );
 }

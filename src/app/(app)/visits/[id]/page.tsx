@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requirePageUser } from "@/server/auth";
-import { getVisit, issueCaptureToken, listVisitFiles, VISIT_EDIT_WINDOW_MS, type VisitDetail } from "@/server/visits";
-import { Alert, Badge, ButtonLink, Card, formatDateTime, formatNumber, PageHeader } from "@/components/ui";
+import { hasPermission, requirePageUser } from "@/server/auth";
+import { parseListQuery } from "@/server/http/query";
+import { getVisit, issueCaptureToken, listVisitFiles, listVisits, lockedPeriodOf, VISIT_EDIT_WINDOW_MS, VISIT_LIST_OPTIONS, type VisitDetail } from "@/server/visits";
+import { Alert, Badge, ButtonLink, Card, formatDateTime, formatNumber, PageHeader, StatusPill } from "@/components/ui";
+import { REVIEW_FLAG_LABEL, REVIEW_STATUS_LABEL, REVIEW_STATUS_TONE } from "@/components/visits/labels";
+import { ReviewPanel } from "@/components/visits/ReviewControls";
+import { reviewVisitsAction } from "../actions";
 import { KIND_LABEL } from "@/components/visits/labels";
 import { VisitFiles } from "@/components/visits/VisitFiles";
 import { YandexMap, type MapPoint } from "@/components/visits/YandexMap";
@@ -60,6 +64,14 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
   if (!UUID_RE.test(id)) notFound();
   const v = await load(getVisit(ctx, id));
   const files = await load(listVisitFiles(ctx, id));
+  // D-120: xonadon tashrifi — shu xonadondagi boshqa talabalar qatorlari (scope ichida).
+  const household =
+    v.householdId && v.householdSize > 1
+      ? (await listVisits(ctx, parseListQuery(new URLSearchParams({ "filter[householdId]": v.householdId, size: "50", sort: "studentName" }), VISIT_LIST_OPTIONS), { from: new Date(0), to: new Date(Date.now() + 86_400_000) })).items
+      : [];
+  const own0 = !!ctx.tutorId && v.tutorId === ctx.tutorId;
+  const lockedBy = await lockedPeriodOf(new Date(v.visitedAt));
+  const canDecide = hasPermission(ctx, "visits.review") && !own0 && !lockedBy;
   const points: MapPoint[] = [];
   if (v.geo) points.push({ lat: v.geo.lat, lng: v.geo.lng, accuracyM: v.geo.accuracyM, label: "Tashrif nuqtasi", tone: "visit" });
   if (v.geo && v.studentGeo) points.push({ lat: v.studentGeo.lat, lng: v.studentGeo.lng, label: "Talaba manzili (HEMIS)", tone: "student" });
@@ -89,6 +101,45 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
       ) : own && v.source === "erp" ? (
         <Alert tone="neutral">Tashrifni faqat 24 soat ichida tahrirlash mumkin</Alert>
       ) : null}
+      <Card title="Tasdiqlash">
+        <div className="flex flex-col gap-3" data-testid="review-status">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill label={REVIEW_STATUS_LABEL[v.review.status] ?? v.review.status} tone={REVIEW_STATUS_TONE[v.review.status] ?? "neutral"} />
+            {v.review.status === "approved" && v.review.auto ? <Badge tone="neutral" size="sm">Avto-qabul (shartlar bajarilgan)</Badge> : null}
+            {v.review.at && (v.review.human || v.review.auto) ? (
+              <span className="text-xs text-muted">{`${v.review.byName ? `${v.review.byName} · ` : ""}${formatDateTime(v.review.at)}`}</span>
+            ) : null}
+          </div>
+          {v.review.note ? <p className={`m-0 text-sm ${v.review.status === "rejected" ? "text-danger-fg" : "text-fg"}`}>{`${v.review.status === "rejected" ? "Rad etish sababi" : "Izoh"}: ${v.review.note}`}</p> : null}
+          {v.review.status === "pending" && v.review.flags.length ? (
+            <div>
+              <p className="m-0 text-xs text-muted">Avtomatik qabul qilinmadi, chunki:</p>
+              <ul className="m-0 list-disc pl-4 text-xs text-muted">
+                {v.review.flags.map((f) => (
+                  <li key={f}>{REVIEW_FLAG_LABEL[f] ?? f}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {v.review.status === "pending" && own0 ? <p className="m-0 text-xs text-muted">Tashrif dekanat/komissiya tomonidan ko&apos;rib chiqiladi. KPI&apos;da faqat qabul qilingan tashriflar hisoblanadi.</p> : null}
+          {lockedBy ? <p className="m-0 text-xs text-muted">{`"${lockedBy}" yopilgan — qarorni o'zgartirib bo'lmaydi.`}</p> : null}
+          {canDecide ? <ReviewPanel action={reviewVisitsAction} visitId={v.id} status={v.review.status} human={v.review.human} householdSize={v.householdSize} /> : null}
+          {household.length ? (
+            <div className="border-t border-line-subtle pt-3">
+              <p className="m-0 mb-1 text-sm font-medium text-fg">{`Xonadon tashrifi: ${formatNumber(v.householdSize)} talaba (GPS, vaqt va suratlar umumiy)`}</p>
+              <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                {household.map((h) => (
+                  <li key={h.id} className="flex flex-wrap items-center gap-2 text-sm">
+                    {h.id === v.id ? <span className="font-medium text-fg">{h.studentName}</span> : <Link href={`/visits/${h.id}`} className="text-link hover:underline">{h.studentName}</Link>}
+                    <StatusPill label={REVIEW_STATUS_LABEL[h.review.status] ?? h.review.status} tone={REVIEW_STATUS_TONE[h.review.status] ?? "neutral"} size="sm" />
+                    {h.distanceKm != null ? <span className="text-xs text-muted">{`manzildan ~${formatNumber(h.distanceKm)} km${h.far ? " (uzoq)" : ""}`}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+      </Card>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card title="Tashrif ma'lumotlari">
           <dl className="m-0 divide-y divide-line">

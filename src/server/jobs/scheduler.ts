@@ -27,6 +27,10 @@ export const DEFAULT_SCHEDULE: readonly ScheduleEntry[] = [
   { kind: "hemis:tutor-token-refresh", cron: "15 * * * *" },
   // HEMIS 429 → Telegram (BRIEF 8): faqat lokal `hemis_rate_state` o'qiladi, HEMIS chaqirilmaydi; flag `notify.telegram`.
   { kind: "notify:hemis-429", cron: "*/2 * * * *" },
+  // D-121: Telegram navbati, monitoring ogohlantirishlari, kunlik/haftalik xulosalar (tungi sinxrondan keyin).
+  { kind: "notify:outbox", cron: "* * * * *" },
+  { kind: "notify:monitor", cron: "*/5 * * * *" },
+  { kind: "notify:digests", cron: "15 6 * * *" },
 ];
 
 /** Qo'shimcha jadval manbai (masalan B1: `app_settings.sync.schedule` → `sync:<resource>` yozuvlari). */

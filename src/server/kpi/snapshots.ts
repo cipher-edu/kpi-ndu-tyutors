@@ -18,7 +18,7 @@ import { getRating } from "./results";
 const SYSTEM_GRANTS = [{ role: "leadership" as const, scopeKind: "global" as const, facultyId: null }];
 
 /** Davr reytingini qotiradi (yopishda). Natija yo'q → null (bo'sh snapshot yozilmaydi). */
-export async function snapshotRating(periodId: string, takenBy: string | null, reason: "close" | "manual" = "close"): Promise<{ id: string; seq: number; n: number } | null> {
+export async function snapshotRating(periodId: string, takenBy: string | null, reason: "close" | "manual" | "appeal" = "close"): Promise<{ id: string; seq: number; n: number } | null> {
   const r = await getRating({ userId: takenBy ?? "00000000-0000-0000-0000-000000000000", tutorId: null, grants: SYSTEM_GRANTS }, { periodId });
   if (r.state !== "ok" || r.period.id !== periodId) return null;
   const rows: RatingSnapshotRow[] = r.rows.map((x) => ({

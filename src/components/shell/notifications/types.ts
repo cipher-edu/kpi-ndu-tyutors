@@ -7,7 +7,7 @@ import type { Tone } from "@/components/ui/status";
  * Ma'lumot — B3 `server/notify` (real hodisalar, D-62d); `NotificationDto` B3 tipi bilan bir xil shakl.
  */
 
-export const NOTIFICATION_KINDS = ["sla", "returned", "review", "result", "period", "sync_error", "anomaly", "report", "role", "system"] as const;
+export const NOTIFICATION_KINDS = ["sla", "returned", "review", "result", "period", "sync_error", "anomaly", "report", "role", "system", "attendance", "visit", "digest", "monitoring"] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export type NotificationDto = {
@@ -38,6 +38,9 @@ export const NOTIFICATION_FILTERS: { value: string; label: string; kinds: Notifi
   { value: "result", label: "Natija", kinds: ["result", "period"] },
   { value: "sync", label: "Sinxron xatosi", kinds: ["sync_error"] },
   { value: "anomaly", label: "Anomaliya", kinds: ["anomaly"] },
+  { value: "visit", label: "Tashrif va davomat", kinds: ["visit", "attendance"] },
+  { value: "digest", label: "Xulosa", kinds: ["digest"] },
+  { value: "monitoring", label: "Monitoring", kinds: ["monitoring"] },
   { value: "system", label: "Tizim", kinds: ["system", "role", "report"] },
 ];
 
@@ -52,6 +55,10 @@ export const KIND_META: Record<NotificationKind, { icon: IconName; tone: Tone; l
   report: { icon: "fileText", tone: "neutral", label: "Hisobot" },
   role: { icon: "userCheck", tone: "success", label: "Rol" },
   system: { icon: "info", tone: "neutral", label: "Tizim" },
+  attendance: { icon: "calendar", tone: "warning", label: "Davomat" },
+  visit: { icon: "mapPin", tone: "info", label: "Tashrif" },
+  digest: { icon: "barChart", tone: "primary", label: "Xulosa" },
+  monitoring: { icon: "activity", tone: "danger", label: "Monitoring" },
 };
 
 export function kindsForFilter(filter: string | undefined): NotificationKind[] | null {

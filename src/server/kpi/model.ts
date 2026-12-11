@@ -116,10 +116,13 @@ export async function loadModelDef(versionId: string): Promise<KpiModelVersionDe
     db.select().from(kpiModifierDefs).where(eq(kpiModifierDefs.versionId, versionId)).orderBy(asc(kpiModifierDefs.orderNo)),
   ]);
   const norm = v.v.loadNorm ?? { min: 120, max: 150 };
+  const bScoring = (v.v.policy as { bScoring?: unknown } | null)?.bScoring;
   return {
     id: v.v.id,
     modelCode: v.code,
     part: v.part === "B" ? "B" : "A",
+    // D-123: B (ish beruvchi) — yangi versiyalar `sum` (100 ball), eski (migratsiya 0013) — `weighted`.
+    ...(v.part === "B" ? { bScoring: bScoring === "sum" ? ("sum" as const) : ("weighted" as const) } : {}),
     versionNo: v.v.versionNo,
     status: v.v.status as KpiModelVersionDef["status"],
     totalMax: num(v.v.totalMax),

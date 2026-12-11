@@ -8,6 +8,7 @@ import { parseListQuery } from "@/server/http/query";
 import { Alert, Avatar, Badge, EmptyState, PageHeader, Pagination, StatCard, Table, cn, controlClasses, formatNumber, type Column } from "@/components/ui";
 import { DataMeta } from "@/components/dashboard/PageBits";
 import { lastSync, PAGE_SOURCES } from "@/components/dashboard/freshness.server";
+import { pendingCountsByTutor } from "@/server/visits";
 
 export const metadata: Metadata = { title: "Tyutorlar" };
 export const dynamic = "force-dynamic";
@@ -64,6 +65,23 @@ const COLUMNS: Column<TutorDto>[] = [
   { id: "kpi", header: "KPI ishtirokchisi", cell: (t) => (t.kpiParticipant ? "Ha" : <span className="text-subtle">Yo&apos;q</span>) },
 ];
 
+/** D-124: "Ko'rib chiqish kerak" — tyutorning pending tashriflari (ko'ruvchi scope'i), bosilsa tyutor sahifasi → Tashriflari. */
+const pendingColumn = (pending: Map<string, number>): Column<TutorDto> => ({
+  id: "pending",
+  header: "Ko'rib chiqish kerak",
+  align: "end",
+  cell: (t) => {
+    const n = pending.get(t.id) ?? 0;
+    return n ? (
+      <Link href={`/tutors/${t.id}?tab=visits&status=pending`} className="font-semibold text-warning-fg hover:underline" aria-label={`${t.fullName}: ko'rib chiqish kerak ${n} ta tashrif`}>
+        {formatNumber(n)}
+      </Link>
+    ) : (
+      <span className="text-subtle">0</span>
+    );
+  },
+});
+
 /** `/tutors` — REAL tyutorlar (HEMIS sinxroni, D-62), nomlar bilan (D-66). Tyutor → o'z kabineti. */
 export default async function TutorsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const ctx = await requirePageUser("tutors.read", "/tutors");
@@ -95,6 +113,7 @@ export default async function TutorsPage({ searchParams }: { searchParams: Promi
   const over = act.filter((t) => t.load === "over").length;
   const sel = cn(controlClasses, "h-9 px-2.5 text-sm text-fg");
   const syncedAt = await lastSync(PAGE_SOURCES.tutors);
+  const columns = hasPermission(ctx, "visits.read") ? [...COLUMNS, pendingColumn(await pendingCountsByTutor(ctx, items.map((t) => t.id)))] : COLUMNS;
 
   return (
     <div className="flex flex-col gap-6">
@@ -158,7 +177,7 @@ export default async function TutorsPage({ searchParams }: { searchParams: Promi
       ) : (
         <div className="flex flex-col gap-3">
           <div className="overflow-x-auto rounded-card border border-line bg-surface">
-            <Table caption="Tyutorlar ro'yxati" columns={COLUMNS} rows={items} getRowId={(t) => t.id} />
+            <Table caption="Tyutorlar ro'yxati" columns={columns} rows={items} getRowId={(t) => t.id} />
           </div>
           <Pagination page={q.page} size={q.size} total={total} />
         </div>

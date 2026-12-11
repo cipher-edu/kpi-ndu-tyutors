@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getRequestInfo, requireUser } from "@/server/auth";
 import { coerceAppError } from "@/server/http/errors";
 import { formatDateTime } from "@/components/ui/format";
-import { DisputeInput, fileDispute, SaveDraftInput, saveDraft, TransitionInput, transitionSubmission } from "@/server/kpi";
+import { DisputeInput, fileDispute, SaveDraftInput, saveAppealDraft, saveDraft, submitAppeal, TransitionInput, transitionSubmission } from "@/server/kpi";
 
 export type ActionState = { ok: boolean; message: string; fields?: Record<string, string>; id?: string; at?: number } | null;
 
@@ -94,6 +94,29 @@ export async function fileDisputeAction(_prev: ActionState, form: FormData): Pro
     const d = await fileDispute(actor, parsed.data, await getRequestInfo());
     revalidatePath("/kpi/my");
     return { ok: true, message: "E'tiroz komissiyaga yuborildi", id: d.id, at: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** D-123: yakuniy natijadan keyingi e'tiroz — qoralama (sabab). Fayllar `/api/v1/kpi/submissions/:id/files` orqali. */
+export async function saveAppealDraftAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const actor = await requireUser();
+    const d = await saveAppealDraft(actor, { periodId: form.get("periodId"), criterionId: form.get("criterionId"), note: form.get("note") }, await getRequestInfo());
+    revalidatePath("/kpi/my");
+    return { ok: true, message: "Qoralama saqlandi. Endi fayllarni (ixtiyoriy) qo'shib, yuboring.", id: d.id, at: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function submitAppealAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const actor = await requireUser();
+    const s = await submitAppeal(actor, String(form.get("id") ?? ""), { confirm: form.get("confirm") === "on" || form.get("confirm") === "1" }, await getRequestInfo());
+    revalidatePath("/kpi/my");
+    return { ok: true, message: `E'tiroz komissiya raisiga yuborildi. Ko'rib chiqish muddati: ${formatDateTime(s.dueAt)}`, id: s.id, at: Date.now() };
   } catch (e) {
     return fail(e);
   }

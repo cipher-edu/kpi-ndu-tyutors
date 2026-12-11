@@ -5,7 +5,7 @@ import { hasPermission, requirePageUser } from "@/server/auth";
 /** `/settings` → ruxsat etilgan birinchi bo'lim. */
 export default async function SettingsIndex() {
   const session = await requirePageUser(undefined, "/settings");
-  const first = SETTINGS_NAV.find((i) => hasPermission(session, i.perm));
+  const first = SETTINGS_NAV.find((i) => !i.perm || hasPermission(session, i.perm));
   if (!first) notFound();
   redirect(first.href);
 }

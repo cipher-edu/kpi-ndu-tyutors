@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { hasPermission, requirePageUser } from "@/server/auth";
 import { isFeatureEnabled } from "@/server/settings";
-import { EXPORT_MAX_ROWS, REPORT_TYPES, REPORTS, isReportType, isTutorOnly, parseReportParams, previewReport, reportAllowed, reportOptions, type ReportColumn, type ReportParams, type ReportRow, type ReportType } from "@/server/reports";
+import { EXPORT_MAX_ROWS, REPORT_TYPES, REPORTS, isOfficialReport, isReportType, isTutorOnly, parseReportParams, periodChoices, previewReport, reportAllowed, reportOptions, type ReportColumn, type ReportParams, type ReportRow, type ReportType } from "@/server/reports";
 import { Alert, ButtonLink, EmptyState, Icon, LinkTabs, PageHeader, StatCard, Table, buttonClasses, cn, controlClasses, formatNumber, formatPercent, formatScore, type Column } from "@/components/ui";
 import { DataMeta } from "@/components/dashboard/PageBits";
 import { lastSync, PAGE_SOURCES } from "@/components/dashboard/freshness.server";
@@ -53,6 +53,8 @@ function query(type: ReportType, p: ReportParams, extra: Record<string, string> 
     q.set("from", p.from);
     q.set("to", p.to);
   }
+  if (REPORTS[type].filters.includes("quarter") && p.quarterId) q.set("quarter", p.quarterId);
+  if (REPORTS[type].filters.includes("year") && p.yearKey) q.set("year", p.yearKey);
   for (const [k, v] of Object.entries(extra)) q.set(k, v);
   return q.toString();
 }
@@ -76,12 +78,18 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     params = parseReportParams({});
   }
 
-  const [preview, opts, exportOn, syncedAt] = await Promise.all([
+  const official = isOfficialReport(type);
+  const [preview, opts, exportOn, syncedAt, pdfOn, periods] = await Promise.all([
     previewReport(ctx, type, params, PREVIEW),
     reportOptions(ctx, params.facultyId),
     isFeatureEnabled("export.excel"),
     lastSync(PAGE_SOURCES.students),
+    official ? isFeatureEnabled("export.pdf") : Promise.resolve(false),
+    official ? periodChoices().catch(() => []) : Promise.resolve([]),
   ]);
+  // Rasmiy hisobotda tanlangan davr — serverda aniqlangani (URL bo'sh bo'lsa ham), havolalar shu bilan.
+  if (preview.period?.quarter) params = { ...params, quarterId: preview.period.quarter.id };
+  if (preview.period?.year && def.filters.includes("year")) params = { ...params, yearKey: preview.period.year.key };
   const canSync = hasPermission(ctx, "sync.run");
   const sel = cn(controlClasses, "h-9 px-2.5 text-sm text-fg");
   const title = tutorOnly ? "Mening hisobotlarim" : "Hisobotlar";
@@ -96,6 +104,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     return { ok: true, why: null };
   })();
   const exportHref = (format: "xlsx" | "csv") => `/api/v1/reports/${type}/export?${query(type, params, { format })}`;
+  const printHref = `/reports/print/${type}?${query(type, params)}`;
   const has = (k: (typeof def.filters)[number]) => def.filters.includes(k);
 
   return (
@@ -146,6 +155,12 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                     <Icon name="download" size={16} />
                     CSV
                   </a>
+                  {official && pdfOn ? (
+                    <a href={printHref} target="_blank" rel="noopener" className={buttonClasses({ variant: "secondary", size: "sm" })}>
+                      <Icon name="fileText" size={16} />
+                      PDF (chop etish)
+                    </a>
+                  ) : null}
                 </>
               ) : (
                 <>
@@ -159,7 +174,10 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                 </>
               )}
             </div>
-            <p className="text-2xs text-subtle">{exportBlock.why ?? `${formatNumber(preview.total)} qator · telefon va manzil kiritilmaydi`}</p>
+            <p className="text-2xs text-subtle">
+              {exportBlock.why ?? `${formatNumber(preview.total)} qator · telefon va manzil kiritilmaydi`}
+              {official && exportBlock.ok ? (pdfOn ? " · rasmiy shakl: sarlavha va imzo joylari bilan" : " · PDF o'chirilgan (export.pdf)") : ""}
+            </p>
           </div>
         </div>
 
@@ -213,6 +231,34 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {has("year") ? (
+            <label className="flex flex-col gap-1 text-xs text-muted">
+              O&apos;quv yili
+              <select name="year" defaultValue={params.yearKey ?? ""} className={sel}>
+                {periods.map((y) => (
+                  <option key={y.key} value={y.key}>
+                    {y.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {has("quarter") ? (
+            <label className="flex flex-col gap-1 text-xs text-muted sm:col-span-2">
+              Chorak
+              <select name="quarter" defaultValue={params.quarterId ?? ""} className={sel}>
+                {periods.map((y) => (
+                  <optgroup key={y.key} label={y.name}>
+                    {y.quarters.map((q) => (
+                      <option key={q.id} value={q.id}>
+                        {q.name}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </label>

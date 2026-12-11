@@ -78,6 +78,8 @@ export const METRIC_DEFS: readonly MetricDefSeed[] = [
   m("risk.medium", "O'rta xavfli talabalar", "count", "dashboard", false),
   // kpi — avtomatik mezonlar manbasi (§7.10; kalitlar N1 fiksturalari bilan bir xil: docs/kpi/NORMATIVE-SPEC.md)
   // `visits.coverage_pct` va `social.activity_index` yuqorida (visits / dashboard)
+  // D-120: 501 V.c — admin tashrif normalari bo'yicha bajarilish (faqat qabul qilingan tashriflar)
+  m("visits.norm_fulfillment_pct", "Tashrif normasi bajarilishi", "pct", "kpi"),
   m("spirit.lessons_pct", "Ma'naviyat soatlari qamrovi", "pct", "kpi"),
   m("attendance.avg_pct", "O'rtacha davomat", "pct", "kpi"),
   m("academic.no_debt_pct", "Akademik qarzsiz talabalar ulushi", "pct", "kpi"),

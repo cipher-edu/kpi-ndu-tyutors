@@ -26,6 +26,7 @@ export const PERMISSIONS = [
   "students.profile_ext.edit",
   "visits.read",
   "visits.create",
+  "visits.review",
   "applications.read",
   "kpi.read",
   "kpi.evidence.manage_own",
@@ -96,6 +97,8 @@ export const MATRIX: Record<Permission, Row> = {
   "students.profile_ext.edit": row("A", "A", null, null, null, null, null, "O"),
   "visits.read": row("A", "A", "R", "S", "R", "S", "S", "O"),
   "visits.create": row(null, null, null, null, null, null, null, "O"),
+  /** D-120: tashrifni qabul/rad qilish — superadmin hammasi, komissiya (scope), rais, dekan o'z fakulteti; tyutor yo'q (o'zinikini ham). */
+  "visits.review": row("A", null, null, "S", "A", null, "S", null),
   "applications.read": row("A", "A", "R", null, "R", null, "S", "O"),
   "kpi.read": row("A", "A", "R", "S", "R", "S", "S", "O"),
   /** Servis: davr `open`, holat `draft|returned`. */

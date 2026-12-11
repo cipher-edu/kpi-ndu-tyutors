@@ -159,7 +159,8 @@ export async function createPeriod(ctx: Actor, input: CreatePeriodInput): Promis
     if (n(w.wB) > 0 && !bVersionId) return fail("wB > 0 bo'lgan to'plam uchun B-blok versiyasi tanlanishi kerak", "weightSetId");
     weightSetId = w.id;
   }
-  if (bVersionId && !weightSetId) return fail("B-blok tanlanganda og'irliklar to'plami (wA/wB, hujjat №) majburiy", "weightSetId");
+  // D-123: ish beruvchi mezonlari alohida 100 ballik shkala — og'irliklar ("Umumiy") ixtiyoriy.
+  if (bVersionId) await assertNoCodeClash(aVersionId, bVersionId);
   let parentId: string | null = null;
   if (kind === "quarter" && typeof input.parentId === "string" && input.parentId) {
     const [par] = await db.select().from(kpiPeriods).where(and(eq(kpiPeriods.id, uuid(input.parentId, "Ota davr", "parentId")), isNull(kpiPeriods.deletedAt))).limit(1);
@@ -175,6 +176,49 @@ export async function createPeriod(ctx: Actor, input: CreatePeriodInput): Promis
     .returning({ id: kpiPeriods.id });
   await audit(ctx, "kpi.period.create", "kpi_period", r.id, { name, kind, startsOn, endsOn, deadline, aVersionId, bVersionId, weightSetId });
   return r;
+}
+
+/** A va B versiyalarida bir xil mezon kodi bo'lmasligi kerak (dalil/e'tiroz mezon kodi bo'yicha bog'lanadi). */
+async function assertNoCodeClash(aVersionId: string, bVersionId: string): Promise<void> {
+  const rows = rowsOf<{ code: string }>(
+    await db.execute(sql`select c.code from kpi_criteria c join kpi_blocks b on b.id = c.block_id where b.version_id = ${aVersionId}
+      intersect select c.code from kpi_criteria c join kpi_blocks b on b.id = c.block_id where b.version_id = ${bVersionId}`),
+  );
+  if (rows.length) fail(`Ish beruvchi modelida nizom mezon kodlari takrorlangan: ${rows.map((r) => r.code).slice(0, 5).join(", ")} — kodlarni o'zgartirib yangi versiya nashr qiling`, "bVersionId");
+}
+
+/**
+ * D-123: davrga ish beruvchi modeli versiyasi va (ixtiyoriy) "Umumiy" og'irliklar to'plamini biriktirish.
+ * Faqat `draft` yoki `open` davr; ish beruvchi mezonlari bo'yicha dalil/e'tiroz bor bo'lsa versiyani almashtirib/olib bo'lmaydi.
+ * Natijalar keyingi qayta hisobda yangilanadi.
+ */
+export async function setPeriodEmployer(ctx: Actor, periodId: unknown, input: { bVersionId?: unknown; weightSetId?: unknown }): Promise<void> {
+  need(ctx, "kpi.periods.manage");
+  const id = uuid(periodId, "Davr", "periodId");
+  const [p] = await db.select().from(kpiPeriods).where(and(eq(kpiPeriods.id, id), isNull(kpiPeriods.deletedAt))).limit(1);
+  if (!p) return notFound("Davr topilmadi");
+  if (p.status !== "draft" && p.status !== "open") return badTransition("Ish beruvchi modeli faqat qoralama yoki ochiq davrda o'zgartiriladi");
+  const bRaw = typeof input.bVersionId === "string" && input.bVersionId ? input.bVersionId : null;
+  const bVersionId = bRaw ? await publishedVersion(uuid(bRaw, "Ish beruvchi modeli versiyasi", "bVersionId"), "B", "bVersionId") : null;
+  const wRaw = typeof input.weightSetId === "string" && input.weightSetId ? uuid(input.weightSetId, "Og'irliklar", "weightSetId") : null;
+  let weightSetId: string | null = null;
+  if (wRaw) {
+    const [w] = await db.select().from(kpiWeightSets).where(eq(kpiWeightSets.id, wRaw)).limit(1);
+    if (!w) return fail("Og'irliklar to'plami topilmadi", "weightSetId");
+    if (n(w.wB) > 0 && !bVersionId) return fail("Umumiy ball uchun avval ish beruvchi modeli versiyasini tanlang", "weightSetId");
+    weightSetId = w.id;
+  }
+  if (bVersionId && p.aVersionId) await assertNoCodeClash(p.aVersionId, bVersionId);
+  if (p.bVersionId && p.bVersionId !== bVersionId) {
+    const [used] = rowsOf<{ c: number }>(
+      await db.execute(sql`select count(*)::int c from kpi_submissions s join kpi_criteria c on c.id = s.criterion_id join kpi_blocks b on b.id = c.block_id
+        where s.period_id = ${id} and s.deleted_at is null and b.version_id = ${p.bVersionId}`),
+    );
+    if (n(used?.c) > 0) return conflict(`Ish beruvchi mezonlari bo'yicha ${n(used?.c)} ta dalil/e'tiroz bor — versiyani almashtirib bo'lmaydi`);
+  }
+  if (p.bVersionId === bVersionId && p.weightSetId === weightSetId) return;
+  await db.update(kpiPeriods).set({ bVersionId, weightSetId, version: sql`${kpiPeriods.version} + 1` }).where(eq(kpiPeriods.id, id));
+  await audit(ctx, "kpi.period.employer", "kpi_period", id, { bVersionId, weightSetId }, { bVersionId: p.bVersionId, weightSetId: p.weightSetId });
 }
 
 export async function deleteDraftPeriod(ctx: Actor, periodId: unknown): Promise<void> {
@@ -258,7 +302,16 @@ export async function openChecklist(p: PeriodRow): Promise<{ items: CheckItem[];
   const syncAgeH = sync?.at ? (Date.now() - new Date(sync.at).getTime()) / 3600_000 : null;
   const items: CheckItem[] = [
     { key: "a_version", ok: !!p.aVersionId, level: "block", text: p.aLabel ? `A-blok: ${p.aLabel} (nashr qilingan)` : "A-blok versiyasi tanlanmagan" },
-    { key: "weights", ok: !p.bVersionId || !!p.weightSetId, level: "block", text: p.bVersionId ? (p.weights ? `Og'irliklar: wA ${p.weights.wA} / wB ${p.weights.wB}` : "B-blok bor, og'irliklar tanlanmagan") : "B-blok yo'q — umumiy ball = A" },
+    {
+      key: "weights",
+      ok: true,
+      level: "warn",
+      text: p.bVersionId
+        ? p.weights
+          ? `Ish beruvchi: ${p.bLabel ?? "—"}; Umumiy = Nizom × ${p.weights.wA} + Ish beruvchi × ${p.weights.wB}`
+          : `Ish beruvchi: ${p.bLabel ?? "—"} — alohida 100 ballik natija (Umumiy hisoblanmaydi)`
+        : "Ish beruvchi modeli biriktirilmagan — faqat Nizom (100)",
+    },
     { key: "participants", ok: parts.length > 0, level: "block", text: parts.length ? `Qatnashuvchilar: ${parts.length} tyutor (faol biriktirishlari bor)` : "Qatnashuvchi tyutor yo'q — HEMIS sinxroni (tyutor ↔ guruh) bajarilmagan" },
     { key: "dates", ok: p.endsOn >= today || p.status !== "draft", level: "warn", text: p.endsOn < today ? `Davr tugagan (${fmt(p.endsOn)}) — kechiktirib ochilmoqda` : `Sanalar: ${fmt(p.startsOn)}–${fmt(p.endsOn)}` },
     {

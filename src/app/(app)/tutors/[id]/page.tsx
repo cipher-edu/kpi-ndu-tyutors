@@ -4,11 +4,18 @@ import { notFound } from "next/navigation";
 import { sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { hasPermission, requirePageUser } from "@/server/auth";
+import { currentQuarter, tutorNormProgress } from "@/server/visits";
+import { NormProgress } from "@/components/visits/NormProgress";
+import { TutorVisitsSection } from "@/components/visits/TutorVisitsSection";
+import { fetchTutorVisits } from "@/components/visits/tutorVisits.server";
+import { loadVisitModal } from "@/components/visits/visitModal.server";
+import { VisitModal } from "@/components/visits/VisitModal";
+import { hrefWith } from "@/components/tutors/list";
 import { assignGroupAction, refreshTutorAction, unassignGroupAction } from "./actions";
 import { HemisRefresh } from "@/components/hemis/HemisRefresh";
 import { getTutor, type TutorDto } from "@/server/org/tutors";
 import { getStudentRegistry, type RegistryRow } from "@/server/students/registry";
-import { Alert, Avatar, Badge, cn, controlClasses, PageHeader, Pagination, StatCard, Table, formatDate, formatNumber, type Column, formatScore, formatPercent } from "@/components/ui";
+import { Alert, Avatar, Badge, cn, LinkTabs, controlClasses, PageHeader, Pagination, StatCard, Table, formatDate, formatNumber, type Column, formatScore, formatPercent } from "@/components/ui";
 import { DataMeta } from "@/components/dashboard/PageBits";
 import { effectiveGpaSql } from "@/server/monitoring";
 import { lastSync, PAGE_SOURCES } from "@/components/dashboard/freshness.server";
@@ -123,9 +130,15 @@ export default async function TutorPage({ params, searchParams }: { params: Prom
   const t = await getTutor(ctx, id).catch(() => null);
   if (!t) notFound();
   const sp = await searchParams;
-  const page = Number(sp.page ?? 1) || 1;
+  // D-124: "Tashriflari" bo'limi (`?tab=visits`) va tashrif modali (`?visit=<id>`).
+  const visitsTab = sp.tab === "visits" && hasPermission(ctx, "visits.read");
+  const page = visitsTab ? 1 : Number(sp.page ?? 1) || 1;
   const [groups, reg] = await Promise.all([tutorGroups(t.id), getStudentRegistry(ctx, { tutorId: t.id, page, size: 50, sort: "gpa_asc" }).catch(() => null)]);
   const linked = t.studentCount > 0 || groups.length > 0;
+  // D-120: joriy chorak bo'yicha tashrif normasi (talaba kesimida).
+  const cq = await currentQuarter().catch(() => null);
+  const norm = cq ? await tutorNormProgress(t.id, cq.startsOn, cq.endsOn).catch(() => null) : null;
+  const normRemaining = sp.norm === "remaining";
   const liveGroups = groups.filter((g) => g.students > 0);
   const archived = groups.length - liveGroups.length;
   const canManage = hasPermission(ctx, "tutors.manage");
@@ -139,6 +152,9 @@ export default async function TutorPage({ params, searchParams }: { params: Prom
   };
   const flash = MSG[sp.ok ?? sp.err ?? ""];
   const syncedAt = await lastSync(PAGE_SOURCES.tutors);
+  const path = `/tutors/${t.id}`;
+  const tv = hasPermission(ctx, "visits.read") ? await fetchTutorVisits(ctx, t.id, visitsTab ? sp : {}) : null;
+  const vm = sp.visit && tv ? await loadVisitModal(ctx, sp.visit, visitsTab ? tv.queue : { tutorId: t.id }) : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -177,6 +193,23 @@ export default async function TutorPage({ params, searchParams }: { params: Prom
         />
       </div>
 
+      {tv ? (
+        <LinkTabs
+          aria-label="Tyutor bo'limlari"
+          value={visitsTab ? "visits" : "overview"}
+          items={[
+            { id: "overview", label: "Umumiy", href: path },
+            { id: "visits", label: tv.pendingAll ? `Tashriflari · ko'rib chiqish kerak ${formatNumber(tv.pendingAll)}` : "Tashriflari", href: `${path}?tab=visits` },
+          ]}
+        />
+      ) : null}
+
+      {vm ? <VisitModal data={vm} closeHref={hrefWith(path, sp, { visit: undefined })} nextHref={vm.nextId ? hrefWith(path, sp, { visit: vm.nextId }) : null} /> : null}
+
+      {visitsTab && tv ? (
+        <TutorVisitsSection data={tv} path={path} sp={sp} />
+      ) : (
+      <>
       {flash ? <Alert tone={flash[1]}>{flash[0]}</Alert> : null}
 
       {!linked ? (
@@ -213,6 +246,13 @@ export default async function TutorPage({ params, searchParams }: { params: Prom
         )}
       </section>
 
+      {norm && cq ? (
+        <section className="flex flex-col gap-3" aria-labelledby="sec-norm" id="norma">
+          <h2 id="sec-norm" className="text-base font-semibold text-fg">{`Tashrif normasi — ${cq.name}`}</h2>
+          <NormProgress data={norm} onlyRemaining={normRemaining} remainingHref={`/tutors/${t.id}?norm=remaining#norma`} allHref={`/tutors/${t.id}#norma`} />
+        </section>
+      ) : null}
+
       <section className="flex flex-col gap-3" aria-labelledby="sec-s">
         <h2 id="sec-s" className="text-base font-semibold text-fg">Talabalari {reg ? <span className="text-muted">({formatNumber(reg.summary.total)})</span> : null}</h2>
         {reg && reg.rows.length ? (
@@ -226,6 +266,8 @@ export default async function TutorPage({ params, searchParams }: { params: Prom
           <p className="text-sm text-muted">Talaba biriktirilmagan.</p>
         )}
       </section>
+      </>
+      )}
     </div>
   );
 }

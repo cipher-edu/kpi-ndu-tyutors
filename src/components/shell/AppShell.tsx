@@ -168,6 +168,11 @@ function UserMenu({ user, s, logoutAction }: { user: ShellUser; s: ShellStrings;
           </div>
         ) : null}
         <div className="border-t border-line p-1.5">
+          {/* D-121: profil — Telegram bog'lash va xabar turlari (har bir foydalanuvchi) */}
+          <Link href="/settings/profile" className="flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-sm hover:bg-hover">
+            <Icon name="user" size={16} />
+            Profil: Telegram
+          </Link>
           <LogoutButton action={logoutAction} className="flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-sm text-danger-fg hover:bg-danger-soft">
             <Icon name="logout" size={16} />
             {s.logout}

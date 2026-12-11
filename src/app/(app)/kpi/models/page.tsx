@@ -19,7 +19,7 @@ function ModelCard({ m }: { m: ModelSummary }) {
     <article className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-2xs font-medium uppercase tracking-wide text-subtle">{m.part === "A" ? "A-blok · vazirlik nizomi" : "B-blok · ichki mezonlar"}</p>
+          <p className="text-2xs font-medium uppercase tracking-wide text-subtle">{m.part === "A" ? "Vazirlik nizomi · 100 ball" : "Ish beruvchi · 100 ball"}</p>
           <h3 className="text-sm font-semibold text-fg">
             <Link href={`/kpi/models/${m.id}`} className="hover:text-primary hover:underline">{m.name}</Link>
           </h3>
@@ -34,6 +34,12 @@ function ModelCard({ m }: { m: ModelSummary }) {
         <div>
           <dt className="text-subtle">Amaldagi versiya</dt>
           <dd className="text-fg">{latest ? `v${latest.versionNo} · № ${latest.approvalDocNumber} · ${fmtDate(latest.approvalDocDate)}` : "Nashr qilinmagan"}</dd>
+          {latest?.approverName ? <dd className="text-2xs text-muted">Tasdiqlagan: {latest.approverPosition} {latest.approverName}</dd> : null}
+          {latest?.approvalDocFileId ? (
+            <dd>
+              <a className="text-2xs text-link underline" href={`/api/v1/files/${latest.approvalDocFileId}`} target="_blank" rel="noopener">Buyruq fayli (PDF)</a>
+            </dd>
+          ) : null}
         </div>
         <div>
           <dt className="text-subtle">Qoralama</dt>
@@ -92,7 +98,7 @@ export default async function KpiModelsPage({ searchParams }: { searchParams: Pr
       value={tab}
       items={[
         { id: "models", label: "Modellar", href: "/kpi/models" },
-        { id: "weights", label: "Og'irliklar (A/B)", href: "/kpi/models?tab=weights" },
+        { id: "weights", label: "Umumiy ball og'irliklari", href: "/kpi/models?tab=weights" },
       ]}
     />
   );
@@ -101,9 +107,9 @@ export default async function KpiModelsPage({ searchParams }: { searchParams: Pr
     const [sets, bReady] = await Promise.all([listWeightSets(), hasPublishedB()]);
     return (
       <div className="flex flex-col gap-6">
-        <PageHeader title="Modellar va mezonlar" description="Umumiy reyting A va B bloklardan qaysi nisbatda va qaysi ichki hujjat asosida tuziladi." tabs={tabs} />
+        <PageHeader title="Modellar va mezonlar" description="Ixtiyoriy “Umumiy” ball: Nizom (100) va Ish beruvchi (100) natijalari qaysi nisbatda va qaysi ichki buyruq asosida qo'shiladi. Og'irliklar tanlanmasa — natijalar alohida ko'rsatiladi." tabs={tabs} />
         <Flash sp={sp} />
-        <Alert tone="info">Umumiy reyting = A × wA + B × wB. Toifa va ustama faqat A-blokdan (501-ilova2 §8). To&apos;plam saqlangandan keyin o&apos;zgarmaydi; davrga faqat ochilishdan oldin biriktiriladi.</Alert>
+        <Alert tone="info">Umumiy = Nizom × wA + Ish beruvchi × wB (masalan 0.70 / 0.30). Toifa va ustama faqat Nizom balidan (501-ilova2 §8). To&apos;plam ichki buyruq raqami bilan saqlanadi va o&apos;zgarmaydi; davrga KPI → Davrlar sahifasida biriktiriladi.</Alert>
         <Table
           caption="Og'irliklar to'plamlari"
           columns={W_COLS}
@@ -112,15 +118,15 @@ export default async function KpiModelsPage({ searchParams }: { searchParams: Pr
           empty={<EmptyState compact icon="layers" title="Hali og'irliklar to'plami yo'q" description="Standart: wA = 1, wB = 0 (faqat A-blok). B-blok ishlatilsa — ichki hujjat raqami bilan to'plam yarating." />}
         />
         <Section title="Yangi to'plam" description="Hujjat raqami majburiy (mehnat huquqi: xodimlar oldindan tanishtiriladi)." id="ws-new">
-          {!bReady ? <Alert tone="warning">B-model nashr qilinmagan — wB faqat 0 bo&apos;lishi mumkin (wA = 1).</Alert> : null}
+          {!bReady ? <Alert tone="warning">Ish beruvchi modeli nashr qilinmagan — wB faqat 0 bo&apos;lishi mumkin (wA = 1).</Alert> : null}
           <form action={createWeightSetAction} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Nomi">
               <input name="name" required maxLength={120} placeholder="Masalan: 2026-2027 o'quv yili" className={inputCls} />
             </Field>
-            <Field label="wA (A-blok ulushi)" hint="0.00–1.00, qadam 0.05; wB = 1 − wA">
+            <Field label="wA (Nizom ulushi)" hint="0.00–1.00, qadam 0.05; wB (ish beruvchi) = 1 − wA">
               <input name="wA" type="number" min={bReady ? 0 : 1} max={1} step={0.05} defaultValue={bReady ? "0.7" : "1"} required className={inputCls} />
             </Field>
-            <Field label="Ichki tartib-qoida hujjati №">
+            <Field label="Ichki buyruq №">
               <input name="docNumber" required maxLength={40} className={inputCls} />
             </Field>
             <Field label="Hujjat sanasi">
@@ -155,16 +161,32 @@ export default async function KpiModelsPage({ searchParams }: { searchParams: Pr
           {!models.some((m) => m.part === "A" && m.isActive) ? (
             <Alert tone="warning" title="Faol A-model yo'q">Davr ochish uchun A-blok modeli nashr qilingan bo&apos;lishi kerak. Nashrdan keyin &quot;Faol qilish&quot; — yangi davr formasida standart tanlanadi.</Alert>
           ) : null}
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {models.map((m) => (
-              <ModelCard key={m.id} m={m} />
-            ))}
-          </div>
+          <section aria-labelledby="sec-a" className="flex flex-col gap-3">
+            <h2 id="sec-a" className="text-base font-semibold text-fg">Vazirlik nizomi (501-son buyruq)</h2>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {models.filter((m) => m.part === "A").map((m) => (
+                <ModelCard key={m.id} m={m} />
+              ))}
+            </div>
+          </section>
+          <section aria-labelledby="sec-b" className="flex flex-col gap-3">
+            <h2 id="sec-b" className="text-base font-semibold text-fg">Ish beruvchi mezonlari (ichki buyruq)</h2>
+            <p className="-mt-2 text-xs text-muted">Vazir buyrug&apos;idan alohida qabul qilinadi: o&apos;z bloklari va mezonlari, jami aniq 100 ball. Nashrda ichki buyruq raqami, sanasi, tasdiqlagan shaxs va buyruq fayli (PDF) majburiy. Natija va reyting alohida (“Ish beruvchi (100)”).</p>
+            {models.some((m) => m.part === "B") ? (
+              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {models.filter((m) => m.part === "B").map((m) => (
+                  <ModelCard key={m.id} m={m} />
+                ))}
+              </div>
+            ) : (
+              <EmptyState compact icon="layers" title="Ish beruvchi modeli hali yo'q" description="Quyidagi formadan yarating." />
+            )}
+          </section>
         </>
       )}
 
       <div id="create" className="grid gap-4 lg:grid-cols-2">
-        <Section title="A-blok modeli (vazirlik nizomi)" description="Mezonlar, max ballar, toifalar va modifikatorlar normativ hujjatdan — tahrirlanmaydi (NORMATIVE-SPEC §2–§6)." id="a-new">
+        <Section title="Vazirlik nizomi modeli" description="Mezonlar, max ballar, toifalar va modifikatorlar normativ hujjatdan — tahrirlanmaydi (NORMATIVE-SPEC §2–§6)." id="a-new">
           {freeTemplates.length ? (
             <form action={createAModelAction} className="flex flex-col gap-3">
               <Field label="Normativ asos">
@@ -200,10 +222,10 @@ export default async function KpiModelsPage({ searchParams }: { searchParams: Pr
           )}
         </Section>
 
-        <Section title="B-blok modeli (ichki mezonlar)" description="Mas'ul shaxs mezonlar va og'irliklarni o'zi sozlaydi; og'irliklar jami 100% bo'lishi shart." id="b-new">
+        <Section title="Yangi ish beruvchi modeli" description="O'z bloklari va mezonlari; jami aniq 100 ball. Qoralama → ichki buyruq bilan nashr → davrga biriktirish." id="b-new">
           <form action={createBModelAction} className="grid gap-3 sm:grid-cols-2">
             <Field label="Model kodi" hint="lotin kichik harf, raqam, _ (masalan: ichki_b)">
-              <input name="code" required pattern="[a-z][a-z0-9_]{2,31}" maxLength={32} className={inputCls} />
+              <input name="code" required pattern="[a-z][a-z0-9_]{2,31}" maxLength={32} placeholder="ish_beruvchi" className={inputCls} />
             </Field>
             <Field label="Nomi">
               <input name="name" required maxLength={120} placeholder="Masalan: Universitet ichki mezonlari" className={inputCls} />
@@ -212,7 +234,7 @@ export default async function KpiModelsPage({ searchParams }: { searchParams: Pr
               <input name="legalBasis" maxLength={200} placeholder="Masalan: Rektor buyrug'i № …" className={inputCls} />
             </Field>
             <div className="sm:col-span-2">
-              <Button type="submit" variant={hasA ? "primary" : "secondary"} iconLeft="plus">B-model yaratish</Button>
+              <Button type="submit" variant={hasA ? "primary" : "secondary"} iconLeft="plus">Ish beruvchi modelini yaratish</Button>
             </div>
           </form>
         </Section>

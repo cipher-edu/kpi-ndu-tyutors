@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { hasPermission, requirePageUser } from "@/server/auth";
 import { HemisRefresh } from "@/components/hemis/HemisRefresh";
 import { refreshStudentAction } from "./actions";
+import { canSetZone, studentZone } from "@/server/visits";
+import { ZoneForm } from "@/components/students/ZoneForm";
+import { setZoneAction } from "../zone-actions";
 import { getStudentDetail } from "@/server/students/registry";
 import { getLessonAbsences, type LessonAbsence } from "@/server/students/lesson-absences";
 import { Suspense } from "react";
@@ -144,6 +147,8 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
   if (s.gpa != null && s.gpa <= 0) s.gpa = null;
   const gpaTone = s.gpa == null ? "neutral" : s.gpa < 3 ? "danger" : s.gpa < 3.5 ? "warning" : "success";
   const syncedAt = await lastSync(PAGE_SOURCES.student);
+  const zone = await studentZone(s.id);
+  const zoneName = (c: string | null) => (c ? (zone.options.find((o) => o.code === c)?.name ?? c) : null);
 
   return (
     <div className="flex flex-col gap-6">
@@ -236,7 +241,13 @@ export default async function StudentPage({ params }: { params: Promise<{ id: st
           <Field label="Ijtimoiy toifa" value={s.social} />
           <Field label="Yashash holati" value={s.living ?? "HEMIS'da ko'rsatilmagan"} />
           <Field label="Turar joy" value={s.accommodation ?? "HEMIS'da ko'rsatilmagan"} />
+          <Field label="Hudud (tashrif normasi)" value={zone.effective ? `${zoneName(zone.effective)}${zone.erpCode ? " · ERP belgisi" : " · HEMIS"}` : "Belgilanmagan"} />
         </dl>
+        {canSetZone(ctx) ? (
+          <div className="mt-4 border-t border-line-subtle pt-4">
+            <ZoneForm action={setZoneAction} options={zone.options} studentId={s.id} value={zone.erpCode} />
+          </div>
+        ) : null}
       </section>
 
       <section className="flex flex-col gap-3" aria-labelledby="sec-contract">

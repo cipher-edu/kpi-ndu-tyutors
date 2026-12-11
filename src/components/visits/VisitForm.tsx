@@ -11,6 +11,7 @@ import { gpsProblem, useGpsFix, VisitGeoField } from "./VisitGeo";
 import { VisitFormFiles, type PendingFile } from "./VisitFormFiles";
 import { ensureMapsDocument } from "./YandexMap";
 import { appendCapture, type CaptureGps } from "./photo.client";
+import { HouseholdField } from "./HouseholdField";
 
 /** D-119: server `capturedAt` ni tashrif yaratilishidan 15 daqiqa oldingacha qabul qiladi — klient zaxira bilan 14 daqiqa. */
 const PHOTO_MAX_AGE_MS = 14 * 60_000;
@@ -51,7 +52,7 @@ export type VisitFormEdit = {
 type LivingMode = "" | "confirmed" | "changed";
 
 /** Yashash joyi tekshiruvi (D-94 `living_check`): HEMIS anketasini tasdiqlash yoki farqni qayd etish (talaba jadvali o'zgarmaydi). */
-function LivingFieldset({ options, initial, error, disabled }: { options: LivingOptions; initial: VisitLivingCheck | null; error?: string; disabled: boolean }) {
+export function LivingFieldset({ options, initial, error, disabled, prefix = "", legend = "Yashash joyi tekshiruvi" }: { options: LivingOptions; initial: VisitLivingCheck | null; error?: string; disabled: boolean; prefix?: string; legend?: string }) {
   const [mode, setMode] = useState<LivingMode>(initial ? (initial.confirmed ? "confirmed" : "changed") : "");
   const ch = initial && !initial.confirmed ? initial.changes : undefined;
   const opt = (list: { code: string; name: string }[]) => list.map((o) => ({ value: o.code, label: o.name }));
@@ -61,37 +62,37 @@ function LivingFieldset({ options, initial, error, disabled }: { options: Living
     { v: "changed", label: "O'zgargan" },
   ];
   return (
-    <fieldset className="m-0 flex flex-col gap-3 rounded-lg border border-line p-3" aria-describedby={error ? "visit-living-err" : undefined}>
+    <fieldset className="m-0 flex min-w-0 flex-col gap-3 rounded-lg border border-line p-3" aria-describedby={error ? `${prefix}visit-living-err` : undefined}>
       <legend className="px-1 text-sm font-medium text-fg">
-        Yashash joyi tekshiruvi <span className="text-xs font-normal text-subtle">(ixtiyoriy)</span>
+        {legend} <span className="text-xs font-normal text-subtle">(ixtiyoriy)</span>
       </legend>
-      <div className="flex flex-wrap gap-x-5 gap-y-2" role="radiogroup" aria-label="Yashash joyi tekshiruvi">
+      <div className="flex flex-wrap gap-x-5 gap-y-2" role="radiogroup" aria-label={legend}>
         {radios.map((r) => (
           <label key={r.v || "none"} className="inline-flex min-h-6 items-center gap-2 text-sm text-fg">
-            <input type="radio" name="living" value={r.v} checked={mode === r.v} onChange={() => setMode(r.v)} disabled={disabled} />
+            <input type="radio" name={`${prefix}living`} value={r.v} checked={mode === r.v} onChange={() => setMode(r.v)} disabled={disabled} />
             {r.label}
           </label>
         ))}
       </div>
       {mode === "changed" ? (
         <div className="grid gap-4 sm:grid-cols-2">
-          <FieldRow id="visit-living-status" label="Yashash holati (haqiqiy)" optional>
-            {(p) => <Select {...p} name="livingStatus" options={opt(options.livingStatus)} placeholder="O'zgarmagan" defaultValue={ch?.livingStatus ?? ""} disabled={disabled} />}
+          <FieldRow id={`${prefix}visit-living-status`} label="Yashash holati (haqiqiy)" optional>
+            {(p) => <Select {...p} name={`${prefix}livingStatus`} options={opt(options.livingStatus)} placeholder="O'zgarmagan" defaultValue={ch?.livingStatus ?? ""} disabled={disabled} />}
           </FieldRow>
-          <FieldRow id="visit-living-acc" label="Turar joy turi (haqiqiy)" optional>
-            {(p) => <Select {...p} name="livingAccommodation" options={opt(options.accommodation)} placeholder="O'zgarmagan" defaultValue={ch?.accommodation ?? ""} disabled={disabled} />}
+          <FieldRow id={`${prefix}visit-living-acc`} label="Turar joy turi (haqiqiy)" optional>
+            {(p) => <Select {...p} name={`${prefix}livingAccommodation`} options={opt(options.accommodation)} placeholder="O'zgarmagan" defaultValue={ch?.accommodation ?? ""} disabled={disabled} />}
           </FieldRow>
-          <FieldRow id="visit-living-roommates" label="Xonadoshlar soni" optional>
-            {(p) => <Input {...p} type="number" name="livingRoommates" min={0} max={50} inputMode="numeric" defaultValue={ch?.roommates ?? ""} disabled={disabled} />}
+          <FieldRow id={`${prefix}visit-living-roommates`} label="Xonadoshlar soni" optional>
+            {(p) => <Input {...p} type="number" name={`${prefix}livingRoommates`} min={0} max={50} inputMode="numeric" defaultValue={ch?.roommates ?? ""} disabled={disabled} />}
           </FieldRow>
-          <FieldRow id="visit-living-note" label="Farq izohi" optional hint="Masalan: manzil o'zgargan, ijara shartnomasi yo'q. Ko'pi bilan 300 belgi.">
-            {(p) => <Input {...p} name="livingNote" maxLength={300} defaultValue={ch?.note ?? ""} disabled={disabled} />}
+          <FieldRow id={`${prefix}visit-living-note`} label="Farq izohi" optional hint="Masalan: manzil o'zgargan, ijara shartnomasi yo'q. Ko'pi bilan 300 belgi.">
+            {(p) => <Input {...p} name={`${prefix}livingNote`} maxLength={300} defaultValue={ch?.note ?? ""} disabled={disabled} />}
           </FieldRow>
         </div>
       ) : null}
       <p className="m-0 text-xs text-subtle">Talaba ma&apos;lumoti HEMIS&apos;da o&apos;zgartirilmaydi — farq tashrif yozuvida saqlanadi va tekshiruvda ko&apos;rinadi.</p>
       {error ? (
-        <p id="visit-living-err" className="m-0 text-xs text-danger-fg" role="alert">
+        <p id={`${prefix}visit-living-err`} className="m-0 text-xs text-danger-fg" role="alert">
           {error}
         </p>
       ) : null}
@@ -113,6 +114,8 @@ export function VisitForm({
   photoRequired = false,
   maxBytes = 10 * 1024 * 1024,
   captureToken = null,
+  householdSuggestions = {},
+  householdMax = 10,
 }: {
   action: (prev: VisitFormState, form: FormData) => Promise<VisitFormState>;
   students: VisitFormStudent[];
@@ -131,11 +134,15 @@ export function VisitForm({
   maxBytes?: number;
   /** D-119: sahifa yuklanishida server bergan bir martalik capture token (HMAC, foydalanuvchi + "new"). */
   captureToken?: string | null;
+  /** D-120: asosiy talaba → shu xonadondagi (bir xil manzil/yaqin koordinata) deb taxmin qilingan talabalar. */
+  householdSuggestions?: Record<string, string[]>;
+  householdMax?: number;
 }) {
   const [state, setState] = useState<VisitFormState>(null);
   const [pending, setPending] = useState(false);
   const [requestId, setRequestId] = useState(newRequestId);
   const [kind, setKind] = useState(edit?.kind ?? "");
+  const [primary, setPrimary] = useState(defaultStudentId ?? "");
   const [files, setFiles] = useState<PendingFile[]>([]);
   /** Tashrif yaratildi, lekin ba'zi fayllar yuklanmadi. */
   const [createdId, setCreatedId] = useState<string | null>(null);
@@ -307,7 +314,7 @@ export function VisitForm({
         </div>
       ) : (
         <FieldRow id="visit-student" label="Talaba" required error={f.studentId} hint={`Sizga biriktirilgan ${formatNumber(students.length)} ta talaba`}>
-          {(p) => <Select {...p} name="studentId" options={options} placeholder="Talabani tanlang…" defaultValue={defaultStudentId ?? ""} invalid={!!f.studentId} />}
+          {(p) => <Select {...p} name="studentId" options={options} placeholder="Talabani tanlang…" defaultValue={defaultStudentId ?? ""} onChange={setPrimary} invalid={!!f.studentId} />}
         </FieldRow>
       )}
 
@@ -328,6 +335,8 @@ export function VisitForm({
       </FieldRow>
 
       <LivingFieldset options={living} initial={edit?.livingCheck ?? null} error={f.livingCheck} disabled={pending} />
+
+      {edit ? null : <HouseholdField students={students} primaryId={primary} suggestions={householdSuggestions} living={living} max={householdMax} disabled={locked} error={f.household} />}
 
       {edit ? (
         <div className="flex flex-col gap-1 rounded-lg border border-line p-3">

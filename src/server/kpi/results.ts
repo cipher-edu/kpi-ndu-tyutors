@@ -19,9 +19,12 @@ import { ForbiddenError, NotFoundError } from "../http/errors";
 import { assertUuid, audit, type Actor, type RequestMeta } from "../http/service";
 import { hasPermission, requirePermission, resolveScope, scopeWhere } from "../rbac";
 import { isFeatureEnabled } from "../settings";
-import { centiToPoints, computeKpiBatch, ENGINE_VERSION, toKpiResultDto, type KpiInput, type KpiModelVersionDef, type KpiResult, type KpiResultDto } from "./engine";
-import { buildMetrics } from "./metrics";
+import { centiToPoints, computeKpiBatch, ENGINE_VERSION, toKpiResultDto, type CriterionNorm, type KpiInput, type KpiModelVersionDef, type KpiResult, type KpiResultDto } from "./engine";
+import { applyVisitNormOverrides, buildMetrics } from "./metrics";
+import { getVisitNormSettings } from "../visits/norms";
 import { listCriteria, loadModelDef, loadPolicy, resolveKpiSetup, type KpiPeriodDto } from "./model";
+import { loadPeriodNorms } from "./norms";
+import { applyPeriodNorms, effectiveModelHash } from "./norms-apply";
 import type { KpiFlagView, KpiPanelContext } from "../../components/kpi/types";
 
 /* ═════════════════════ Qayta hisob ═════════════════════ */
@@ -80,12 +83,13 @@ async function buildInputs(period: typeof kpiPeriods.$inferSelect, parts: Partic
       const agg = survey[p.tutorId];
       if (agg) input.survey[c.code] = agg;
     }
-    for (const s of subs) {
-      if (s.tutorId !== p.tutorId) continue;
+    // D-123: e'tiroz (davr ichidagi `dispute` va yakuniydan keyingi `appeal`) qanoatlantirilsa — override; appeal ustun (keyinroq).
+    const mine = subs.filter((s) => s.tutorId === p.tutorId).sort((a, b) => (a.type === "appeal" ? 1 : 0) - (b.type === "appeal" ? 1 : 0));
+    for (const s of mine) {
       const c = cById.get(s.criterionId);
       if (!c) continue;
       const approved = s.status === "approved";
-      if (s.type === "dispute") {
+      if (s.type === "dispute" || s.type === "appeal") {
         if (approved && s.approvedScore !== null) input.overrides![c.code] = { score: Number(s.approvedScore), reviewerId: s.reviewerId ?? "" };
         continue;
       }
@@ -110,7 +114,13 @@ async function buildInputs(period: typeof kpiPeriods.$inferSelect, parts: Partic
   });
 }
 
-async function persist(period: typeof kpiPeriods.$inferSelect, results: { tutorId: string; r: KpiResult }[], model: KpiModelVersionDef, bModel: KpiModelVersionDef | null): Promise<number> {
+async function persist(
+  period: typeof kpiPeriods.$inferSelect,
+  results: { tutorId: string; r: KpiResult; input?: KpiInput }[],
+  model: KpiModelVersionDef,
+  bModel: KpiModelVersionDef | null,
+  opts: { allowFinal?: boolean } = {},
+): Promise<number> {
   let changed = 0;
   const existing = results.length
     ? await db
@@ -120,11 +130,9 @@ async function persist(period: typeof kpiPeriods.$inferSelect, results: { tutorI
     : [];
   const ex = new Map(existing.map((e) => [e.tutorId, e]));
   const final = period.status === "closed" || period.status === "archived";
-  const aCodes = new Set(model.blocks.map((b) => b.code));
-  const bCodes = new Set(bModel?.blocks.map((b) => b.code) ?? []);
-  for (const { tutorId, r } of results) {
+  for (const { tutorId, r, input } of results) {
     const old = ex.get(tutorId);
-    if (old?.status === "final") continue; // yakuniy natija qayta hisobda o'zgarmaydi
+    if (old?.status === "final" && !opts.allowFinal) continue; // yakuniy natija qayta hisobda o'zgarmaydi (faqat e'tiroz qarori — D-123)
     if (old && old.inputHash === r.inputHash && old.modelHash === r.modelHash && old.engineVersion === r.engineVersion) continue;
     const blockScores: Record<string, number> = {};
     for (const b of r.blocks) blockScores[b.code] = centiToPoints(b.points);
@@ -142,10 +150,11 @@ async function persist(period: typeof kpiPeriods.$inferSelect, results: { tutorI
       thresholdsFailed: r.thresholds.filter((t) => !t.passed).map((t) => t.code),
       blockScores,
       result: r as unknown as Record<string, unknown>,
+      ...(input ? { input: input as unknown as Record<string, unknown> } : {}),
       inputHash: r.inputHash,
       modelHash: r.modelHash,
       engineVersion: r.engineVersion,
-      status: final ? "final" : "provisional",
+      status: final || old?.status === "final" ? "final" : "provisional",
       updatedAt: new Date(),
     };
     await db
@@ -156,14 +165,16 @@ async function persist(period: typeof kpiPeriods.$inferSelect, results: { tutorI
       await db.insert(kpiResultDiffs).values({ periodId: period.id, tutorId, oldEngineVersion: old.engineVersion, newEngineVersion: r.engineVersion, oldTotal: Number(old.total), newTotal: row.total });
     }
     await db.delete(kpiScores).where(and(eq(kpiScores.periodId, period.id), eq(kpiScores.tutorId, tutorId)));
-    if (r.criteria.length) {
+    // D-123: ish beruvchi (B) mezonlari ham alohida qatorlar (part = B).
+    const scored = [...r.criteria.map((c) => ({ c, part: "A" as const })), ...(r.bCriteria ?? []).map((c) => ({ c, part: "B" as const }))];
+    if (scored.length) {
       await db.insert(kpiScores).values(
-        r.criteria.map((c) => ({
+        scored.map(({ c, part }) => ({
           periodId: period.id,
           tutorId,
           criterionCode: c.code,
           blockCode: c.blockCode,
-          part: bCodes.has(c.blockCode) && !aCodes.has(c.blockCode) ? "B" : "A",
+          part,
           rawValue: c.rawValue,
           numerator: c.numerator ?? null,
           denominator: c.denominator ?? null,
@@ -179,20 +190,41 @@ async function persist(period: typeof kpiPeriods.$inferSelect, results: { tutorI
   return changed;
 }
 
-/** Davr (yoki uning bir qismi) bo'yicha qayta hisob. Model sozlanmagan → 0. */
-export async function recalcTutors(periodId: string, onlyTutors?: string[]): Promise<{ computed: number; changed: number; frozen: boolean }> {
+/**
+ * Davr (yoki uning bir qismi) bo'yicha qayta hisob. Model sozlanmagan → 0.
+ * D-123: davr normalari (`kpi_period_norms`) modelga qo'shiladi (DB modeli o'zgarmaydi); `appeal` — yakuniy natijani ham yangilaydi
+ * va saqlangan kirish (`kpi_results.input`) ishlatiladi (yopilgan davrda faqat e'tiroz override'i o'zgaradi).
+ */
+export async function recalcTutors(periodId: string, onlyTutors?: string[], opts: { appeal?: boolean } = {}): Promise<{ computed: number; changed: number; frozen: boolean }> {
   const [period] = await db.select().from(kpiPeriods).where(eq(kpiPeriods.id, periodId)).limit(1);
   if (!period || !period.aVersionId) return { computed: 0, changed: 0, frozen: false };
-  const [model, bModel] = await Promise.all([loadModelDef(period.aVersionId), period.bVersionId ? loadModelDef(period.bVersionId) : Promise.resolve(null)]);
-  if (!model || !model.blocks.length) return { computed: 0, changed: 0, frozen: false };
+  const [model0, bModel0] = await Promise.all([loadModelDef(period.aVersionId), period.bVersionId ? loadModelDef(period.bVersionId) : Promise.resolve(null)]);
+  if (!model0 || !model0.blocks.length) return { computed: 0, changed: 0, frozen: false };
+  // D-120: tashrif normasi mezoni — admin to'liq ball chegarasi va izoh (DB modeli o'zgarmaydi).
+  const { fullThresholdPct } = await getVisitNormSettings();
+  const norms = await loadPeriodNorms(period.id);
+  const withNorms = (m: KpiModelVersionDef, n: Map<string, CriterionNorm>) => {
+    const out = applyPeriodNorms(applyVisitNormOverrides(m, fullThresholdPct), n);
+    return n.size ? { ...out, modelHash: effectiveModelHash(m.modelHash, n) } : out;
+  };
+  const model = withNorms(model0, norms.A);
+  const bModel = bModel0 ? withNorms(bModel0, norms.B) : null;
   const policy = await loadPolicy({ ...period, submitDeadline: null, closedAt: null } as unknown as KpiPeriodDto);
   const { list, frozen } = await participantsOf(period.id);
   // competitive mezonlar uchun butun davr kerak — bitta tyutor so'ralsa ham batch hammasi bo'yicha, saqlash faqat so'ralganlarga
-  const inputs = await buildInputs(period, list);
+  let inputs = await buildInputs(period, list);
+  if (opts.appeal) {
+    const stored = await db.select({ tutorId: kpiResults.tutorId, input: kpiResults.input }).from(kpiResults).where(eq(kpiResults.periodId, period.id));
+    const st = new Map(stored.filter((x) => x.input).map((x) => [x.tutorId, x.input as unknown as KpiInput]));
+    inputs = inputs.map((i) => {
+      const old = st.get(i.tutorId);
+      return old ? { ...old, overrides: i.overrides } : i;
+    });
+  }
   const out = computeKpiBatch(inputs, model, policy, { bModel });
-  const tagged = out.map((r, i) => ({ tutorId: inputs[i].tutorId, r }));
+  const tagged = out.map((r, i) => ({ tutorId: inputs[i].tutorId, r, input: inputs[i] }));
   const sel = onlyTutors ? tagged.filter((x) => onlyTutors.includes(x.tutorId)) : tagged;
-  const changed = await persist(period, sel, model, bModel);
+  const changed = await persist(period, sel, model, bModel, { allowFinal: opts.appeal === true });
   return { computed: sel.length, changed, frozen };
 }
 

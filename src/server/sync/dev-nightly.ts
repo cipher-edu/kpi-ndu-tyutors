@@ -41,6 +41,8 @@ export function startDevNightly(): void {
       console.info(JSON.stringify({ level: "info", event: "sync.dev_nightly_start", day }));
       try {
         await runNightly({ trigger: "cron" });
+        // D-121: tungi sinxrondan keyin — bildirishnoma xulosalari va monitoring (sinxron xatosi ogohlantirishi).
+        await import("../notify/runner").then((m) => m.afterNightly()).catch(() => undefined);
       } catch (e) {
         st.lastError = e instanceof Error ? e.name : "error";
       } finally {

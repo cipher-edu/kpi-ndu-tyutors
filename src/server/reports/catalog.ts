@@ -3,7 +3,19 @@
  * PII siyosati: telefon, manzil, pasport, PINFL hech qaysi hisobotda YO'Q (ustunlar ro'yxati shu yerda qat'iy).
  * Jadvallarda ID emas — NOM (D-66); GPA 5 ballik (D-65).
  */
-export const REPORT_TYPES = ["students", "tutors", "faculties", "contract_debtors", "attendance_zones", "academic_debtors"] as const;
+export const REPORT_TYPES = [
+  "students",
+  "tutors",
+  "faculties",
+  "contract_debtors",
+  "attendance_zones",
+  "academic_debtors",
+  // D-122: vazirlik shaklidagi rasmiy hisobotlar (XLSX + chop etish/PDF, imzo joylari bilan)
+  "tutor_quarterly",
+  "kpi_annual",
+  "housing_visits",
+  "unassigned",
+] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
 export const isReportType = (v: unknown): v is ReportType => typeof v === "string" && (REPORT_TYPES as readonly string[]).includes(v);
@@ -12,7 +24,7 @@ export const isReportType = (v: unknown): v is ReportType => typeof v === "strin
 export type ReportColumnKind = "text" | "int" | "num1" | "num2" | "pct" | "money";
 export type ReportColumn = { key: string; header: string; kind: ReportColumnKind; width?: number };
 
-export type ReportFilterKey = "faculty" | "course" | "group" | "tutor" | "period";
+export type ReportFilterKey = "faculty" | "course" | "group" | "tutor" | "period" | "quarter" | "year";
 
 export type ReportDef = {
   type: ReportType;
@@ -26,12 +38,14 @@ export type ReportDef = {
   columns: readonly ReportColumn[];
   /** Fayl nomi asosi (lotin, bo'sh joysiz) */
   fileBase: string;
-  icon: "graduation" | "users" | "layers" | "fileText" | "calendar" | "xCircle";
+  icon: "graduation" | "users" | "layers" | "fileText" | "calendar" | "xCircle" | "star" | "home" | "alert";
+  /** D-122: rasmiy (vazirlik shakli) — sarlavha (universitet, davr, sana), imzo joylari, chop etish sahifasi; tyutorga yopiq. */
+  official?: boolean;
 };
 
 const N: ReportColumn = { key: "n", header: "№", kind: "int", width: 6 };
 
-export const REPORTS: Record<ReportType, ReportDef> = {
+const BASE: Record<Exclude<ReportType, OfficialReportType>, ReportDef> = {
   students: {
     type: "students",
     title: "Talabalar reyestri",
@@ -169,6 +183,114 @@ export const REPORTS: Record<ReportType, ReportDef> = {
     ],
   },
 };
+
+/* ───────── D-122: rasmiy hisobotlar ───────── */
+
+/** 501-son nizom bloklari (KPI modeli bloklari kodlari) — yillik hisobot ustunlari. */
+export const KPI_501_BLOCKS = ["I", "II", "III", "IV", "V", "VI", "VII"] as const;
+
+type OfficialReportType = "tutor_quarterly" | "kpi_annual" | "housing_visits" | "unassigned";
+
+const OFFICIAL: Record<OfficialReportType, ReportDef> = {
+  tutor_quarterly: {
+    type: "tutor_quarterly",
+    title: "Tyutorlar faoliyati choraklik hisoboti",
+    description: "Har tyutor: biriktirilgan talabalar, tashrif normasi va bajarilishi, tashriflar, talabalar davomati, akademik qarzdorlar va choraklik KPI ball.",
+    filters: ["faculty", "quarter"],
+    periodNote: "Chorak tashriflar, tashrif normasi, davomat va KPI natijasiga ta'sir qiladi.",
+    icon: "users",
+    fileBase: "tyutorlar_choraklik_hisoboti",
+    official: true,
+    columns: [
+      N,
+      { key: "tutor", header: "Tyutor (F.I.O.)", kind: "text", width: 34 },
+      { key: "faculty", header: "Fakultet", kind: "text", width: 30 },
+      { key: "groups", header: "Guruhlar", kind: "int", width: 9 },
+      { key: "students", header: "Biriktirilgan talabalar", kind: "int", width: 11 },
+      { key: "normDen", header: "Tashrif normasi (jami)", kind: "int", width: 11 },
+      { key: "normNum", header: "Bajarilgan (hisobga olingan)", kind: "int", width: 12 },
+      { key: "visitPct", header: "Normaning bajarilishi, %", kind: "pct", width: 11 },
+      { key: "visitsApproved", header: "Qabul qilingan tashriflar", kind: "int", width: 11 },
+      { key: "visitsPending", header: "Tasdiq kutayotgan tashriflar", kind: "int", width: 11 },
+      { key: "attendancePct", header: "Talabalar davomati, %", kind: "pct", width: 10 },
+      { key: "academicDebtors", header: "Akademik qarzdor talabalar", kind: "int", width: 11 },
+      { key: "kpi", header: "KPI ball (chorak)", kind: "num2", width: 10 },
+      { key: "category", header: "KPI toifasi", kind: "text", width: 14 },
+    ],
+  },
+  kpi_annual: {
+    type: "kpi_annual",
+    title: "Yillik yakuniy KPI hisoboti (501-son nizom bo'yicha)",
+    description: "O'quv yili bo'yicha har tyutorning choraklik KPI ballari, 501-son nizom bloklari kesimida yillik ball, toifa va o'rin.",
+    filters: ["faculty", "year"],
+    periodNote: "Yillik ball — yillik KPI davri natijasi (bo'lsa), aks holda hisoblangan choraklar o'rtachasi.",
+    icon: "star",
+    fileBase: "yillik_kpi_hisoboti_501",
+    official: true,
+    columns: [
+      N,
+      { key: "tutor", header: "Tyutor (F.I.O.)", kind: "text", width: 34 },
+      { key: "faculty", header: "Fakultet", kind: "text", width: 30 },
+      { key: "q1", header: "1-chorak", kind: "num2", width: 9 },
+      { key: "q2", header: "2-chorak", kind: "num2", width: 9 },
+      { key: "q3", header: "3-chorak", kind: "num2", width: 9 },
+      { key: "q4", header: "4-chorak", kind: "num2", width: 9 },
+      ...KPI_501_BLOCKS.map((b): ReportColumn => ({ key: `b${b}`, header: `${b} blok`, kind: "num1", width: 8 })),
+      { key: "total", header: "Yillik ball", kind: "num2", width: 10 },
+      { key: "category", header: "Toifa", kind: "text", width: 14 },
+      { key: "rank", header: "O'rin", kind: "int", width: 7 },
+      { key: "basis", header: "Asos", kind: "text", width: 26 },
+    ],
+  },
+  housing_visits: {
+    type: "housing_visits",
+    title: "Talabalar turar joyi va tashriflar hisoboti",
+    description: "Fakultet va turar joy turi kesimida: faol talabalar, tyutorga biriktirilganlar, chorakda tashrif qilingan talabalar va tashriflar soni.",
+    filters: ["faculty", "quarter"],
+    periodNote: "Chorak — tashriflar hisoblanadigan oraliq; turar joy turi — HEMIS ma'lumoti (joriy holat).",
+    icon: "home",
+    fileBase: "turar_joy_va_tashriflar",
+    official: true,
+    columns: [
+      N,
+      { key: "faculty", header: "Fakultet", kind: "text", width: 32 },
+      { key: "accommodation", header: "Turar joy turi", kind: "text", width: 24 },
+      { key: "students", header: "Faol talabalar", kind: "int", width: 11 },
+      { key: "linked", header: "Tyutorga biriktirilgan", kind: "int", width: 11 },
+      { key: "visitedStudents", header: "Tashrif qilingan talabalar", kind: "int", width: 12 },
+      { key: "coverage", header: "Qamrov, %", kind: "pct", width: 9 },
+      { key: "visits", header: "Qabul qilingan tashriflar", kind: "int", width: 11 },
+      { key: "offline", header: "Shundan joyida", kind: "int", width: 10 },
+      { key: "pending", header: "Tasdiq kutayotgan", kind: "int", width: 10 },
+    ],
+  },
+  unassigned: {
+    type: "unassigned",
+    title: "Tyutorsiz talabalar",
+    description: "Faol, lekin tyutorga biriktirilmagan talabalar va sababi (guruhga tyutor tayinlanmagan, konflikt, yoyilmagan, guruhsiz).",
+    filters: ["faculty", "course"],
+    icon: "alert",
+    fileBase: "tyutorsiz_talabalar",
+    official: true,
+    columns: [
+      N,
+      { key: "fullName", header: "F.I.O.", kind: "text", width: 34 },
+      { key: "studentIdNumber", header: "Talaba ID (HEMIS)", kind: "text", width: 16 },
+      { key: "faculty", header: "Fakultet", kind: "text", width: 30 },
+      { key: "specialty", header: "Yo'nalish", kind: "text", width: 30 },
+      { key: "group", header: "Guruh", kind: "text", width: 14 },
+      { key: "course", header: "Kurs", kind: "text", width: 9 },
+      { key: "educationForm", header: "Ta'lim shakli", kind: "text", width: 14 },
+      { key: "payment", header: "To'lov shakli", kind: "text", width: 16 },
+      { key: "accommodation", header: "Turar joy", kind: "text", width: 20 },
+      { key: "reason", header: "Sabab", kind: "text", width: 30 },
+    ],
+  },
+};
+
+export const REPORTS: Record<ReportType, ReportDef> = { ...BASE, ...OFFICIAL };
+
+export const isOfficialReport = (t: ReportType): boolean => REPORTS[t].official === true;
 
 /** Taqiqlangan (PII) ustun kalitlari — testlar shu ro'yxat bilan tekshiradi. */
 export const PII_FORBIDDEN_KEYS = ["phone", "address", "passport", "pinfl", "email", "birthDate"] as const;

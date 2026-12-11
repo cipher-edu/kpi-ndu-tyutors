@@ -11,3 +11,9 @@ export {
 } from "./hemis-429";
 export { loadTelegramConfig, sendTelegram, TelegramSendError, TELEGRAM_SECRET_KEY, type TelegramConfig, type FetchLike } from "./telegram";
 export { listNotifications, NotificationsQuery, NOTIFICATION_KINDS, type NotificationDto, type NotificationKind } from "./inbox";
+
+/* D-121: umumiy `notify(userId, type, payload)` (tashriflar/KPI jamoalari chaqiradi), turlar, Telegram bog'lash, monitoring. */
+export { notify, getGlobalTypes, getUserPrefs, setUserPref, type NotifyResult, type NotifyOptions } from "./notify";
+export { NOTIFY_TYPES, NOTIFY_TYPE_META, isNotifyType, typesForRoles, renderNotification, type NotifyType } from "./types";
+export { markNotificationsRead } from "./inbox";
+export { record5xx, recordUploadError } from "./counters";

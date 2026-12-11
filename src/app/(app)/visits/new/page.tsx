@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePageUser } from "@/server/auth";
-import { assignableStudents, CAPTURE_SCOPE_NEW, issueCaptureToken, livingOptions, visitPhotoRequired, VISIT_TEXT_MAX } from "@/server/visits";
+import { assignableStudents, CAPTURE_SCOPE_NEW, HOUSEHOLD_MAX, householdSuggestions, issueCaptureToken, livingOptions, visitPhotoRequired, VISIT_TEXT_MAX } from "@/server/visits";
 import { yandexMapsKey } from "@/server/settings";
 import { cspNonce } from "@/server/security/nonce";
 import { uploadMaxBytes } from "@/server/kpi/files";
@@ -38,7 +38,14 @@ export default async function NewVisitPage({ searchParams }: { searchParams: Pro
       </div>
     );
   }
-  const [students, living, mapsKey, photoRequired, nonce] = await Promise.all([assignableStudents(ctx), livingOptions(), yandexMapsKey(), visitPhotoRequired(), cspNonce()]);
+  const [students, living, mapsKey, photoRequired, nonce, suggestions] = await Promise.all([
+    assignableStudents(ctx),
+    livingOptions(),
+    yandexMapsKey(),
+    visitPhotoRequired(),
+    cspNonce(),
+    householdSuggestions(ctx).catch(() => ({})),
+  ]);
   if (!students.length) {
     return (
       <div className="flex flex-col gap-6">
@@ -68,6 +75,8 @@ export default async function NewVisitPage({ searchParams }: { searchParams: Pro
         photoRequired={photoRequired}
         maxBytes={uploadMaxBytes()}
         captureToken={issueCaptureToken(ctx.userId, CAPTURE_SCOPE_NEW, now)}
+        householdSuggestions={suggestions}
+        householdMax={HOUSEHOLD_MAX}
       />
     </div>
   );

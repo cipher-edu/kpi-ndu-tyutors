@@ -15,7 +15,24 @@ type Crit = { code: string; name: string; kind: string; maxScore: number; config
 
 const DECISION: Record<string, string> = { approve: "Tasdiqladi", reject: "Rad etdi", return: "Qaytardi", precheck_note: "Dekan izohi" };
 
-export function ReviewForm({ submission: s, criterion, access, mine, closed, action }: { submission: SubmissionDto; criterion: Crit; access: "full" | "precheck"; mine: boolean; closed: boolean; action: Act }) {
+export function ReviewForm({
+  submission: s,
+  criterion,
+  access,
+  mine,
+  closed,
+  action,
+  norm = null,
+}: {
+  submission: SubmissionDto;
+  criterion: Crit;
+  access: "full" | "precheck";
+  mine: boolean;
+  closed: boolean;
+  action: Act;
+  /** D-123: chorak bajarish normasi ("kerak N · tyutor ko'rsatkichi M") va tavsiya ball. */
+  norm?: { target: string; actual: number | null; unit: "count" | "pct"; rule: string; note: string | null; suggest: number | null } | null;
+}) {
   const router = useRouter();
   const [state, run, pending] = useActionState(action, null);
   const [comment, setComment] = useState("");
@@ -142,6 +159,24 @@ export function ReviewForm({ submission: s, criterion, access, mine, closed, act
       {canDecide ? (
         <form action={run} className="flex flex-col gap-3 rounded-card border border-line p-4">
           {hidden()}
+          {norm && !isDispute ? (
+            <div className="rounded-md border border-info-line bg-info-soft px-3 py-2 text-sm text-fg" data-testid="review-norm">
+              Norma: kerak <b className="te-num">{norm.target}</b> · tyutor ko&apos;rsatkichi{" "}
+              <b className="te-num">{norm.actual === null ? "ko'rsatilmagan" : `${formatNumber(norm.actual)}${norm.unit === "pct" ? "%" : ""}`}</b>
+              <span className="block text-xs text-muted">{norm.rule}{norm.note ? ` · ${norm.note}` : ""}</span>
+              {norm.suggest !== null ? (
+                <span className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                  Tavsiya ball: <b className="te-num">{formatNumber(norm.suggest)}</b>
+                  {needScore && canDecide ? (
+                    <button type="button" className="text-link hover:underline" onClick={() => setScore(String(norm.suggest))}>
+                      Qo&apos;llash
+                    </button>
+                  ) : null}
+                  <span className="text-muted">(yakuniy ballni komissiya qo&apos;yadi)</span>
+                </span>
+              ) : null}
+            </div>
+          ) : null}
           {needScore ? (
             <label className="flex flex-col gap-1 text-sm text-fg">
               {isDispute ? "Yangi ball (override)" : "Ball"} (0 – {formatNumber(criterion.maxScore)}, qadam {step})*

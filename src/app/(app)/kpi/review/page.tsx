@@ -239,6 +239,7 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
               mine={detail.mine}
               closed={detail.periodStatus === "closed" || detail.periodStatus === "archived"}
               action={reviewTransitionAction}
+              norm={detail.norm}
             />
           ) : (
             <EmptyState variant="error" title="Sahifa topilmadi yoki sizda ko'rish huquqi yo'q." />

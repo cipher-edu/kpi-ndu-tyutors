@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { getRequestInfo, requireUser } from "@/server/auth";
 import { coerceAppError } from "@/server/http/errors";
 import { createVisit, CreateVisitInput } from "@/server/visits";
-import { fieldErrors, formLivingCheck, formNum, formStr, formVisitedAt } from "@/components/visits/formData.server";
+import { fieldErrors, formHousehold, formLivingCheck, formNum, formStr, formVisitedAt } from "@/components/visits/formData.server";
 
 export type VisitFormState = { ok: boolean; message: string; fields?: Record<string, string>; id?: string; at: number } | null;
 
@@ -32,11 +32,14 @@ export async function createVisitAction(_prev: VisitFormState, form: FormData): 
       note: formStr(form.get("note")),
       clientRequestId: UUID.test(rid) ? rid : undefined,
       livingCheck: formLivingCheck(form),
+      // D-120: xonadon tashrifi — boshqa talabalar (har biriga alohida qator, umumiy household_id).
+      household: formHousehold(form),
     });
     if (!parsed.success) return { ok: false, message: "Formani tekshiring", fields: fieldErrors(parsed.error.issues), at: Date.now() };
     const v = await createVisit(actor, parsed.data, await getRequestInfo());
     revalidatePath("/visits");
-    return { ok: true, message: `Tashrif saqlandi: ${v.studentName}`, id: v.id, at: Date.now() };
+    const n = parsed.data.household?.length ?? 0;
+    return { ok: true, message: n ? `Xonadon tashrifi saqlandi: ${v.studentName} va yana ${n} talaba` : `Tashrif saqlandi: ${v.studentName}`, id: v.id, at: Date.now() };
   } catch (e) {
     const a = coerceAppError(e);
     if (a) return { ok: false, message: a.message, fields: a.fields, at: Date.now() };

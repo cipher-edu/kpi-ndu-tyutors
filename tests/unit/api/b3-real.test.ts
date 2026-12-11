@@ -347,7 +347,7 @@ describe("sinxron holati va bildirishnomalar", () => {
   it("bildirishnomalar: real hodisalar (rol, sinxron xatosi), rolga qarab", async () => {
     const a = await listNotifications(actors.admin as never);
     expect(a.items.some((n) => n.kind === "sync_error" && n.title.includes("Talabalar") && n.body?.includes("RATE_LIMITED"))).toBe(true);
-    expect(a.readTracking).toBe(false);
+    expect(a.readTracking).toBe(true); // D-121: notification_reads
     const d = await listNotifications(actors.dean as never);
     expect(d.items.some((n) => n.kind === "sync_error")).toBe(false);
     expect(d.items.some((n) => n.kind === "role")).toBe(true);
@@ -355,7 +355,7 @@ describe("sinxron holati va bildirishnomalar", () => {
     const res = await notificationsRoute.GET(get("/api/v1/notifications?kind=role"), ctx());
     const body = await res.json();
     expect(body.data.every((n: { kind: string }) => n.kind === "role")).toBe(true);
-    expect(body.meta).toMatchObject({ readTracking: false });
+    expect(body.meta).toMatchObject({ readTracking: true });
     expect((await notificationsRoute.GET(get("/api/v1/notifications?kind=xyz"), ctx())).status).toBe(400);
   });
 });

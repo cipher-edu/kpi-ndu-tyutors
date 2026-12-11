@@ -94,6 +94,31 @@ export type CriterionConfigByKind = {
   competitive: CompetitiveConfig;
 };
 
+/**
+ * D-123: davr (chorak) bajarish normasi — `kpi_period_norms.norm`. Nashr qilingan modelni o'zgartirmaydi; loader davr
+ * normasini mezonga `norm` sifatida qo'shadi. Max ball normada yo'q (nizom bo'yicha qat'iy).
+ *  - `proportional`: ball = max · min(1, qiymat / target) (normaga yetsa to'liq);
+ *  - `steps`: pog'onali — qiymat ≥ `min` bo'lgan eng yuqori pog'ona bali (≤ max), hech biri → 0;
+ *  - `boolean`: qiymat ≥ target → max, aks holda 0 (ha/yo'q);
+ *  - `per_unit`: min(cap, qiymat · perUnit) (quantity_capped; cap ≤ max).
+ * Qo'llanadi: auto_metric (metrika qiymati), quantity_capped (tasdiqlangan miqdor), range (qiymat). manual_scale/boolean —
+ * dvigatel ballini o'zgartirmaydi (komissiyaga ko'rsatiladi, tavsiya ball), survey/competitive — qo'llanmaydi.
+ */
+export type CriterionNorm = {
+  /** Kerakli ko'rsatkich (son yoki %). `null` — faqat qoida (per_unit). */
+  target: number | null;
+  unit: "count" | "pct";
+  /** Birlik nomi (masalan "tadbir"). */
+  unitLabel?: string;
+  rule: "proportional" | "steps" | "boolean" | "per_unit";
+  steps?: Array<{ min: number; points: number }>;
+  perUnit?: number;
+  cap?: number;
+  /** manual_scale: komissiya oynasida tavsiya ball ko'rsatilsinmi. */
+  suggest?: boolean;
+  note?: string;
+};
+
 type CriterionBase = {
   /** Versiya ichida unikal (masalan `1.1`, `V.c`). */
   code: string;
@@ -109,6 +134,8 @@ type CriterionBase = {
   /** "Hisob:" shabloni (§7.9): `{value},{num},{den},{pct},{points},{max},{threshold},{range}`. */
   explain?: I18nText;
   sortOrder: number;
+  /** D-123: davr normasi (bo'lsa config o'rniga ishlatiladi). */
+  norm?: CriterionNorm;
 };
 
 export type CriterionDef = {
@@ -190,6 +217,10 @@ export type KpiModelVersionDef = {
   loadNorm: { min: number; max: number };
   /** `kpi_model_versions.model_hash` (nashrda hisoblanadi). */
   modelHash?: string;
+  /**
+   * Faqat B (ish beruvchi): `sum` — D-123, B = Σ blok bali (jami aniq 100); `weighted` (standart, eski) — B = 100·Σ(w·s)/Σw.
+   */
+  bScoring?: "sum" | "weighted";
 };
 
 /* ═════════════════════════ Siyosat ═════════════════════════ */
@@ -231,7 +262,7 @@ export type KpiInput = {
   /** Avtomatik metrikalar: `metric_defs.key` → qiymat (`null` = ma'lumot yo'q). */
   metrics: Record<string, number | null>;
   /** Izoh uchun surat/maxraj (masalan qamrov 111/132). */
-  metricDetails?: Record<string, { num?: number; den?: number }>;
+  metricDetails?: Record<string, { num?: number; den?: number; note?: string }>;
   /** Tasdiqlangan qo'lda ballar (manual_scale): mezon kodi → ball. */
   manual: Record<string, { score: number; reviewerId: string; decidedAt?: string } | undefined>;
   /** Tasdiqlangan dalillar: mezon kodi → holat (boolean/quantity_capped/range). */
@@ -277,6 +308,8 @@ export type CriterionResult = {
   evaluatorRole: EvaluatorRole | null;
   /** "Hisob: …" (policy.locale tilida). */
   explanation: string;
+  /** D-123: davr normasi bo'lsa — "kerak X · bajarildi Y". */
+  norm?: { target: number | null; unit: "count" | "pct"; unitLabel?: string; rule: CriterionNorm["rule"]; actual: number | null };
 };
 
 export type BlockResult = {
@@ -338,6 +371,9 @@ export type KpiResult = {
   /** B-model yo'q → `null`. */
   B: Centi | null;
   bModelVersionId: string | null;
+  /** D-123: ish beruvchi (B) mezonlari va bloklari natijasi (B-model bo'lsa). */
+  bCriteria?: CriterionResult[];
+  bBlocks?: BlockResult[];
   weights: { wA: number; wB: number };
   /** round2(A·wA + B·wB); B yo'q → A. */
   total: Centi;
@@ -351,9 +387,11 @@ export type BlockResultDto = Omit<BlockResult, "max" | "points"> & { max: number
 export type ModifierResultDto = Omit<ModifierResult, "before" | "after"> & { before: number; after: number };
 
 /** `GET /api/v1/kpi/results/:tutorId` javobi (F3 "Tyutor KPI tahlili" paneli). */
-export type KpiResultDto = Omit<KpiResult, "criteria" | "blocks" | "modifiers" | "rawA" | "A" | "overflow" | "B" | "total"> & {
+export type KpiResultDto = Omit<KpiResult, "criteria" | "blocks" | "modifiers" | "rawA" | "A" | "overflow" | "B" | "total" | "bCriteria" | "bBlocks"> & {
   criteria: CriterionResultDto[];
   blocks: BlockResultDto[];
+  bCriteria?: CriterionResultDto[];
+  bBlocks?: BlockResultDto[];
   modifiers: ModifierResultDto[];
   rawA: number;
   A: number;

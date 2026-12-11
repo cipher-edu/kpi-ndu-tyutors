@@ -71,6 +71,34 @@
       "when": 1796975245798,
       "tag": "0009_d119_visit_live_camera",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796984854041,
+      "tag": "0010_d120_visit_norms_review",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796985299360,
+      "tag": "0011_d121_notify",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796985899360,
+      "tag": "0012_d121_drop_2fa",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796986458776,
+      "tag": "0013_d123_kpi_norms_employer_appeals",
+      "breakpoints": true
     }
   ]
 }

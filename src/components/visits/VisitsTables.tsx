@@ -8,6 +8,9 @@ import { useUrlUpdate } from "@/components/tutors/UrlControls";
 import { Meter } from "@/components/dashboard/charts";
 import { zoneOf, ZONE_DEFAULTS } from "@/components/ui/zone";
 import { KIND_LABEL } from "./StudentVisits";
+import { REVIEW_FLAG_LABEL, REVIEW_STATUS_LABEL, REVIEW_STATUS_TONE } from "./labels";
+import { BULK_FORM_ID, SelectAllBox } from "./ReviewControls";
+import { useVisitModal } from "./VisitModalShell";
 
 /*
  * Tashriflar jadvallari (people-visits). Ma'lumot — B3 DTO'lari (`VisitDto`, `VisitsByTutorRow`), real ERP `visits`.
@@ -124,6 +127,7 @@ export function VisitsTable({
   showTutor = true,
   caption = "Barcha tashriflar",
   canCreate = false,
+  selectable = false,
 }: {
   rows: VisitDto[];
   sort: string | null;
@@ -132,21 +136,62 @@ export function VisitsTable({
   caption?: string;
   /** Tyutor (`visits.create`): bo'sh holatda "Tashrif qo'shish" amali. */
   canCreate?: boolean;
+  /** D-120: ommaviy qabul uchun belgilash ustuni (`form="visits-bulk"`). */
+  selectable?: boolean;
 }) {
   const { update } = useUrlUpdate();
+  // D-124: qator / sana / "Batafsil" → tashrif modali (`?visit=<id>`), sahifadan chiqmasdan.
+  const modal = useVisitModal();
+  const stop = (e: React.MouseEvent) => e.stopPropagation();
+  const openLink = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    modal.mark();
+  };
   const pushColumn: Column<VisitDto> = {
     id: "push",
     header: "HEMIS'ga yuborish",
     cell: (v) =>
       v.hemisPushStatus ? <StatusPill label={PUSH_LABEL[v.hemisPushStatus] ?? v.hemisPushStatus} tone={v.hemisPushStatus === "sent" ? "success" : v.hemisPushStatus === "failed" ? "danger" : "neutral"} size="sm" /> : "—",
   };
+  const selectColumn: Column<VisitDto> = {
+    id: "select",
+    header: <SelectAllBox label="Hammasini belgilash" />,
+    cell: (v) =>
+      v.review.status === "approved" && v.review.human ? null : (
+        <input type="checkbox" name="ids" value={v.id} form={BULK_FORM_ID} aria-label={`Belgilash: ${v.studentName}`} onClick={(e) => e.stopPropagation()} />
+      ),
+  };
+  const reviewColumn: Column<VisitDto> = {
+    id: "review",
+    header: "Holat",
+    minWidth: 150,
+    cell: (v) => (
+      <span className="flex flex-col items-start gap-0.5">
+        <StatusPill label={REVIEW_STATUS_LABEL[v.review.status] ?? v.review.status} tone={REVIEW_STATUS_TONE[v.review.status] ?? "neutral"} size="sm" />
+        {v.review.status === "approved" && v.review.auto ? <span className="text-2xs text-subtle">avto-qabul</span> : null}
+        {v.review.status === "rejected" && v.review.note ? (
+          <span className="max-w-56 truncate text-2xs text-danger-fg" title={v.review.note}>
+            {v.review.note}
+          </span>
+        ) : null}
+        {v.review.status === "pending" && v.review.flags.length ? (
+          <span className="max-w-56 truncate text-2xs text-muted" title={v.review.flags.map((f) => REVIEW_FLAG_LABEL[f] ?? f).join("; ")}>
+            {REVIEW_FLAG_LABEL[v.review.flags[0]] ?? v.review.flags[0]}
+            {v.review.flags.length > 1 ? ` +${v.review.flags.length - 1}` : ""}
+          </span>
+        ) : null}
+        {v.householdSize > 1 ? <span className="text-2xs text-muted">{`Xonadon: ${v.householdSize} talaba`}</span> : null}
+      </span>
+    ),
+  };
   const columns: Column<VisitDto>[] = [
+    ...(selectable ? [selectColumn] : []),
     {
       id: "visitedAt",
       header: "Sana, vaqt",
       sortable: true,
       cell: (v) => (
-        <Link href={`/visits/${v.id}`} className="te-num whitespace-nowrap text-fg hover:underline" aria-label={`Tashrif tafsiloti: ${v.studentName}, ${formatDateTime(v.visitedAt)}`}>
+        <Link href={modal.hrefFor(v.id)} scroll={false} onClick={openLink} className="te-num whitespace-nowrap text-fg hover:underline" aria-label={`Tashrif tafsiloti: ${v.studentName}, ${formatDateTime(v.visitedAt)}`}>
           {formatDateTime(v.visitedAt)}
         </Link>
       ),
@@ -158,11 +203,12 @@ export function VisitsTable({
       sortable: true,
       minWidth: 200,
       cell: (v) => (
-        <Link href={`/students/${v.studentId}`} className="font-medium text-fg hover:underline">
+        <Link href={`/students/${v.studentId}`} onClick={stop} className="font-medium text-fg hover:underline">
           {v.studentName}
         </Link>
       ),
     },
+    reviewColumn,
     { id: "kind", header: "Turi", cell: (v) => KIND_LABEL[v.kind] ?? v.kind },
     { id: "result", header: "Natija / izoh", truncate: true, minWidth: 200, cell: (v) => [v.result, v.note].filter(Boolean).join(" · ") || "—" },
     {
@@ -200,15 +246,15 @@ export function VisitsTable({
           {/* Tafsilot — sana katagidagi havola. Tahrir/o'chirish — faqat muallif, 24 soat ichida (`canEdit` serverda hisoblanadi). */}
           {v.canEdit ? (
             <>
-              <Link href={`/visits/${v.id}/edit`} className="rounded px-1.5 py-1 text-sm text-link hover:underline" aria-label={`Tahrirlash: ${v.studentName}`}>
+              <Link href={`/visits/${v.id}/edit`} onClick={stop} className="rounded px-1.5 py-1 text-sm text-link hover:underline" aria-label={`Tahrirlash: ${v.studentName}`}>
                 Tahrirlash
               </Link>
-              <Link href={`/visits/${v.id}/edit#delete`} className="rounded px-1.5 py-1 text-sm text-danger-fg hover:underline" aria-label={`O'chirish: ${v.studentName}`}>
+              <Link href={`/visits/${v.id}/edit#delete`} onClick={stop} className="rounded px-1.5 py-1 text-sm text-danger-fg hover:underline" aria-label={`O'chirish: ${v.studentName}`}>
                 O&apos;chirish
               </Link>
             </>
           ) : (
-            <Link href={`/visits/${v.id}`} className="rounded px-1.5 py-1 text-sm text-link hover:underline">
+            <Link href={modal.hrefFor(v.id)} scroll={false} onClick={openLink} className="rounded px-1.5 py-1 text-sm text-link hover:underline">
               Batafsil
             </Link>
           )}
@@ -224,6 +270,7 @@ export function VisitsTable({
       getRowId={(v) => v.id}
       sort={toSortState(sort)}
       onSortChange={(s) => update({ sort: sortParam(s) })}
+      onRowClick={(v) => modal.open(v.id)}
       stickyHeader
       empty={
         filtered ? (

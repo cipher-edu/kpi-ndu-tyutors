@@ -51,6 +51,8 @@ export default async function RatingPage({ searchParams }: { searchParams: Promi
   }
 
   const { period, rows, scope, stats, n } = data;
+  // D-123: "Umumiy" — faqat davrga og'irliklar to'plami (ichki buyruq) biriktirilgan bo'lsa; aks holda Nizom va Ish beruvchi alohida.
+  const hasTotal = !!period.weightSetId;
   const keep = { periodId: period.id, scope: scope === "total" ? undefined : scope, faculty: faculty ?? undefined, q: q ?? undefined };
   const staff = hasPermission(ctx, "kpi.read") && !ctx.grants.every((g) => g.role === "tutor");
   const totalDist = data.distribution.reduce((a, d) => a + d.count, 0);
@@ -88,13 +90,9 @@ export default async function RatingPage({ searchParams }: { searchParams: Promi
     },
     { id: "fac", header: "Fakultet", minWidth: 180, cell: (r) => r.facultyName ?? <span className="text-subtle">—</span> },
     { id: "st", header: "Talabalar", align: "end", cell: (r) => <span className="te-num">{r.studentCount ?? "—"}</span> },
-    { id: "a", header: "A", align: "end", cell: (r) => <span className={cn("te-num", scope === "A" && "font-semibold")}>{formatScore(r.A)}</span> },
-    ...(data.hasB
-      ? [
-          { id: "b", header: "B", align: "end", cell: (r: Row) => <span className={cn("te-num", scope === "B" && "font-semibold")}>{formatScore(r.B)}</span> } as Column<Row>,
-          { id: "t", header: "Jami", align: "end", cell: (r: Row) => <span className={cn("te-num", scope === "total" && "font-semibold")}>{formatScore(r.total)}</span> } as Column<Row>,
-        ]
-      : []),
+    { id: "a", header: "Nizom (100)", align: "end", cell: (r) => <span className={cn("te-num", scope !== "B" && "font-semibold")}>{formatScore(r.A)}</span> },
+    ...(data.hasB ? [{ id: "b", header: "Ish beruvchi (100)", align: "end", cell: (r: Row) => <span className={cn("te-num", scope === "B" && "font-semibold")}>{r.B === null ? "—" : formatScore(r.B)}</span> } as Column<Row>] : []),
+    ...(data.hasB && hasTotal ? [{ id: "t", header: "Umumiy", align: "end", cell: (r: Row) => <span className={cn("te-num", scope === "total" && "font-semibold")}>{formatScore(r.total)}</span> } as Column<Row>] : []),
     { id: "cat", header: "Toifa", cell: (r) => <CategoryBadge code={r.categoryCode} label={r.categoryLabel} forced={r.categoryForced} /> },
   ];
 
@@ -120,12 +118,12 @@ export default async function RatingPage({ searchParams }: { searchParams: Promi
         tabs={
           <LinkTabs
             aria-label="Reyting turi"
-            value={scope}
+            value={scope === "total" && !(data.hasB && hasTotal) ? "A" : scope}
             variant="pill"
             items={[
-              { id: "total", label: "Jami", href: href("/kpi/rating", { ...keep, scope: undefined }) },
-              { id: "A", label: "A-blok", href: href("/kpi/rating", { ...keep, scope: "A" }) },
-              ...(data.hasB ? [{ id: "B", label: "B-blok", href: href("/kpi/rating", { ...keep, scope: "B" }) }] : []),
+              { id: "A", label: "Nizom (100)", href: href("/kpi/rating", { ...keep, scope: "A" }) },
+              ...(data.hasB ? [{ id: "B", label: "Ish beruvchi (100)", href: href("/kpi/rating", { ...keep, scope: "B" }) }] : []),
+              ...(data.hasB && hasTotal ? [{ id: "total", label: "Umumiy", href: href("/kpi/rating", { ...keep, scope: undefined }) }] : []),
             ]}
           />
         }
@@ -139,7 +137,7 @@ export default async function RatingPage({ searchParams }: { searchParams: Promi
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <StatCard
-              label={`O'rtacha (${scope === "total" ? "Jami" : scope})`}
+              label={`O'rtacha (${scope === "B" ? "Ish beruvchi" : scope === "A" || !hasTotal ? "Nizom" : "Umumiy"})`}
               value={stats ? formatScore(stats.mean) : "—"}
               unit={stats ? undefined : `n = ${n} < ${RATING_MIN_FOR_STATS}`}
               icon="barChart"
@@ -249,9 +247,9 @@ async function HistoryView({ ctx, snapshotId }: { ctx: Parameters<typeof ratingH
     { id: "rank", header: "O'rin", align: "end", cell: (r) => <span className="te-num font-semibold">{r.rankLabel}</span> },
     { id: "t", header: "Tyutor", sticky: "start", minWidth: 240, cell: (r) => <span className={cn("font-medium", r.tutorId === h.myTutorId ? "text-primary" : "text-fg")}>{r.fullName}</span> },
     { id: "f", header: "Fakultet", minWidth: 180, cell: (r) => r.facultyName ?? <span className="text-subtle">—</span> },
-    { id: "a", header: "A", align: "end", cell: (r) => <span className="te-num">{formatScore(r.A)}</span> },
-    { id: "b", header: "B", align: "end", cell: (r) => <span className="te-num">{formatScore(r.B)}</span> },
-    { id: "j", header: "Jami", align: "end", cell: (r) => <span className="te-num font-semibold">{formatScore(r.total)}</span> },
+    { id: "a", header: "Nizom (100)", align: "end", cell: (r) => <span className="te-num">{formatScore(r.A)}</span> },
+    { id: "b", header: "Ish beruvchi (100)", align: "end", cell: (r) => <span className="te-num">{r.B === null ? "—" : formatScore(r.B)}</span> },
+    { id: "j", header: "Umumiy", align: "end", cell: (r) => <span className="te-num font-semibold">{formatScore(r.total)}</span> },
     { id: "c", header: "Toifa", cell: (r) => <CategoryBadge code={r.categoryCode} label={r.categoryLabel} forced={r.categoryForced} /> },
   ];
   return (

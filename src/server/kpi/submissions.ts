@@ -17,7 +17,7 @@ import { z } from "zod";
 import { db } from "../../db/client";
 import { appSettings } from "../../db/schema/settings";
 import { files, kpiEvidenceItems, kpiReviews, kpiSubmissionEvents, kpiSubmissions, type KpiSubmissionStatus } from "../../db/schema/kpi-evidence";
-import { kpiParticipants, kpiPeriods } from "../../db/schema/kpi";
+import { kpiModelVersions, kpiParticipants, kpiPeriods } from "../../db/schema/kpi";
 import { departments } from "../../db/schema/org";
 import { employees, tutors } from "../../db/schema/people";
 import { users } from "../../db/schema/auth";
@@ -29,6 +29,9 @@ import { hasPermission, requirePermission, type Role } from "../rbac";
 import { isFeatureEnabled } from "../settings";
 import { listCriteria, loadModelDef, resolveKpiSetup, type CriterionRow, type KpiPeriodDto } from "./model";
 import { addWorkingDays, parseCalendar, slaLabel, slaState, type SlaState, type WorkCalendar } from "./sla";
+import type { CriterionNorm } from "./engine";
+import { loadPeriodNorms } from "./norms";
+import { appealAccess, appealWindow, getAppealSettings, type AppealSettings, type AppealWindow } from "./appeals";
 
 export type SubmissionAction = "submit" | "withdraw" | "resubmit" | "take" | "release" | "approve" | "return" | "reject" | "precheck_note";
 
@@ -200,7 +203,7 @@ async function loadReviews(ids: string[]): Promise<Map<string, ReviewDto[]>> {
   return out;
 }
 
-async function toDtos(rows: (typeof kpiSubmissions.$inferSelect)[]): Promise<SubmissionDto[]> {
+export async function toDtos(rows: (typeof kpiSubmissions.$inferSelect)[]): Promise<SubmissionDto[]> {
   const ids = rows.map((r) => r.id);
   const reviewerIds = [...new Set(rows.map((r) => r.reviewerId).filter((x): x is string => !!x))];
   const [items, reviews, reviewers] = await Promise.all([
@@ -238,7 +241,15 @@ async function toDtos(rows: (typeof kpiSubmissions.$inferSelect)[]): Promise<Sub
 
 /* ═════════════════════ Tyutor: Mening KPI ═════════════════════ */
 
-export type MyCriterionDto = CriterionRow & { submission: SubmissionDto | null; dispute: SubmissionDto | null; needsEvidence: boolean };
+export type MyCriterionDto = CriterionRow & {
+  submission: SubmissionDto | null;
+  dispute: SubmissionDto | null;
+  /** D-123: yakuniy natijadan keyingi e'tiroz. */
+  appeal: SubmissionDto | null;
+  needsEvidence: boolean;
+  /** D-123: shu chorak bajarish normasi (bo'lmasa — model qoidasi). */
+  norm: CriterionNorm | null;
+};
 
 export type MyKpiDto =
   | { state: "not_tutor" }
@@ -253,6 +264,9 @@ export type MyKpiDto =
       criteria: MyCriterionDto[];
       counts: { total: number; evidence: number; done: number; returned: number; drafts: number; submitted: number };
       modelCodes: { a: string | null; b: string | null };
+      /** D-123: e'tiroz oynasi (yakuniy natija e'lon qilingandan keyin N kun). */
+      appealWindow: AppealWindow;
+      appealSettings: AppealSettings;
     };
 
 /** Mezon dalil talab qiladimi (tyutor to'ldiradi): avtomatik/so'rovnoma/raqobat — yo'q (faqat e'tiroz, keyingi bosqich). */
@@ -267,7 +281,7 @@ export async function getMyKpi(actor: Actor, periodId?: string | null): Promise<
   const setup = await resolveKpiSetup(periodId);
   if (!setup.ok) return { state: "not_configured", reason: setup.reason, message: setup.message, periods: setup.periods, period: setup.period };
   const { period, periods } = setup;
-  const [crit, subs, part, uploadEnabled, a, b] = await Promise.all([
+  const [crit, subs, part, uploadEnabled, a, b, norms, appealSettings, prow] = await Promise.all([
     listCriteria({ a: period.aVersionId, b: period.bVersionId }),
     db
       .select()
@@ -281,12 +295,23 @@ export async function getMyKpi(actor: Actor, periodId?: string | null): Promise<
     isFeatureEnabled("kpi.tutor_upload"),
     period.aVersionId ? loadModelDef(period.aVersionId) : Promise.resolve(null),
     period.bVersionId ? loadModelDef(period.bVersionId) : Promise.resolve(null),
+    loadPeriodNorms(period.id),
+    getAppealSettings(),
+    db.select({ status: kpiPeriods.status, closedAt: kpiPeriods.closedAt }).from(kpiPeriods).where(eq(kpiPeriods.id, period.id)).limit(1),
   ]);
   const dtos = await toDtos(subs);
   const byCrit = new Map(dtos.filter((d) => d.type === "evidence").map((d) => [d.criterionId, d]));
   const dispByCrit = new Map(dtos.filter((d) => d.type === "dispute").map((d) => [d.criterionId, d]));
+  const appealByCrit = new Map(dtos.filter((d) => d.type === "appeal").map((d) => [d.criterionId, d]));
   const visible = crit.filter((c) => c.visibleToTutor);
-  const criteria: MyCriterionDto[] = visible.map((c) => ({ ...c, submission: byCrit.get(c.id) ?? null, dispute: dispByCrit.get(c.id) ?? null, needsEvidence: criterionNeedsEvidence(c.kind, c.evidenceRequired) }));
+  const criteria: MyCriterionDto[] = visible.map((c) => ({
+    ...c,
+    submission: byCrit.get(c.id) ?? null,
+    dispute: dispByCrit.get(c.id) ?? null,
+    appeal: appealByCrit.get(c.id) ?? null,
+    needsEvidence: criterionNeedsEvidence(c.kind, c.evidenceRequired),
+    norm: (c.part === "B" ? norms.B : norms.A).get(c.code) ?? null,
+  }));
   const ev = criteria.filter((c) => c.needsEvidence);
   const st = (s: KpiSubmissionStatus) => ev.filter((c) => c.submission?.status === s).length;
   return {
@@ -306,6 +331,8 @@ export async function getMyKpi(actor: Actor, periodId?: string | null): Promise<
       submitted: st("submitted") + st("in_review"),
     },
     modelCodes: { a: a?.modelCode ?? null, b: b?.modelCode ?? null },
+    appealWindow: appealWindow(prow[0] ?? { status: period.status, closedAt: period.closedAt }, appealSettings),
+    appealSettings,
   };
 }
 
@@ -433,7 +460,7 @@ async function loadSubCtx(id: string): Promise<SubCtx> {
 /** Ko'rish: o'z dalili (tyutor) yoki baholovchi huquqi; aks holda 404. */
 export async function getSubmission(actor: Actor, id: string): Promise<SubmissionDto> {
   const ctx = await loadSubCtx(id);
-  if (!(actor.tutorId && ctx.row.tutorId === actor.tutorId)) {
+  if (!(actor.tutorId && ctx.row.tutorId === actor.tutorId) && !(ctx.row.type === "appeal" && appealAccess(actor) && ctx.tutor.userId !== actor.userId)) {
     const caps = await reviewerCaps(actor);
     const acc = reviewAccess(caps, { evaluatorRole: ctx.criterion.evaluatorRole, facultyId: ctx.tutor.facultyId, tutorUserId: ctx.tutor.userId }, actor.userId);
     if (!acc) throw new NotFoundError();
@@ -666,7 +693,8 @@ export async function reviewQueue(actor: Actor, opts: { periodId?: string | null
   const { period, periods } = setup;
   const crit = await listCriteria({ a: period.aVersionId, b: period.bVersionId });
   const cmap = new Map(crit.map((c) => [c.id, c]));
-  const where: SQL[] = [eq(kpiSubmissions.periodId, period.id), isNull(kpiSubmissions.deletedAt), sql`${kpiSubmissions.status} <> 'draft'`];
+  // D-123: yakuniy natijadan keyingi e'tirozlar (`appeal`) — alohida rais navbatida (`/kpi/appeals`).
+  const where: SQL[] = [eq(kpiSubmissions.periodId, period.id), isNull(kpiSubmissions.deletedAt), sql`${kpiSubmissions.status} <> 'draft'`, sql`${kpiSubmissions.type} <> 'appeal'`];
   const rows = await db
     .select({
       s: kpiSubmissions,
@@ -757,7 +785,22 @@ export async function getReviewItem(actor: Actor, id: string) {
   const access = reviewAccess(caps, { evaluatorRole: ctx.criterion.evaluatorRole, facultyId: ctx.tutor.facultyId, tutorUserId: ctx.tutor.userId }, actor.userId);
   if (!access) throw new NotFoundError();
   const [dto] = await toDtos([ctx.row]);
-  return { submission: dto, criterion: ctx.criterion, tutor: { id: ctx.tutor.id, fullName: ctx.tutor.fullName, facultyName: ctx.tutor.facultyName }, periodStatus: ctx.period.status, access, mine: ctx.row.reviewerId === actor.userId };
+  return { submission: dto, criterion: ctx.criterion, tutor: { id: ctx.tutor.id, fullName: ctx.tutor.fullName, facultyName: ctx.tutor.facultyName }, periodStatus: ctx.period.status, access, mine: ctx.row.reviewerId === actor.userId, norm: await reviewNorm(ctx.period.id, ctx.criterion, dto) };
+}
+
+export type ReviewNormDto = { target: string; actual: number | null; unit: "count" | "pct"; rule: string; note: string | null; suggest: number | null };
+
+/** D-123: komissiya oynasi uchun "kerak N · tyutor ko'rsatkichi M" va (sozlama + norma `suggest`) tavsiya ball. */
+async function reviewNorm(periodId: string, c: CriterionRow, s: SubmissionDto): Promise<ReviewNormDto | null> {
+  const { criterionNorm, getNormSettings } = await import("./norms");
+  const { normTargetText, suggestScore, RULE_LABEL } = await import("./norms-apply");
+  const n = await criterionNorm(periodId, c.part, c.code);
+  if (!n) return null;
+  const actual = c.kind === "quantity_capped" ? s.quantity : s.claimedValue;
+  const step = Number((c.config as { step?: number }).step ?? 0.5) || 0.5;
+  const st = await getNormSettings();
+  const suggest = c.kind === "manual_scale" && n.suggest && st.suggestScore ? suggestScore(n, c.maxScore, step, actual) : null;
+  return { target: normTargetText(n), actual, unit: n.unit, rule: RULE_LABEL[n.rule], note: n.note ?? null, suggest };
 }
 
 /** Tyutorning o'z dalili (drawer). Boshqa tyutor dalili — 404 (mavjudligi oshkor qilinmaydi). */
@@ -772,6 +815,17 @@ export async function getOwnSubmission(actor: Actor, id: string) {
 /** Fayl egasi zanjiri: `files → evidence → submission → tutor` (§0.11). */
 export async function assertFileAccess(actor: Actor, fileId: string): Promise<typeof files.$inferSelect> {
   const fid = assertUuid(fileId);
+  // D-123: ish beruvchi modelining ichki buyruq fayli — KPI ko'ra oladigan har kim (tyutorlar ham tanishadi).
+  const [doc] = await db
+    .select({ f: files })
+    .from(files)
+    .innerJoin(kpiModelVersions, eq(kpiModelVersions.approvalDocFileId, files.id))
+    .where(and(eq(files.id, fid), isNull(files.deletedAt)))
+    .limit(1);
+  if (doc) {
+    if (!hasPermission(actor, "kpi.read") && !hasPermission(actor, "kpi.models.manage")) throw new NotFoundError();
+    return doc.f;
+  }
   const [r] = await db
     .select({ f: files, sub: kpiEvidenceItems.submissionId })
     .from(files)

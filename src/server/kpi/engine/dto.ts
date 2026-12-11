@@ -11,10 +11,15 @@ export function pointsToCenti(p: number): Centi {
 }
 
 export function toKpiResultDto(r: KpiResult): KpiResultDto {
+  const crit = (c: KpiResult["criteria"][number]) => ({ ...c, max: centiToPoints(c.max), points: c.points === null ? null : centiToPoints(c.points) });
+  const blk = (b: KpiResult["blocks"][number]) => ({ ...b, max: centiToPoints(b.max), points: centiToPoints(b.points) });
+  const { bCriteria, bBlocks, ...rest } = r;
   return {
-    ...r,
-    criteria: r.criteria.map((c) => ({ ...c, max: centiToPoints(c.max), points: c.points === null ? null : centiToPoints(c.points) })),
-    blocks: r.blocks.map((b) => ({ ...b, max: centiToPoints(b.max), points: centiToPoints(b.points) })),
+    ...rest,
+    ...(bCriteria ? { bCriteria: bCriteria.map(crit) } : {}),
+    ...(bBlocks ? { bBlocks: bBlocks.map(blk) } : {}),
+    criteria: r.criteria.map(crit),
+    blocks: r.blocks.map(blk),
     modifiers: r.modifiers.map((m) => ({ ...m, before: centiToPoints(m.before), after: centiToPoints(m.after) })),
     rawA: centiToPoints(r.rawA),
     A: centiToPoints(r.A),

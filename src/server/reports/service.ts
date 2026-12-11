@@ -25,7 +25,9 @@ import { isFeatureEnabled } from "../settings";
 import { getStudentRegistry, registryOptions, type RegistryFilter, type RegistryRow } from "../students/registry";
 import { studentScopeWhere } from "../students/scope";
 import { CSV_BOM, CSV_MIME, csvLine } from "./csv";
-import { EXPORT_MAX_ROWS, REPORTS, ZONE_LABEL, type AttendanceZoneKey, type ExportFormat, type ReportColumn, type ReportDef, type ReportType } from "./catalog";
+import { EXPORT_MAX_ROWS, REPORTS, ZONE_LABEL, isOfficialReport, type AttendanceZoneKey, type ExportFormat, type ReportColumn, type ReportDef, type ReportType } from "./catalog";
+import { officialReport, unassignedRows, type OfficialPeriod } from "./official";
+import { getOfficialSettings } from "./official-settings";
 import { XLSX_MIME, xlsxStream, type XlsxCellKind } from "./xlsx";
 
 const PERM = "reports.export" as const;
@@ -38,6 +40,10 @@ export type ReportParams = {
   /** `YYYY-MM-DD` (Toshkent), ikkalasi ham kiradi */
   from: string;
   to: string;
+  /** D-122: chorak (`kpi_periods.id`, kind=quarter) — rasmiy choraklik hisobotlar */
+  quarterId?: string;
+  /** D-122: o'quv yili kaliti (`listNormYears`: yillik davr id yoki `ey:YYYY`) — yillik KPI hisoboti */
+  yearKey?: string;
 };
 
 export type ReportValue = string | number | null;
@@ -54,6 +60,8 @@ export type ReportPreview = {
   total: number;
   stats: ReportStat[];
   notes: string[];
+  /** D-122: rasmiy hisobot davri (sarlavha uchun) */
+  period?: OfficialPeriod;
 };
 
 /* ───────── yordamchilar ───────── */
@@ -61,6 +69,7 @@ export type ReportPreview = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const COURSE = /^[A-Za-z0-9_-]{1,20}$/;
+const YEAR_KEY = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|ey:\d{4})$/i;
 
 function rowsOf(res: unknown): Record<string, unknown>[] {
   if (Array.isArray(res)) return res as Record<string, unknown>[];
@@ -111,7 +120,18 @@ export function parseReportParams(sp: SP, now: Date = new Date()): ReportParams 
   if (!validDate(from)) errors.from = "Sana formati: YYYY-MM-DD";
   if (!validDate(to)) errors.to = "Sana formati: YYYY-MM-DD";
   if (!errors.from && !errors.to && from > to) errors.from = "Boshlanish sanasi tugash sanasidan keyin bo'lmasin";
-  const p: ReportParams = { facultyId: id("faculty"), course: course && COURSE.test(course) ? course : undefined, groupId: id("group"), tutorId: id("tutor"), from, to };
+  const year = pick(sp, "year");
+  if (year && !YEAR_KEY.test(year)) errors.year = "O'quv yili kaliti noto'g'ri";
+  const p: ReportParams = {
+    facultyId: id("faculty"),
+    course: course && COURSE.test(course) ? course : undefined,
+    groupId: id("group"),
+    tutorId: id("tutor"),
+    from,
+    to,
+    quarterId: id("quarter"),
+    yearKey: year && YEAR_KEY.test(year) ? year.toLowerCase() : undefined,
+  };
   if (Object.keys(errors).length) throw new ValidationError("So'rov parametri noto'g'ri", errors);
   return p;
 }
@@ -124,7 +144,7 @@ function effective(actor: Actor, p: ReportParams): ReportParams {
 /** Hisobot turi aktorga ochiqmi (tyutor — fakultet kesimisiz). */
 export function reportAllowed(actor: Actor, type: ReportType): boolean {
   if (!hasPermission(actor, PERM)) return false;
-  if (type === "faculties" && isTutorOnly(actor)) return false;
+  if ((type === "faculties" || isOfficialReport(type)) && isTutorOnly(actor)) return false;
   return true;
 }
 
@@ -164,6 +184,10 @@ export async function reportAvailability(type: ReportType): Promise<ReportAvaila
       return (await tableHasRows("student_academic")) ? null : { reason: "Sinxronlanmagan: akademik ko'rsatkichlar (HEMIS student-gpa-list)", hint: SYNC_HINT };
     case "attendance_zones":
       return (await tableHasRows("attendance_group_daily")) ? null : { reason: "Sinxronlanmagan: guruh davomati (HEMIS attendance-stat)", hint: SYNC_HINT };
+    case "tutor_quarterly":
+    case "kpi_annual":
+      if (!(await anyRows("tutors"))) return { reason: "Sinxronlanmagan: tyutorlar (HEMIS xodimlar va tyutor biriktirishlari)", hint: SYNC_HINT };
+      return null;
     default:
       return null;
   }
@@ -482,6 +506,11 @@ export async function previewReport(actor: Actor, type: ReportType, params: Repo
   const availability = await reportAvailability(type);
   if (availability) return { def, availability, rows: [], total: 0, stats: [], notes: [] };
   if (REG_MODE[type]) return { def, availability, ...(await registryPreview(actor, type, p, limit)) };
+  if (isOfficialReport(type)) {
+    const r = await officialReport(actor, type, p, studentWhere(actor, p), limit);
+    if (r.unavailable) return { def, availability: { reason: r.unavailable, hint: "KPI → Davrlar bo'limida o'quv yili choraklarini yarating." }, rows: [], total: 0, stats: [], notes: [], period: r.period };
+    return { def, availability, rows: r.rows, total: r.total, stats: r.stats, notes: [`Hisobot davri: ${r.period.label}.`, ...r.notes], period: r.period };
+  }
   const all = type === "tutors" ? await tutorRows(actor, p) : type === "faculties" ? await facultyRows(actor, p) : await attendanceRows(actor, p);
   const stats = type === "tutors" ? tutorStats(all) : type === "faculties" ? facultyStats(all) : attendanceStats(all);
   const notes = def.periodNote ? [`Davr: ${dmy(p.from)} — ${dmy(p.to)}. ${def.periodNote}`] : [];
@@ -494,6 +523,16 @@ export async function* reportChunks(actor: Actor, type: ReportType, params: Repo
   const p = effective(actor, params);
   if (REG_MODE[type]) {
     yield* registryChunks(actor, type, p, EXPORT_MAX_ROWS);
+    return;
+  }
+  if (type === "unassigned") {
+    const all = await unassignedRows(studentWhere(actor, p), EXPORT_MAX_ROWS);
+    for (let i = 0; i < all.length; i += 1000) yield all.slice(i, i + 1000);
+    return;
+  }
+  if (isOfficialReport(type)) {
+    const r = await officialReport(actor, type, p, studentWhere(actor, p), null);
+    for (let i = 0; i < r.rows.length; i += 1000) yield r.rows.slice(i, i + 1000);
     return;
   }
   const all = type === "tutors" ? await tutorRows(actor, p) : type === "faculties" ? await facultyRows(actor, p) : await attendanceRows(actor, p);
@@ -559,6 +598,17 @@ async function filterLabels(p: ReportParams): Promise<{ faculty: string | null; 
   return { faculty: str(r?.faculty), group: str(r?.grp), tutor: str(r?.tutor), course: str(r?.course) };
 }
 
+/** Sarlavhadagi fakultet nomi: filtr bo'lmasa, scope bitta fakultet bo'lsa (dekan) — o'sha fakultet nomi. */
+async function facultyLabel(actor: Actor, chosen: string | null): Promise<string> {
+  if (chosen) return chosen;
+  const sc = resolveScope(actor, PERM);
+  if (sc.kind === "limited" && sc.facultyIds.length === 1 && !sc.self) {
+    const r = rowsOf(await db.execute(sql`select name->>'uz' as name from departments where id = ${sc.facultyIds[0]!}::uuid`))[0];
+    if (r?.name) return String(r.name);
+  }
+  return "Hammasi (ruxsat doirasida)";
+}
+
 export type ExportResult = { filename: string; contentType: string; body: ReadableStream<Uint8Array>; rows: number };
 
 function toStream(gen: AsyncGenerator<Uint8Array>): ReadableStream<Uint8Array> {
@@ -606,7 +656,7 @@ export async function exportReport(actor: Actor, type: ReportType, params: Repor
     actorLabel: actor.user?.name ?? actor.user?.login ?? null,
     actorRoles: [...new Set(actor.grants.map((g) => g.role))],
     facultyId: p.facultyId ?? null,
-    after: redact({ type, format, rows: pre.total, scope: scope.kind, filters: { faculty: labels.faculty, course: labels.course, group: labels.group, tutor: labels.tutor, from: p.from, to: p.to } }),
+    after: redact({ type, format, rows: pre.total, scope: scope.kind, filters: { faculty: labels.faculty, course: labels.course, group: labels.group, tutor: labels.tutor, from: p.from, to: p.to, period: pre.period?.label ?? null } }),
     ip: meta.ip?.slice(0, 64) ?? null,
     userAgent: meta.userAgent?.slice(0, 300) ?? null,
     requestId: meta.requestId?.slice(0, 64) ?? null,
@@ -627,9 +677,11 @@ export async function exportReport(actor: Actor, type: ReportType, params: Repor
 
   const asOf = Object.values(await lastSuccessAt(["students"]).catch(() => ({}) as Record<string, string | null>)).find(Boolean) ?? null;
   const fmtTs = (d: Date) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Tashkent", dateStyle: "short", timeStyle: "short" }).format(d);
+  const official = await getOfficialSettings();
   const metaRows: ReportValue[][] = [
     ["Hisobot", isTutorOnly(actor) && def.tutorTitle ? def.tutorTitle : def.title],
-    ["Universitet", "Navoiy davlat universiteti"],
+    ["Universitet", official.university],
+    ...(pre.period ? [["Hisobot davri", pre.period.label] as ReportValue[]] : []),
     ["Fakultet", labels.faculty ?? "Hammasi (ruxsat doirasida)"],
     ["Kurs", labels.course ?? "Hammasi"],
     ["Guruh", labels.group ?? "Hammasi"],
@@ -644,10 +696,73 @@ export async function exportReport(actor: Actor, type: ReportType, params: Repor
   ];
   const gen = xlsxStream(
     [
-      { name: def.title, columns: def.columns.map((c) => ({ header: c.header, kind: XLSX_KIND[c.kind], width: c.width })), rows },
+      {
+        name: def.title,
+        columns: def.columns.map((c) => ({ header: c.header, kind: XLSX_KIND[c.kind], width: c.width })),
+        rows,
+        // D-122: rasmiy shakl — sarlavha (universitet, hisobot nomi, davr, fakultet, sana) va imzo joylari.
+        ...(isOfficialReport(type)
+          ? {
+              preamble: [official.university, def.title, `Hisobot davri: ${pre.period?.label ?? "—"}`, `Fakultet: ${await facultyLabel(actor, labels.faculty)}`, `Yaratilgan sana: ${fmtTs(now)}`],
+              footer: official.signers.map((s) => [null, s.position, "____________________", s.name || "(F.I.O.)"]),
+            }
+          : {}),
+      },
       { name: "Ma'lumot", columns: [{ header: "Maydon", kind: "text", width: 22 }, { header: "Qiymat", kind: "text", width: 70 }], rows: [metaRows] },
     ],
     now,
   );
   return { filename, contentType: XLSX_MIME, body: toStream(gen), rows: pre.total };
+}
+
+/* ───────── D-122: rasmiy hisobot — chop etish / PDF (brauzer print) ───────── */
+
+export type PrintableReport = {
+  def: ReportDef;
+  preview: ReportPreview;
+  university: string;
+  signers: { position: string; name: string }[];
+  facultyLabel: string;
+  courseLabel: string | null;
+  generatedAt: string;
+};
+
+/**
+ * Chop etish sahifasi (`/reports/print/[key]`) ma'lumoti: faqat rasmiy hisobotlar, flag `export.pdf`, ≤ 20 000 qator,
+ * audit `export.report` (format `print`, fail-closed — eksport bilan bir xil siyosat, D-92).
+ */
+export async function printableReport(actor: Actor, type: ReportType, params: ReportParams, meta: RequestMeta = {}): Promise<PrintableReport> {
+  assertAllowed(actor, type);
+  if (!isOfficialReport(type)) throw new ValidationError("Bu hisobot turi uchun chop etish shakli yo'q", { type: "Rasmiy hisobot emas" });
+  if (!(await isFeatureEnabled("export.pdf"))) throw new FeatureDisabledError("PDF / chop etish o'chirilgan (Sozlamalar → Funksiya kalitlari: export.pdf)");
+  const def = REPORTS[type];
+  const p = effective(actor, params);
+  const preview = await previewReport(actor, type, p, EXPORT_MAX_ROWS);
+  if (preview.availability) throw new ValidationError(preview.availability.reason, { type: preview.availability.reason });
+  if (preview.total > EXPORT_MAX_ROWS)
+    throw new ValidationError(`Juda ko'p qator (${preview.total}). Bir hujjatda ko'pi bilan ${EXPORT_MAX_ROWS} — fakultet bo'yicha toraytiring.`, { rows: String(preview.total) });
+  const [labels, official] = await Promise.all([filterLabels(p), getOfficialSettings()]);
+  const scope = resolveScope(actor, PERM);
+  await db.insert(auditLog).values({
+    action: "export.report",
+    entity: "report",
+    entityId: type,
+    actorUserId: actor.userId,
+    actorLabel: actor.user?.name ?? actor.user?.login ?? null,
+    actorRoles: [...new Set(actor.grants.map((g) => g.role))],
+    facultyId: p.facultyId ?? null,
+    after: redact({ type, format: "print", rows: preview.total, scope: scope.kind, filters: { faculty: labels.faculty, course: labels.course, period: preview.period?.label ?? null } }),
+    ip: meta.ip?.slice(0, 64) ?? null,
+    userAgent: meta.userAgent?.slice(0, 300) ?? null,
+    requestId: meta.requestId?.slice(0, 64) ?? null,
+  });
+  return {
+    def,
+    preview,
+    university: official.university,
+    signers: official.signers,
+    facultyLabel: await facultyLabel(actor, labels.faculty),
+    courseLabel: labels.course,
+    generatedAt: new Date().toISOString(),
+  };
 }

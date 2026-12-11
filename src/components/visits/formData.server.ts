@@ -24,20 +24,29 @@ export function formVisitedAt(form: FormData): string {
   return LOCAL_DT.test(local) ? `${local}:00+05:00` : local;
 }
 
-export function formLivingCheck(form: FormData): LivingCheckInput | null {
-  const mode = String(form.get("living") ?? "");
+/** `prefix` — D-120 xonadon talabalari uchun `hh_<id>_`. */
+export function formLivingCheck(form: FormData, prefix = ""): LivingCheckInput | null {
+  const mode = String(form.get(`${prefix}living`) ?? "");
   if (mode === "confirmed") return { confirmed: true };
   if (mode !== "changed") return null;
-  const roommates = formNum(form.get("livingRoommates"));
+  const roommates = formNum(form.get(`${prefix}livingRoommates`));
   return {
     confirmed: false,
     changes: {
-      livingStatus: formStr(form.get("livingStatus")),
-      accommodation: formStr(form.get("livingAccommodation")),
+      livingStatus: formStr(form.get(`${prefix}livingStatus`)),
+      accommodation: formStr(form.get(`${prefix}livingAccommodation`)),
       roommates: roommates === null ? null : Math.round(roommates),
-      note: formStr(form.get("livingNote")),
+      note: formStr(form.get(`${prefix}livingNote`)),
     },
   };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** D-120: xonadondagi qo'shimcha talabalar (`household` takrorlanadi) va har birining yashash tekshiruvi. */
+export function formHousehold(form: FormData): { studentId: string; livingCheck: LivingCheckInput | null }[] {
+  const ids = [...new Set(form.getAll("household").map(String).filter((x) => UUID.test(x)))];
+  return ids.map((id) => ({ studentId: id, livingCheck: formLivingCheck(form, `hh_${id}_`) }));
 }
 
 /** Zod xatolari → maydon matnlari (forma tilida). */
@@ -54,6 +63,8 @@ export function fieldErrors(issues: { path: PropertyKey[]; message: string }[]):
             ? "Tashrif turini tanlang"
             : k === "geo"
               ? "Joylashuv noto'g'ri"
+              : k === "household"
+                ? i.message.startsWith("Xonadonda") ? i.message : "Xonadondagi talabalar ro'yxatini tekshiring"
               : k === "livingCheck"
                 ? i.path.includes("roommates")
                   ? "Xonadoshlar soni 0–50"

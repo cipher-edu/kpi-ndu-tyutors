@@ -99,17 +99,13 @@ function studentCols(): Column<UnassignedRow>[] {
         </div>
       ),
     },
+    { id: "etype", header: "Ta'lim turi", cell: (r) => <span className="whitespace-nowrap">{r.educationType ?? "—"}</span> },
     {
-      id: "type",
-      header: "Ta'lim turi / shakli / tili",
-      minWidth: 170,
-      cell: (r) => (
-        <div className="flex flex-col">
-          <span>{[r.educationType, r.educationForm].filter(Boolean).join(" · ") || "—"}</span>
-          <span className="text-2xs text-muted">{r.language ?? "—"}</span>
-        </div>
-      ),
+      id: "eform",
+      header: "Ta'lim shakli",
+      cell: (r) => (r.educationForm ? <Badge tone={formTone(r.educationForm)} size="sm">{r.educationForm}</Badge> : <span className="text-subtle">—</span>),
     },
+    { id: "lang", header: "Ta'lim tili", cell: (r) => <span className="whitespace-nowrap">{r.language ?? "—"}</span> },
     { id: "year", header: "Kirgan yil", align: "end", cell: (r) => (r.yearOfEnter ? <span className="te-num">{r.yearOfEnter}</span> : <span className="text-subtle" title={YEAR_NOTE}>—</span>) },
     { id: "pay", header: "To'lov", cell: (r) => <span className="whitespace-nowrap">{r.payment ?? "—"}</span> },
     {
@@ -296,6 +292,25 @@ export default async function UnassignedStudentsPage({ searchParams }: { searchP
         <StatCard label="Tyutorsiz talabasi bor guruhlar" value={formatNumber(overview.groupsWithUnassigned)} icon="users" tone="violet" href={href({}, "groups")} />
       </div>
 
+      {facets.facets.eform.length ? (
+        <section aria-labelledby="sec-eform" className="flex flex-col gap-2">
+          <h2 id="sec-eform" className="text-sm font-semibold text-fg">Ta&apos;lim shakli bo&apos;yicha <span className="font-normal text-muted">(joriy filtr: {formatNumber(facets.total)} ta)</span></h2>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            {facets.facets.eform.map((it) => (
+              <StatCard
+                key={it.value}
+                label={it.label || "Ko'rsatilmagan"}
+                value={formatNumber(it.n)}
+                icon="graduation"
+                tone={filter.eform === it.value ? "primary" : "neutral"}
+                split={[{ label: "Ulushi", value: facets.total ? formatPercent((it.n / facets.total) * 100) : "—" }]}
+                href={href({ eform: filter.eform === it.value ? null : it.value })}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <section aria-labelledby="sec-reason" className="rounded-card border border-line bg-surface p-4">
         <h2 id="sec-reason" className="mb-3 text-sm font-semibold text-fg">Nega tyutorsiz? (ko&apos;rish doirangizdagi barcha tyutorsizlar)</h2>
         <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -410,6 +425,16 @@ export default async function UnassignedStudentsPage({ searchParams }: { searchP
       ) : null}
     </div>
   );
+}
+
+/** Ta'lim shakli badge rangi (HEMIS nomi bo'yicha). */
+function formTone(v: string): "info" | "violet" | "warning" | "success" | "neutral" {
+  const t = v.toLowerCase();
+  if (t.includes("kunduzgi")) return "info";
+  if (t.includes("sirtqi")) return "violet";
+  if (t.includes("kechki")) return "warning";
+  if (t.includes("masofa")) return "success";
+  return "neutral";
 }
 
 function FacetCard({ title, items, total, activeValue, link, clear, note }: { title: string; items: FacetItem[]; total: number; activeValue?: string; link: (v: string) => string; clear: string; note?: string }) {

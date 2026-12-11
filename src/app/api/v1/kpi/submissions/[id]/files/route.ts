@@ -2,7 +2,7 @@
 import { apiRoute, created, ValidationError } from "@/server/http";
 import { assertUuid, requestMeta } from "@/server/http/service";
 import { MULTIPART_OVERHEAD, readFormDataLimited } from "@/server/http/validation";
-import { uploadEvidenceFile } from "@/server/kpi";
+import { isAppealSubmission, uploadAppealFile, uploadEvidenceFile } from "@/server/kpi";
 import { EVIDENCE_MAX_BYTES } from "@/server/kpi/files";
 
 export const dynamic = "force-dynamic";
@@ -14,5 +14,7 @@ export const POST = apiRoute<{ id: string }>(async ({ req, params, actor, reques
   const file = form.get("file");
   if (!(file instanceof File)) throw new ValidationError("Fayl tanlanmagan", { file: "Majburiy" });
   const description = form.get("description");
+  // D-123: yakuniy natijadan keyingi e'tiroz fayllari — xuddi shu qoida (≤ 4, ≤ 5 MB, tavsif), boshqa holat mashinasi.
+  if (await isAppealSubmission(id)) return created(await uploadAppealFile(actor, id, file, typeof description === "string" ? description : null, requestMeta(req, requestId)));
   return created(await uploadEvidenceFile(actor, id, file, requestMeta(req, requestId), typeof description === "string" ? description : null));
 });

@@ -251,7 +251,10 @@ describe("CSP (D-118): Yandex domenlari faqat /visits sahifalarida", () => {
     expect(on).toMatch(/style-src [^;]*blob:/);
     expect(on).not.toContain("unsafe-eval");
     const off = buildCsp(n, { dev: false });
-    expect(off).not.toContain("yandex");
+    // Vidjet iframe'i hamma sahifada (client-side o'tish), boshqa Yandex ruxsatlari yo'q
+    expect(off).toMatch(/frame-src https:\/\/yandex\.uz https:\/\/yandex\.ru;/);
+    expect(off).not.toMatch(/(script|img|connect)-src [^;]*yandex/);
+    expect(off).not.toContain("api-maps");
     expect(mapsAllowedPath("/visits/new")).toBe(true);
     expect(mapsAllowedPath("/visits")).toBe(true);
     expect(mapsAllowedPath("/visitsx")).toBe(false);

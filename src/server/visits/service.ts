@@ -4,6 +4,7 @@
  * Asosiy manba — ERP; HEMIS'ga push — Sprint 3 (`visits:push`, flag `visits.push_to_hemis`). So'rov ichida HEMIS chaqirilmaydi.
  */
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { and, asc, eq, gte, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../../db/client";
@@ -11,7 +12,7 @@ import { classifiers, departments, groups } from "../../db/schema/org";
 import { appSettings } from "../../db/schema/settings";
 import { employees, tutors } from "../../db/schema/people";
 import { students } from "../../db/schema/students";
-import { VISIT_KINDS, visits, type VisitLivingCheck } from "../../db/schema/visits";
+import { VISIT_KINDS, VISIT_REVIEW_STATUSES, visitNormCategories, visits, type VisitLivingCheck, type VisitNormMatch, type VisitReviewStatus } from "../../db/schema/visits";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../http/errors";
 import { assertVersion } from "../http/lock";
 import { offsetOf, parseSort, type ListQuery, type ListQueryOptions } from "../http/query";
@@ -20,6 +21,8 @@ import { zDate, zDateTime, zId } from "../http/validation";
 import { getTutor, tutorScopeWhere } from "../org";
 import { hasPermission, resolveScope, requirePermission } from "../rbac";
 import { checkVisitGeo } from "./geo";
+import { open as openSealed } from "../security/secret-box";
+import { autoReviewVisits } from "./review";
 
 export const VISIT_EDIT_WINDOW_MS = 24 * 3600_000;
 const MAX_BACKDATE_MS = 30 * 24 * 3600_000;
@@ -27,7 +30,7 @@ const FUTURE_SKEW_MS = 5 * 60_000;
 
 export const VISIT_LIST_OPTIONS: ListQueryOptions = {
   sortable: ["visitedAt", "studentName", "tutorName"],
-  filterable: ["tutorId", "studentId", "kind", "source", "facultyId"],
+  filterable: ["tutorId", "studentId", "kind", "source", "facultyId", "reviewStatus", "categoryId", "householdId"],
   defaultSort: "-visitedAt",
   allowCsv: true,
 };
@@ -55,7 +58,7 @@ export function parseWindow(sp: URLSearchParams, now = new Date()): { from: Date
 }
 
 /** Tashrif scope'i: fakultet → talaba fakulteti; self → o'z tashriflari. */
-function visitScopeWhere(actor: Actor): SQL | undefined {
+export function visitScopeWhere(actor: Actor): SQL | undefined {
   const s = resolveScope(actor, "visits.read");
   if (s.kind === "all") return undefined;
   if (s.kind === "none") return sql`false`;
@@ -89,6 +92,15 @@ const cols = {
   version: visits.version,
   createdAt: visits.createdAt,
   livingCheck: visits.livingCheck,
+  reviewStatus: visits.reviewStatus,
+  reviewNote: visits.reviewNote,
+  reviewedAt: visits.reviewedAt,
+  reviewedBy: visits.reviewedBy,
+  reviewerName: sql<string | null>`(select u.name from users u where u.id = ${visits.reviewedBy})`,
+  autoApproved: visits.autoApproved,
+  reviewFlags: visits.reviewFlags,
+  householdId: visits.householdId,
+  householdSize: sql<number>`(case when ${visits.householdId} is null then 1 else (select count(*)::int from visits h where h.household_id = ${visits.householdId} and h.deleted_at is null) end)`,
   studentGeoLat: students.geoLat,
   studentGeoLng: students.geoLng,
   photoCount: sql<number>`(select count(*)::int from visit_files vf join files f on f.id = vf.file_id and f.deleted_at is null where vf.visit_id = ${visits.id} and vf.kind = 'photo')`,
@@ -131,6 +143,11 @@ export type VisitDto = {
    */
   distanceKm: number | null;
   far: boolean;
+  /** D-120: tasdiqlash. `flags` — avto-qabul qilinmaslik sabablari; `auto` — shartlar bo'yicha qabul qilingan. */
+  review: { status: VisitReviewStatus; note: string | null; at: string | null; byName: string | null; auto: boolean; flags: string[]; human: boolean };
+  /** D-120: xonadon tashrifi (bir joyga, bir nechta talaba) — umumiy id va qatorlar soni (yolg'iz → 1). */
+  householdId: string | null;
+  householdSize: number;
 };
 
 type Row = { [K in keyof typeof cols]: unknown };
@@ -221,6 +238,17 @@ function toDto(r: Row, actor: Actor, now = new Date(), farKm = VISIT_FAR_KM_DEFA
     actCount: Number(r.actCount ?? 0),
     distanceKm: dist,
     far: dist !== null && dist > farKm,
+    review: {
+      status: (r.reviewStatus as VisitReviewStatus) ?? "pending",
+      note: (r.reviewNote as string | null) ?? null,
+      at: r.reviewedAt ? (r.reviewedAt as Date).toISOString() : null,
+      byName: (r.reviewerName as string | null) ?? null,
+      auto: r.autoApproved === true,
+      flags: Array.isArray(r.reviewFlags) ? (r.reviewFlags as string[]) : [],
+      human: !!r.reviewedBy,
+    },
+    householdId: (r.householdId as string | null) ?? null,
+    householdSize: Number(r.householdSize ?? 1),
     studentGeo: sg,
   };
 }
@@ -252,6 +280,16 @@ export async function listVisits(actor: Actor, q: ListQuery, window: { from: Dat
   if (f) w.push(inArray(students.facultyId, f));
   if (q.filter.kind) w.push(inArray(visits.kind, q.filter.kind));
   if (q.filter.source) w.push(inArray(visits.source, q.filter.source));
+  if (q.filter.reviewStatus) {
+    const st = q.filter.reviewStatus.filter((x): x is VisitReviewStatus => (VISIT_REVIEW_STATUSES as readonly string[]).includes(x));
+    w.push(st.length ? inArray(visits.reviewStatus, st) : sql`false`);
+  }
+  const hh = ids(q.filter.householdId, "householdId");
+  if (hh) w.push(inArray(visits.householdId, hh));
+  const cat = ids(q.filter.categoryId, "categoryId");
+  if (cat) w.push(await categoryWhere(cat));
+  // D-124: talaba F.I.O. bo'yicha qidiruv (tyutor sahifasi → Tashriflari).
+  if (q.q) w.push(sql`${students.fullName} ilike ${`%${q.q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}`);
   const where = and(...w);
   const sort = q.sort.length ? q.sort : parseSort(VISIT_LIST_OPTIONS.defaultSort, VISIT_LIST_OPTIONS.sortable);
   const [rows, [{ total }]] = await Promise.all([
@@ -269,6 +307,22 @@ export async function listVisits(actor: Actor, q: ListQuery, window: { from: Dat
   const now = new Date();
   const farKm = await visitFarKm();
   return { items: rows.map((r) => pub(toDto(r as Row, actor, now, farKm))), total: Number(total) };
+}
+
+/** D-120: talaba kategoriyasi sharti (HEMIS turar joy turi / hudud — ERP belgisi ustun). `fallback` — boshqa hech biriga tushmagan. */
+async function categoryWhere(catIds: string[]): Promise<SQL> {
+  const all = await db.select({ id: visitNormCategories.id, match: visitNormCategories.match }).from(visitNormCategories).where(and(isNull(visitNormCategories.deletedAt), eq(visitNormCategories.active, true)));
+  const living = sql`coalesce((select z.living_status_code from student_zones z where z.student_id = ${students.id}), ${students.livingStatusCode})`;
+  const cond = (m: VisitNormMatch): SQL => {
+    const parts: SQL[] = [];
+    if (m.accommodation?.length) parts.push(inArray(students.accommodationCode, m.accommodation));
+    if (m.livingStatus?.length) parts.push(sql`${living} in (${sql.join(m.livingStatus.map((c) => sql`${c}`), sql`, `)})`);
+    return parts.length ? sql`(${sql.join(parts, sql` or `)})` : sql`false`;
+  };
+  const direct = all.filter((c) => !c.match?.fallback);
+  const anyDirect = direct.length ? sql`(${sql.join(direct.map((c) => cond(c.match)), sql` or `)})` : sql`false`;
+  const parts = all.filter((c) => catIds.includes(c.id)).map((c) => (c.match?.fallback ? sql`not ${anyDirect}` : cond(c.match)));
+  return parts.length ? sql`(${sql.join(parts, sql` or `)})` : sql`false`;
 }
 
 export type VisitsByTutorRow = {
@@ -383,6 +437,58 @@ export async function assignableStudents(actor: Actor): Promise<AssignableStuden
     .orderBy(asc(students.fullName));
   return rows.map((r) => ({ id: r.id, fullName: r.fullName, groupName: r.groupName ?? null, lastVisitAt: r.lastVisitAt ? new Date(r.lastVisitAt).toISOString() : null }));
 }
+/** D-120: manzilni solishtirish uchun normallashtirish (kichik harf, tinish belgilarisiz, bitta bo'shliq). */
+export function normalizeAddress(a: string | null | undefined): string | null {
+  if (!a) return null;
+  const t = a
+    .toLocaleLowerCase("uz")
+    .replace(/[‘’ʻʼ`']/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+  return t.length >= 6 ? t : null;
+}
+
+/**
+ * D-120: xonadon takliflari — tyutorning faol talabalari orasida bir xil manzil (HEMIS, shifrlangan — faqat serverda ochiladi,
+ * klientga manzil YUBORILMAYDI) yoki koordinatasi ≤ 50 m bo'lganlar. Natija: talaba id → boshqa talabalar id.
+ */
+export async function householdSuggestions(actor: Actor): Promise<Record<string, string[]>> {
+  requirePermission(actor, "visits.create");
+  if (!actor.tutorId) return {};
+  const rows = await db
+    .select({ id: students.id, addr: students.currentAddressEnc, lat: students.geoLat, lng: students.geoLng })
+    .from(students)
+    .where(sql`exists (select 1 from tutor_students ts where ts.student_id = ${students.id} and ts.tutor_id = ${actor.tutorId} and ts.valid_to is null)`);
+  const byAddr = new Map<string, string[]>();
+  const pts: { id: string; lat: number; lng: number }[] = [];
+  for (const r of rows) {
+    let plain: string | null = null;
+    try {
+      plain = r.addr ? openSealed(r.addr, "students.current_address_enc") : null;
+    } catch {
+      plain = null;
+    }
+    const k = normalizeAddress(plain);
+    if (k) byAddr.set(k, [...(byAddr.get(k) ?? []), r.id]);
+    if (r.lat != null && r.lng != null) pts.push({ id: r.id, lat: Number(r.lat), lng: Number(r.lng) });
+  }
+  const out = new Map<string, Set<string>>();
+  const link = (a: string, b: string) => {
+    if (a === b) return;
+    (out.get(a) ?? out.set(a, new Set()).get(a)!).add(b);
+  };
+  for (const ids of byAddr.values()) if (ids.length > 1 && ids.length <= 30) for (const a of ids) for (const b of ids) link(a, b);
+  if (pts.length <= 2000) {
+    for (let i = 0; i < pts.length; i++)
+      for (let j = i + 1; j < pts.length; j++)
+        if (distanceKm(pts[i], pts[j]) <= 0.05) {
+          link(pts[i].id, pts[j].id);
+          link(pts[j].id, pts[i].id);
+        }
+  }
+  return Object.fromEntries([...out.entries()].map(([k, v]) => [k, [...v].slice(0, 10)]));
+}
+
 const code = z.string().trim().min(1).max(64).nullable().optional();
 /** D-94 `living_check` kiritmasi: `confirmed=false` bo'lsa kamida bitta farq. `before` server tomonida to'ldiriladi. */
 export const LivingCheckInput = z
@@ -405,6 +511,9 @@ export const LivingCheckInput = z
   });
 export type LivingCheckInput = z.infer<typeof LivingCheckInput>;
 
+/** D-120: xonadon tashrifi — asosiy talabadan tashqari ko'pi bilan shuncha talaba. */
+export const HOUSEHOLD_MAX = 10;
+
 export const CreateVisitInput = z
   .object({
     studentId: zId,
@@ -424,6 +533,14 @@ export const CreateVisitInput = z
     /** D-94 idempotentlik: UNIQUE(tutor_id, client_request_id); takror → mavjud yozuv (200). */
     clientRequestId: z.string().uuid().optional(),
     livingCheck: LivingCheckInput.nullable().optional(),
+    /**
+     * D-120: "Shu xonadondagi boshqa talabalar" — har biriga alohida `visits` qatori (umumiy `household_id`; GPS, vaqt, tur,
+     * natija/izoh va fayllar bitta), yashash tekshiruvi har talabaga alohida. Ko'pi bilan 10.
+     */
+    household: z
+      .array(z.object({ studentId: zId, livingCheck: LivingCheckInput.nullable().optional() }).strict())
+      .max(HOUSEHOLD_MAX, `Xonadonda ko'pi bilan ${HOUSEHOLD_MAX} ta qo'shimcha talaba`)
+      .optional(),
   })
   .strict();
 export type CreateVisitInput = z.infer<typeof CreateVisitInput>;
@@ -510,33 +627,39 @@ export async function getVisit(actor: Actor, id: string, now = new Date()): Prom
   return { ...dto, living, studentGeo: hasPermission(actor, "students.read_sensitive") ? studentGeo : null };
 }
 
-/** `createVisit` + takror belgisi (API: yangi → 201, takror → 200). */
-export async function createVisitIdempotent(actor: Actor, input: CreateVisitInput, meta: RequestMeta = {}, now = new Date()): Promise<{ visit: VisitDto; replayed: boolean }> {
+/** `createVisit` + takror belgisi (API: yangi → 201, takror → 200). Xonadon tashrifida asosiy (birinchi) talaba qatori qaytadi. */
+export async function createVisitIdempotent(actor: Actor, input: CreateVisitInput, meta: RequestMeta = {}, now = new Date()): Promise<{ visit: VisitDto; replayed: boolean; householdVisitIds: string[] }> {
   requirePermission(actor, "visits.create");
   if (!actor.tutorId) throw new ForbiddenError("Tashrif faqat tyutor profili bilan kiritiladi");
   const tutorId = actor.tutorId;
   const replay = async () => {
     if (!input.clientRequestId) return null;
     const [ex] = await db
-      .select({ id: visits.id, deletedAt: visits.deletedAt })
+      .select({ id: visits.id, deletedAt: visits.deletedAt, householdId: visits.householdId })
       .from(visits)
       .where(and(eq(visits.tutorId, tutorId), eq(visits.clientRequestId, input.clientRequestId)))
       .limit(1);
     if (!ex) return null;
     if (ex.deletedAt) throw new ConflictError("Bu so'rov bilan kiritilgan tashrif o'chirilgan. Formani qayta oching.");
-    return pub(toDto(await loadVisit(actor, ex.id), actor, now, await visitFarKm()));
+    const hh = ex.householdId ? (await db.select({ id: visits.id }).from(visits).where(and(eq(visits.householdId, ex.householdId), isNull(visits.deletedAt)))).map((x) => x.id) : [ex.id];
+    return { visit: pub(toDto(await loadVisit(actor, ex.id), actor, now, await visitFarKm())), ids: hh };
   };
   const prev = await replay();
-  if (prev) return { visit: prev, replayed: true };
+  if (prev) return { visit: prev.visit, replayed: true, householdVisitIds: prev.ids };
   const visitedAt = checkVisitedAt(input.visitedAt, now);
   const geo = checkVisitGeo(input.kind, input.geo, visitedAt, now);
-  const [assigned] = await db
+  const others = input.household ?? [];
+  const allIds = [input.studentId, ...others.map((h) => h.studentId)];
+  if (new Set(allIds).size !== allIds.length) throw new ValidationError("Talaba ikki marta tanlangan", { household: "Bir talaba xonadon ro'yxatida bir marta bo'lishi kerak" });
+  const assigned = await db
     .select({ id: students.id })
     .from(students)
-    .where(and(eq(students.id, input.studentId), sql`exists (select 1 from tutor_students ts where ts.student_id = ${students.id} and ts.tutor_id = ${tutorId} and ts.valid_to is null)`))
-    .limit(1);
-  if (!assigned) throw new NotFoundError("Talaba topilmadi yoki sizga biriktirilmagan");
-  const livingCheck = await buildLivingCheck(input.livingCheck, input.studentId);
+    .where(and(inArray(students.id, allIds), sql`exists (select 1 from tutor_students ts where ts.student_id = ${students.id} and ts.tutor_id = ${tutorId} and ts.valid_to is null)`));
+  const ok = new Set(assigned.map((a) => a.id));
+  if (!ok.has(input.studentId)) throw new NotFoundError("Talaba topilmadi yoki sizga biriktirilmagan");
+  if (others.some((h) => !ok.has(h.studentId))) throw new ValidationError("Xonadondagi talaba sizga biriktirilmagan", { household: "Faqat sizga biriktirilgan talabalarni qo'shish mumkin" });
+  const livingChecks = [await buildLivingCheck(input.livingCheck, input.studentId)];
+  for (const h of others) livingChecks.push(await buildLivingCheck(h.livingCheck, h.studentId));
   if (geo) {
     // `coords_repeat`: shu tyutorning boshqa tashrifida aynan shu nuqta (numeric(9,6)) — haqiqiy GPS'da deyarli uchramaydi.
     const [dup] = await db
@@ -547,40 +670,65 @@ export async function createVisitIdempotent(actor: Actor, input: CreateVisitInpu
     if (dup) geo.flags.push("coords_repeat");
   }
   const photoRequired = await visitPhotoRequired();
-  const rows = await db
-    .insert(visits)
-    .values({
-      tutorId,
-      studentId: input.studentId,
-      visitedAt,
-      kind: input.kind,
-      geoLat: geo?.lat ?? null,
-      geoLng: geo?.lng ?? null,
-      geoAccuracyM: geo?.accuracyM ?? null,
-      geoTakenAt: geo?.takenAt ?? null,
-      geoFlags: geo?.flags.length ? geo.flags : null,
-      photoRequired,
-      note: input.note ?? null,
-      result: input.result ?? null,
-      source: "erp",
-      clientRequestId: input.clientRequestId ?? null,
-      livingCheck,
-    })
-    .onConflictDoNothing({ target: [visits.tutorId, visits.clientRequestId] })
-    .returning({ id: visits.id });
-  if (!rows.length) {
+  const householdId = others.length ? randomUUID() : null;
+  const common = {
+    tutorId,
+    visitedAt,
+    kind: input.kind,
+    geoLat: geo?.lat ?? null,
+    geoLng: geo?.lng ?? null,
+    geoAccuracyM: geo?.accuracyM ?? null,
+    geoTakenAt: geo?.takenAt ?? null,
+    geoFlags: geo?.flags.length ? geo.flags : null,
+    photoRequired,
+    note: input.note ?? null,
+    result: input.result ?? null,
+    source: "erp",
+    householdId,
+  };
+  const created = await db.transaction(async (tx) => {
+    const rows = await tx
+      .insert(visits)
+      .values({ ...common, studentId: input.studentId, clientRequestId: input.clientRequestId ?? null, livingCheck: livingChecks[0] })
+      .onConflictDoNothing({ target: [visits.tutorId, visits.clientRequestId] })
+      .returning({ id: visits.id });
+    if (!rows.length) return null;
+    const ids = [rows[0].id];
+    if (others.length) {
+      const more = await tx
+        .insert(visits)
+        .values(others.map((h, i) => ({ ...common, studentId: h.studentId, clientRequestId: null, livingCheck: livingChecks[i + 1] })))
+        .returning({ id: visits.id });
+      ids.push(...more.map((m) => m.id));
+    }
+    return ids;
+  });
+  if (!created) {
     // Parallel so'rov birinchi bo'lib yozdi (UNIQUE) — o'sha yozuv qaytariladi.
     const won = await replay();
-    if (won) return { visit: won, replayed: true };
+    if (won) return { visit: won.visit, replayed: true, householdVisitIds: won.ids };
     throw new ConflictError("Tashrifni saqlab bo'lmadi. Qayta urinib ko'ring.");
   }
-  const dto = pub(toDto(await loadVisit(actor, rows[0].id), actor, now, await visitFarKm()));
-  await audit(
-    actor,
-    { action: "visit.create", entity: "visit", entityId: dto.id, facultyId: dto.facultyId, after: { studentId: dto.studentId, visitedAt: dto.visitedAt, kind: dto.kind, livingCheck: livingCheck ? { confirmed: livingCheck.confirmed } : null, geoAccuracyM: dto.geo?.accuracyM ?? null, geoFlags: dto.geoFlags } },
-    meta,
-  );
-  return { visit: dto, replayed: false };
+  await autoReviewVisits(created, now);
+  const farKm = await visitFarKm();
+  let first: VisitDto | null = null;
+  for (let i = 0; i < created.length; i++) {
+    const dto = pub(toDto(await loadVisit(actor, created[i]), actor, now, farKm));
+    if (i === 0) first = dto;
+    const lc = livingChecks[i];
+    await audit(
+      actor,
+      {
+        action: "visit.create",
+        entity: "visit",
+        entityId: dto.id,
+        facultyId: dto.facultyId,
+        after: { studentId: dto.studentId, visitedAt: dto.visitedAt, kind: dto.kind, livingCheck: lc ? { confirmed: lc.confirmed } : null, geoAccuracyM: dto.geo?.accuracyM ?? null, geoFlags: dto.geoFlags, householdId, review: dto.review.status },
+      },
+      meta,
+    );
+  }
+  return { visit: first!, replayed: false, householdVisitIds: created };
 }
 
 export async function createVisit(actor: Actor, input: CreateVisitInput, meta: RequestMeta = {}, now = new Date()): Promise<VisitDto> {
@@ -636,6 +784,10 @@ export async function patchVisit(actor: Actor, id: string, input: PatchVisitInpu
     .where(and(eq(visits.id, before.id), eq(visits.version, before.version)))
     .returning({ id: visits.id });
   if (!upd.length) assertVersion(input.version, { version: before.version + 1 });
+  // D-120: tahrirdan keyin inson qarori bekor bo'ladi (qayta ko'rib chiqish), so'ng avto-qabul shartlari qayta baholanadi.
+  if (cur.reviewedBy) {
+    await db.update(visits).set({ reviewStatus: "pending", reviewedBy: null, reviewedAt: null, reviewNote: null, autoApproved: false, reviewFlags: ["edited"] }).where(eq(visits.id, before.id));
+  } else await autoReviewVisits([before.id], now);
   const after = pub(toDto(await loadVisit(actor, before.id), actor, now, farKm));
   const pick = (v: VisitDto) => ({ visitedAt: v.visitedAt, kind: v.kind, note: v.note, result: v.result, livingCheck: v.livingCheck });
   await audit(actor, { action: "visit.update", entity: "visit", entityId: before.id, facultyId: before.facultyId, before: pick(before), after: pick(after) }, meta);

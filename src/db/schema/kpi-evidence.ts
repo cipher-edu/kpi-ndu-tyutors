@@ -67,7 +67,8 @@ export const kpiSubmissions = pgTable(
   },
   (t) => [
     check("kpi_submissions_status_chk", inList(t.status, KPI_SUBMISSION_STATUSES)),
-    check("kpi_submissions_type_chk", inList(t.type, ["evidence", "dispute"])),
+    // D-123: `appeal` — yakuniy natijadan keyingi e'tiroz (rais ko'radi), `dispute` — davr ichidagi e'tiroz.
+    check("kpi_submissions_type_chk", inList(t.type, ["evidence", "dispute", "appeal"])),
     uniqueIndex("kpi_submissions_uq").on(t.periodId, t.tutorId, t.criterionId, t.type).where(sql`${t.deletedAt} is null`),
     index("kpi_submissions_queue_idx").on(t.periodId, t.status, t.dueAt),
   ],

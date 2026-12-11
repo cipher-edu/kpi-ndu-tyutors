@@ -29,6 +29,8 @@ export const kpiResults = pgTable(
     blockScores: jsonb("block_scores").$type<Record<string, number>>(),
     /** To'liq `KpiResult` (centi). */
     result: jsonb("result").$type<Record<string, unknown>>().notNull(),
+    /** D-123: hisobdagi `KpiInput` (e'tiroz bo'yicha yopilgan davrni deterministik qayta hisoblash uchun). */
+    input: jsonb("input").$type<Record<string, unknown>>(),
     inputHash: text("input_hash").notNull(),
     modelHash: text("model_hash").notNull(),
     engineVersion: text("engine_version").notNull(),
@@ -119,5 +121,5 @@ export const kpiRatingSnapshots = pgTable(
     stats: jsonb("stats").$type<{ mean: number; median: number } | null>(),
     rows: jsonb("rows").$type<RatingSnapshotRow[]>().notNull(),
   },
-  (t) => [uniqueIndex("kpi_rating_snapshots_uq").on(t.periodId, t.seq), check("kpi_rating_snapshots_reason_chk", inList(t.reason, ["close", "manual"]))],
+  (t) => [uniqueIndex("kpi_rating_snapshots_uq").on(t.periodId, t.seq), check("kpi_rating_snapshots_reason_chk", inList(t.reason, ["close", "manual", "appeal"]))],
 );

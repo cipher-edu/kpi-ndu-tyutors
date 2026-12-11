@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Alert, Badge, ButtonLink, EmptyState, LinkTabs, PageHeader, StatCard, StatGrid, Table, cn, type Column } from "@/components/ui";
+import { Alert, Badge, Button, ButtonLink, EmptyState, LinkTabs, PageHeader, StatCard, StatGrid, Table, cn, type Column } from "@/components/ui";
 import { hasPermission, requirePageUser } from "@/server/auth";
-import { allowedActions, closeChecklist, getPeriodRow, listParticipants, openChecklist, periodJournal, PERIOD_ACTIONS, type CheckItem, type ParticipantRow, type PeriodEvent } from "@/server/kpi/manage";
+import { allowedActions, closeChecklist, getPeriodRow, listModels, listParticipants, listWeightSets, openChecklist, periodJournal, PERIOD_ACTIONS, type CheckItem, type ParticipantRow, type PeriodEvent } from "@/server/kpi/manage";
 import { UUID_RE } from "@/server/kpi/manage/common";
 import { Flash } from "@/components/kpi-admin/Flash";
 import { Back, Field, Section, fmtDate, fmtDateTime, inputCls } from "@/components/kpi-admin/form";
 import { ConfirmButton } from "@/components/kpi-admin/ConfirmButton";
 import { PERIOD_STATUS, PERIOD_STEPS } from "@/components/kpi-admin/period-status";
-import { deletePeriodAction, transitionPeriodAction } from "../actions";
+import { deletePeriodAction, setPeriodEmployerAction, transitionPeriodAction } from "../actions";
 
 export const metadata: Metadata = { title: "KPI davri" };
 export const dynamic = "force-dynamic";
@@ -71,12 +71,16 @@ export default async function KpiPeriodPage({ params, searchParams }: { params: 
   const tab = sp.tab === "participants" || sp.tab === "log" ? sp.tab : "overview";
   const back = `/kpi/periods/${id}${tab !== "overview" ? `?tab=${tab}` : ""}`;
   const actions = allowedActions(ctx, p.status);
-  const [open, close, parts, journal] = await Promise.all([
+  const canEmployer = tab === "overview" && (p.status === "draft" || p.status === "open") && hasPermission(ctx, "kpi.periods.manage");
+  const [open, close, parts, journal, models, wsets] = await Promise.all([
     p.status === "draft" ? openChecklist(p) : null,
     p.status === "review" ? closeChecklist(p) : null,
     tab === "participants" ? listParticipants(id, p.status) : Promise.resolve([] as ParticipantRow[]),
     tab === "log" ? periodJournal(id) : Promise.resolve([] as PeriodEvent[]),
+    canEmployer ? listModels() : Promise.resolve([]),
+    canEmployer ? listWeightSets() : Promise.resolve([]),
   ]);
+  const bVersions = models.filter((m) => m.part === "B").flatMap((m) => m.versions.filter((v) => v.status === "published").map((v) => ({ id: v.id, label: `${m.name} · v${v.versionNo} (№ ${v.approvalDocNumber ?? "—"})` })));
   const checklist = open?.items ?? close ?? null;
   const blocked = checklist?.some((i) => i.level === "block" && !i.ok) ?? false;
   const needConfirm = checklist?.some((i) => i.level === "confirm" && !i.ok) ?? false;
@@ -117,8 +121,36 @@ export default async function KpiPeriodPage({ params, searchParams }: { params: 
             <StatCard label="Qatnashuvchilar" value={p.status === "draft" ? "—" : String(p.participants)} icon="users" />
             <StatCard label="Topshirilgan dalillar" value={String(p.submissions.total)} icon="fileText" />
             <StatCard label="Ko'rib chiqilgan" value={p.submissions.total ? `${Math.round((p.submissions.reviewed / p.submissions.total) * 100)}%` : "—"} icon="clipboardCheck" />
-            <StatCard label="Model" value={<span className="text-base">{p.aLabel ?? "—"}</span>} icon="layers" split={[{ label: "B", value: p.bLabel ?? "yo'q" }, { label: "wA/wB", value: p.weights ? `${p.weights.wA}/${p.weights.wB}` : "1/0" }]} />
+            <StatCard label="Nizom modeli" value={<span className="text-base">{p.aLabel ?? "—"}</span>} icon="layers" split={[{ label: "Ish beruvchi", value: p.bLabel ?? "yo'q" }, { label: "Umumiy wA/wB", value: p.weights ? `${p.weights.wA}/${p.weights.wB}` : "—" }]} />
           </StatGrid>
+
+          {canEmployer ? (
+            <Section title="Ish beruvchi mezonlari" description="Nizomdan alohida 100 ballik natija. “Umumiy” ball — ixtiyoriy: og'irliklar to'plami (ichki buyruq bilan) tanlansa hisoblanadi." id="employer">
+              <form action={setPeriodEmployerAction} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <input type="hidden" name="periodId" value={p.id} />
+                <Back value={back} />
+                <Field label="Ish beruvchi modeli versiyasi" hint={bVersions.length ? "faqat nashr qilingan versiyalar" : "nashr qilingan ish beruvchi modeli yo'q (KPI → Modellar)"}>
+                  <select name="bVersionId" defaultValue={p.bVersionId ?? ""} className={inputCls}>
+                    <option value="">— ishlatilmaydi —</option>
+                    {bVersions.map((v) => (
+                      <option key={v.id} value={v.id}>{v.label}</option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="Umumiy ball og'irliklari (ixtiyoriy)" hint="bo'sh — Umumiy hisoblanmaydi (natijalar alohida)">
+                  <select name="weightSetId" defaultValue={p.weightSetId ?? ""} className={inputCls}>
+                    <option value="">— yo&apos;q —</option>
+                    {wsets.map((w) => (
+                      <option key={w.id} value={w.id}>{`${w.name}: ${w.wA.toFixed(2)} / ${w.wB.toFixed(2)} (№ ${w.docNumber})`}</option>
+                    ))}
+                  </select>
+                </Field>
+                <div className="flex items-end">
+                  <Button type="submit" variant="secondary">Saqlash</Button>
+                </div>
+              </form>
+            </Section>
+          ) : null}
 
           {p.status === "closed" ? <Alert tone="info">Davr yopilgan ({fmtDateTime(p.closedAt)}). Natijalar yakuniy — o&apos;zgartirish mumkin emas.</Alert> : null}
 
