@@ -8,7 +8,7 @@
  *                           DB qiymati env'dan ustun (`getDataConfig`/`getOAuthConfig`, D-05 "DB > env").
  *  - `testIntegration`    — `POST /settings/integrations/:key/test` (`integrations.read`):
  *                           hemis_api → limitator orqali BITTA `version-info` (15 daq jarayon keshi);
- *                           OAuth → faqat konfiguratsiya to'liqligi (tashqi so'rovsiz); telegram/smtp/ai → aniq "mavjud emas".
+ *                           OAuth → faqat konfiguratsiya to'liqligi (tashqi so'rovsiz); telegram/smtp/ai/yandex_maps → aniq "mavjud emas".
  * Sir qiymati hech qachon qaytarilmaydi, log qilinmaydi, audit'ga yozilmaydi.
  */
 import "server-only";
@@ -23,6 +23,7 @@ import { audit, type Actor, type RequestMeta } from "../http/service";
 import { requirePermission } from "../rbac";
 import { seal, secretHint } from "../security/secret-box";
 import { clearSettingsCache, isFeatureEnabled } from "./index";
+import { clearMapsKeyCache } from "./maps";
 import { listIntegrations, type IntegrationView, type IntegrationViewKey } from "./read";
 
 /* ───────────────────────── Feature flaglar ───────────────────────── */
@@ -84,6 +85,7 @@ const SECRET_OF: Record<IntegrationViewKey, IntegrationSecretKey> = {
   telegram: "telegram.bot",
   smtp: "smtp",
   ai: "ai.api_key",
+  yandex_maps: "yandex.maps",
 };
 const OAUTH_PORTAL: Partial<Record<IntegrationViewKey, "employee" | "student">> = { hemis_oauth_employee: "employee", hemis_oauth_student: "student" };
 
@@ -128,11 +130,18 @@ export function clearIntegrationCheckCache(): void {
   checkCache().clear();
 }
 
+const YANDEX_KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function writeIntegration(actor: Actor, rawKey: string, input: WriteIntegrationInput, meta: RequestMeta = {}): Promise<IntegrationView> {
   requirePermission(actor, "integrations.manage");
   const key = integrationKeyOf(rawKey);
   const secretKey = SECRET_OF[key];
   const now = new Date();
+
+  // D-118: Yandex JS API kaliti — UUID shakli (skript URL'iga qo'yiladi; boshqa shakl rad).
+  if (key === "yandex_maps" && "secret" in input && !YANDEX_KEY_RE.test(input.secret)) {
+    throw new ValidationError(undefined, { secret: "Yandex JS API kaliti shakli: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" });
+  }
 
   if ("clientId" in input) {
     if (!OAUTH_PORTAL[key]) throw new ValidationError(undefined, { clientId: "Bu integratsiyada client_id yo'q" });
@@ -155,6 +164,7 @@ export async function writeIntegration(actor: Actor, rawKey: string, input: Writ
     .values({ key: secretKey, sealed, hint, status: "unknown", lastCheckedAt: null, updatedBy: actor.userId, updatedAt: now })
     .onConflictDoUpdate({ target: integrationSecrets.key, set: { sealed, hint, status: "unknown", lastCheckedAt: null, updatedBy: actor.userId, updatedAt: now } });
   checkCache().delete(key);
+  if (key === "yandex_maps") clearMapsKeyCache();
   // Audit: faqat fakt (qiymat ham, hint ham yozilmaydi).
   await audit(actor, { action: "integration.secret", entity: "integration", entityId: key, after: { field: "secret", source: "db" } }, meta);
   return viewOf(key);
@@ -210,7 +220,7 @@ export async function testIntegration(actor: Actor, rawKey: string, meta: Reques
   const secretKey = SECRET_OF[key];
   const cur = await viewOf(key);
 
-  if (key === "telegram" || key === "smtp" || key === "ai") {
+  if (key === "telegram" || key === "smtp" || key === "ai" || key === "yandex_maps") {
     const message = cur.configured ? "Bu integratsiya uchun ulanish tekshiruvi hozircha mavjud emas" : "Sozlanmagan";
     return { ...cur, lastCheck: { at: new Date().toISOString(), ok: false, ms: null, message } };
   }

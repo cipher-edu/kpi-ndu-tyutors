@@ -201,6 +201,13 @@ export function IntegrationsView({ items, hemis, callbacks, portals, apiBaseUrl,
         <SimpleCard n="3" title="Bildirishnomalar — Telegram bot" it={by("telegram")} canWrite={canWrite} note="429 va integratsiya xatolari haqida ogohlantirish (notify.telegram)." />
         <SimpleCard n="3b" title="Bildirishnomalar — SMTP" it={by("smtp")} canWrite={canWrite} />
         <SimpleCard n="4" title="AI xulosa provayderi (ixtiyoriy)" it={by("ai")} canWrite={canWrite} note="ai.summary flagi yoqilganda ishlatiladi." />
+        <SimpleCard
+          n="5"
+          title="Yandex xarita (JS API 2.1)"
+          it={by("yandex_maps")}
+          canWrite={canWrite}
+          note="Bepul tarif: 100 so'rov/sutka — shuning uchun JS API faqat tashrif kiritish formasida ishlatiladi; tafsilot va boshqa sahifalarda (va JS API xato/limitda) kalitsiz bepul Yandex xarita vidjeti. Kalit brauzerga xarita yuklash uchun beriladi — Yandex JS kaliti mohiyatan ochiq, shuning uchun developer.tech.yandex.ru kabinetida kalitga HTTP Referer cheklovi (faqat ilova domeni) qo'yilishi SHART. Zaxira: env YANDEX_MAPS_API_KEY. Kalitsiz ham bepul vidjet ishlaydi."
+        />
       </div>
     </div>
   );

@@ -6,6 +6,8 @@ import { getVisit, listVisitFiles, VISIT_EDIT_WINDOW_MS, type VisitDetail } from
 import { Alert, Badge, ButtonLink, Card, formatDateTime, formatNumber, PageHeader } from "@/components/ui";
 import { KIND_LABEL } from "@/components/visits/labels";
 import { VisitFiles } from "@/components/visits/VisitFiles";
+import { YandexMap, type MapPoint } from "@/components/visits/YandexMap";
+import { GEO_FLAG_LABEL } from "@/components/visits/labels";
 
 export const metadata: Metadata = { title: "Tashrif" };
 export const dynamic = "force-dynamic";
@@ -58,6 +60,9 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
   if (!UUID_RE.test(id)) notFound();
   const v = await load(getVisit(ctx, id));
   const files = await load(listVisitFiles(ctx, id));
+  const points: MapPoint[] = [];
+  if (v.geo) points.push({ lat: v.geo.lat, lng: v.geo.lng, accuracyM: v.geo.accuracyM, label: "Tashrif nuqtasi", tone: "visit" });
+  if (v.geo && v.studentGeo) points.push({ lat: v.studentGeo.lat, lng: v.studentGeo.lng, label: "Talaba manzili (HEMIS)", tone: "student" });
   const own = !!ctx.tutorId && v.tutorId === ctx.tutorId;
   const editUntil = new Date(new Date(v.createdAt).getTime() + VISIT_EDIT_WINDOW_MS).toISOString();
   const lc = v.livingCheck;
@@ -100,6 +105,30 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
             <Row label="Natija">{v.result ?? "—"}</Row>
             <Row label="Izoh">{v.note ?? "—"}</Row>
             <Row label="Joylashuv">{geoText(v)}</Row>
+            {v.geo?.takenAt ? (
+              <Row label="GPS vaqti">
+                <span className="te-num">{formatDateTime(v.geo.takenAt)}</span>
+              </Row>
+            ) : null}
+            {v.geoFlags.length ? (
+              <Row label="Joylashuv tekshiruvi">
+                <span className="flex flex-col gap-1" data-testid="geo-flags">
+                  <Badge tone="warning" size="sm" icon="alert">Shubhali</Badge>
+                  <ul className="m-0 list-disc pl-4 text-xs text-muted">
+                    {v.geoFlags.map((f) => (
+                      <li key={f}>{GEO_FLAG_LABEL[f] ?? f}</li>
+                    ))}
+                  </ul>
+                </span>
+              </Row>
+            ) : null}
+            {v.photoStatus && v.photoStatus !== "ok" ? (
+              <Row label="Suratlar">
+                <Badge tone={v.photoStatus === "missing" ? "danger" : "warning"} size="sm" icon="alert">
+                  {v.photoStatus === "missing" ? "Fotosiz: 24 soat ichida surat yuklanmagan" : "Foto kutilmoqda (24 soat ichida yuklang)"}
+                </Badge>
+              </Row>
+            ) : null}
             <Row label="Manba">{v.source === "hemis" ? "HEMIS" : "ERP"}</Row>
             <Row label="Kiritilgan">
               <span className="te-num">{formatDateTime(v.createdAt)}</span>
@@ -126,6 +155,13 @@ export default async function VisitPage({ params }: { params: Promise<{ id: stri
           )}
         </Card>
       </div>
+      {points.length ? (
+        <Card title="Xaritada">
+          {/* D-118: tafsilotda doim kalitsiz bepul vidjet (JS API bepul tarifi 100 so'rov/sutka — faqat formaga). */}
+          <YandexMap apiKey={null} points={points} height={320} label="Tashrif nuqtasi xaritada" />
+          {v.distanceKm != null ? <p className="m-0 mt-2 text-sm text-muted">{`Tashrif nuqtasidan talaba manziligacha ~${formatNumber(v.distanceKm)} km${v.far ? " (uzoq)" : ""}`}</p> : null}
+        </Card>
+      ) : null}
       <Card title="Fayllar (foto, akt)">
         <VisitFiles visitId={v.id} data={files} />
       </Card>

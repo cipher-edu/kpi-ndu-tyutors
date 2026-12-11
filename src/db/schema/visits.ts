@@ -38,6 +38,12 @@ export const visits = pgTable(
     geoLat: geo("geo_lat"),
     geoLng: geo("geo_lng"),
     geoAccuracyM: integer("geo_accuracy_m"),
+    /** D-118: GPS fix vaqti (`position.timestamp`, qurilma soati) — server ≤ 3 daqiqa eskiligini tekshiradi. */
+    geoTakenAt: tstz("geo_taken_at"),
+    /** D-118: soxta GPS ehtimoli signallari (rad emas, "shubhali" belgi): `accuracy_tiny`, `coords_round`, `coords_repeat`, `geo_late`. */
+    geoFlags: jsonb("geo_flags").$type<string[]>(),
+    /** D-118: yaratish paytidagi `app_settings.visits.photo_required` qiymati — foto 24 soatda yuklanmasa "Fotosiz" belgisi. */
+    photoRequired: boolean("photo_required").notNull().default(false),
     note: text("note"),
     result: text("result"),
     source: text("source").notNull().default("erp"),

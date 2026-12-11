@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePageUser } from "@/server/auth";
-import { assignableStudents, livingOptions, VISIT_TEXT_MAX } from "@/server/visits";
+import { assignableStudents, livingOptions, visitPhotoRequired, VISIT_TEXT_MAX } from "@/server/visits";
+import { yandexMapsKey } from "@/server/settings";
+import { cspNonce } from "@/server/security/nonce";
+import { uploadMaxBytes } from "@/server/kpi/files";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { one, type SearchParams } from "@/components/tutors/list";
 import { VisitForm } from "@/components/visits/VisitForm";
@@ -26,7 +29,7 @@ export default async function NewVisitPage({ searchParams }: { searchParams: Pro
       ← Tashriflarim
     </Link>
   );
-  const header = <PageHeader title="Tashrif qo'shish" description="Talabaning uyiga, TTJ yoki ijaradagi turar joyiga tashrifingizni kiriting. Tashrifni 24 soat ichida tahrirlash mumkin." meta={back} />;
+  const header = <PageHeader title="Tashrif qo'shish" description="Tashrif joyida turib kiriting: joylashuv qurilma GPS'idan olinadi, suratlar kameradan. Tashrifni 24 soat ichida tahrirlash mumkin." meta={back} />;
   if (!ctx.tutorId) {
     return (
       <div className="flex flex-col gap-6">
@@ -35,7 +38,7 @@ export default async function NewVisitPage({ searchParams }: { searchParams: Pro
       </div>
     );
   }
-  const [students, living] = await Promise.all([assignableStudents(ctx), livingOptions()]);
+  const [students, living, mapsKey, photoRequired, nonce] = await Promise.all([assignableStudents(ctx), livingOptions(), yandexMapsKey(), visitPhotoRequired(), cspNonce()]);
   if (!students.length) {
     return (
       <div className="flex flex-col gap-6">
@@ -60,6 +63,10 @@ export default async function NewVisitPage({ searchParams }: { searchParams: Pro
         minLocal={tashkentLocal(new Date(now.getTime() - 30 * 24 * 3600_000 + 60 * 60_000))}
         textMax={VISIT_TEXT_MAX}
         living={living}
+        mapsKey={mapsKey}
+        nonce={nonce}
+        photoRequired={photoRequired}
+        maxBytes={uploadMaxBytes()}
       />
     </div>
   );

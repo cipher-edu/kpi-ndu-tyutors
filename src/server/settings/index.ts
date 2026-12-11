@@ -17,6 +17,7 @@ export { oauthRedirectUri } from "../hemis/config";
 /** F3 sozlamalar sahifalari uchun faqat-o'qish ko'rinishlari (real DB, sirsiz). */
 export { listFeatureFlags, listIntegrations, type FeatureFlagView, type IntegrationView, type IntegrationViewKey } from "./read";
 export type { FeatureFlagKey } from "../../db/schema/settings";
+export { yandexMapsKey, YANDEX_MAPS_VERSION } from "./maps";
 
 const TTL_MS = 30_000;
 const cache = new Map<string, { v: boolean; at: number }>();

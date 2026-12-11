@@ -25,7 +25,7 @@ import {
   sessionCookieName,
   type RedirectTarget,
 } from "./server/auth/constants";
-import { BASE_SECURITY_HEADERS, buildCsp, CSP_HEADER, generateNonce, HSTS_VALUE, NONCE_HEADER } from "./server/security/headers";
+import { BASE_SECURITY_HEADERS, buildCsp, CSP_HEADER, generateNonce, HSTS_VALUE, mapsAllowedPath, NONCE_HEADER } from "./server/security/headers";
 import { originAllowed } from "./server/security/ip";
 import { isScannerPath } from "./server/security/scanner";
 
@@ -115,7 +115,8 @@ export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const id = requestId(req);
   const nonce = generateNonce();
-  const ctx: Ctx = { id, csp: buildCsp(nonce, { dev: process.env.NODE_ENV === "development" }) };
+  // D-118: Yandex xarita domenlari CSP'ga faqat tashrif sahifalarida (`/visits/*`) qo'shiladi.
+  const ctx: Ctx = { id, csp: buildCsp(nonce, { dev: process.env.NODE_ENV === "development", maps: mapsAllowedPath(pathname) }) };
 
   if (isScannerPath(pathname)) {
     return withHeaders(new NextResponse("Not Found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8" } }), ctx);

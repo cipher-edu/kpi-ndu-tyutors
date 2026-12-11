@@ -18,7 +18,8 @@ import { offsetOf, parseSort, type ListQuery, type ListQueryOptions } from "../h
 import { academicYearStart, assertUuid, audit, type Actor, type RequestMeta } from "../http/service";
 import { zDate, zDateTime, zId } from "../http/validation";
 import { getTutor, tutorScopeWhere } from "../org";
-import { resolveScope, requirePermission } from "../rbac";
+import { hasPermission, resolveScope, requirePermission } from "../rbac";
+import { checkVisitGeo } from "./geo";
 
 export const VISIT_EDIT_WINDOW_MS = 24 * 3600_000;
 const MAX_BACKDATE_MS = 30 * 24 * 3600_000;
@@ -77,6 +78,9 @@ const cols = {
   geoLat: visits.geoLat,
   geoLng: visits.geoLng,
   geoAccuracyM: visits.geoAccuracyM,
+  geoTakenAt: visits.geoTakenAt,
+  geoFlags: visits.geoFlags,
+  photoRequired: visits.photoRequired,
   note: visits.note,
   result: visits.result,
   source: visits.source,
@@ -100,7 +104,15 @@ export type VisitDto = {
   facultyId: string | null;
   visitedAt: string;
   kind: string;
-  geo: { lat: number; lng: number; accuracyM: number | null } | null;
+  /** `takenAt` — GPS fix vaqti (D-118; eski yozuvlarda null). */
+  geo: { lat: number; lng: number; accuracyM: number | null; takenAt: string | null } | null;
+  /** D-118: soxta GPS ehtimoli signallari ("shubhali", rad emas) — `geo.ts`. */
+  geoFlags: string[];
+  /**
+   * D-118 `visits.photo_required`: `pending` — foto kutilmoqda (24 soat ichida), `missing` — 24 soat o'tdi, foto yo'q,
+   * `ok` — foto bor; talab qilinmagan → null.
+   */
+  photoStatus: "ok" | "pending" | "missing" | null;
   note: string | null;
   result: string | null;
   source: string;
@@ -140,6 +152,33 @@ export async function visitFarKm(): Promise<number> {
   return v;
 }
 
+/** D-118: `app_settings.visits.photo_required` (yo'q → standart **true**; `false` yoki `{enabled:false}` → o'chiq). 60 s kesh. */
+let photoReqCache: { v: boolean; at: number } | null = null;
+export async function visitPhotoRequired(): Promise<boolean> {
+  if (photoReqCache && Date.now() - photoReqCache.at < 60_000) return photoReqCache.v;
+  let v = true;
+  try {
+    const [r] = await db.select({ value: appSettings.value }).from(appSettings).where(eq(appSettings.key, "visits.photo_required")).limit(1);
+    const raw = r?.value as { enabled?: unknown } | boolean | undefined;
+    if (raw === false || (typeof raw === "object" && raw !== null && raw.enabled === false)) v = false;
+  } catch {
+    /* jadval yo'q — standart */
+  }
+  photoReqCache = { v, at: Date.now() };
+  return v;
+}
+export function clearVisitSettingsCache(): void {
+  photoReqCache = null;
+  farCache = null;
+}
+
+/** Ro'yxat/API javobi: talaba manzil nuqtasi (faqat tafsilot xaritasi uchun) chiqarilmaydi. */
+function pub<T extends { studentGeo?: unknown }>(d: T): Omit<T, "studentGeo"> {
+  const { studentGeo: _sg, ...rest } = d;
+  void _sg;
+  return rest;
+}
+
 /** Haversine, km. */
 export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const R = 6371;
@@ -150,7 +189,7 @@ export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; ln
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-function toDto(r: Row, actor: Actor, now = new Date(), farKm = VISIT_FAR_KM_DEFAULT): VisitDto {
+function toDto(r: Row, actor: Actor, now = new Date(), farKm = VISIT_FAR_KM_DEFAULT): VisitDto & { studentGeo: { lat: number; lng: number } | null } {
   const created = r.createdAt as Date;
   const vg = r.geoLat !== null && r.geoLng !== null ? { lat: Number(r.geoLat), lng: Number(r.geoLng) } : null;
   const sg = r.studentGeoLat != null && r.studentGeoLng != null ? { lat: Number(r.studentGeoLat), lng: Number(r.studentGeoLng) } : null;
@@ -164,7 +203,12 @@ function toDto(r: Row, actor: Actor, now = new Date(), farKm = VISIT_FAR_KM_DEFA
     facultyId: (r.facultyId as string | null) ?? null,
     visitedAt: (r.visitedAt as Date).toISOString(),
     kind: r.kind as string,
-    geo: r.geoLat !== null && r.geoLng !== null ? { lat: Number(r.geoLat), lng: Number(r.geoLng), accuracyM: (r.geoAccuracyM as number | null) ?? null } : null,
+    geo:
+      r.geoLat !== null && r.geoLng !== null
+        ? { lat: Number(r.geoLat), lng: Number(r.geoLng), accuracyM: (r.geoAccuracyM as number | null) ?? null, takenAt: r.geoTakenAt ? (r.geoTakenAt as Date).toISOString() : null }
+        : null,
+    geoFlags: Array.isArray(r.geoFlags) ? (r.geoFlags as string[]) : [],
+    photoStatus: r.photoRequired !== true ? null : Number(r.photoCount ?? 0) > 0 ? "ok" : now.getTime() - created.getTime() <= VISIT_EDIT_WINDOW_MS ? "pending" : "missing",
     note: (r.note as string | null) ?? null,
     result: (r.result as string | null) ?? null,
     source: r.source as string,
@@ -177,6 +221,7 @@ function toDto(r: Row, actor: Actor, now = new Date(), farKm = VISIT_FAR_KM_DEFA
     actCount: Number(r.actCount ?? 0),
     distanceKm: dist,
     far: dist !== null && dist > farKm,
+    studentGeo: sg,
   };
 }
 
@@ -223,7 +268,7 @@ export async function listVisits(actor: Actor, q: ListQuery, window: { from: Dat
   ]);
   const now = new Date();
   const farKm = await visitFarKm();
-  return { items: rows.map((r) => toDto(r as Row, actor, now, farKm)), total: Number(total) };
+  return { items: rows.map((r) => pub(toDto(r as Row, actor, now, farKm))), total: Number(total) };
 }
 
 export type VisitsByTutorRow = {
@@ -365,8 +410,13 @@ export const CreateVisitInput = z
     studentId: zId,
     visitedAt: zDateTime,
     kind: z.enum(VISIT_KINDS),
+    /**
+     * D-118: faqat GPS fix (`coords` + `position.timestamp`); `online` dan boshqa turda majburiy, server `checkVisitGeo`
+     * (≤ 3 daq, aniqlik ≤ 100 m, O'zbekiston bbox) bilan tekshiradi.
+     */
     geo: z
-      .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), accuracyM: z.number().int().min(0).max(100_000).nullable().optional() })
+      .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), accuracyM: z.number().min(0).max(100_000), takenAt: zDateTime })
+      .strict()
       .nullable()
       .optional(),
     note: text,
@@ -433,11 +483,15 @@ async function buildLivingCheck(input: LivingCheckInput | null | undefined, stud
 }
 
 /** Tashrif tafsiloti (scope ichida) + yashash tekshiruvi nomlari. */
-export type VisitDetail = VisitDto & { living: { label: string; before: string | null; after: string | null }[] };
+export type VisitDetail = VisitDto & {
+  living: { label: string; before: string | null; after: string | null }[];
+  /** D-118 xarita: talabaning HEMIS manzil nuqtasi (D-63, 2 xona ≈ 1 km) — faqat `students.read_sensitive` bo'lsa. */
+  studentGeo: { lat: number; lng: number } | null;
+};
 
 export async function getVisit(actor: Actor, id: string, now = new Date()): Promise<VisitDetail> {
   requirePermission(actor, "visits.read");
-  const dto = toDto(await loadVisit(actor, id), actor, now, await visitFarKm());
+  const { studentGeo, ...dto } = toDto(await loadVisit(actor, id), actor, now, await visitFarKm());
   const living: VisitDetail["living"] = [];
   const lc = dto.livingCheck;
   if (lc) {
@@ -453,7 +507,7 @@ export async function getVisit(actor: Actor, id: string, now = new Date()): Prom
       living.push({ label, before: f(lc.before), after });
     }
   }
-  return { ...dto, living };
+  return { ...dto, living, studentGeo: hasPermission(actor, "students.read_sensitive") ? studentGeo : null };
 }
 
 /** `createVisit` + takror belgisi (API: yangi → 201, takror → 200). */
@@ -470,11 +524,12 @@ export async function createVisitIdempotent(actor: Actor, input: CreateVisitInpu
       .limit(1);
     if (!ex) return null;
     if (ex.deletedAt) throw new ConflictError("Bu so'rov bilan kiritilgan tashrif o'chirilgan. Formani qayta oching.");
-    return toDto(await loadVisit(actor, ex.id), actor, now, await visitFarKm());
+    return pub(toDto(await loadVisit(actor, ex.id), actor, now, await visitFarKm()));
   };
   const prev = await replay();
   if (prev) return { visit: prev, replayed: true };
   const visitedAt = checkVisitedAt(input.visitedAt, now);
+  const geo = checkVisitGeo(input.kind, input.geo, visitedAt, now);
   const [assigned] = await db
     .select({ id: students.id })
     .from(students)
@@ -482,6 +537,16 @@ export async function createVisitIdempotent(actor: Actor, input: CreateVisitInpu
     .limit(1);
   if (!assigned) throw new NotFoundError("Talaba topilmadi yoki sizga biriktirilmagan");
   const livingCheck = await buildLivingCheck(input.livingCheck, input.studentId);
+  if (geo) {
+    // `coords_repeat`: shu tyutorning boshqa tashrifida aynan shu nuqta (numeric(9,6)) — haqiqiy GPS'da deyarli uchramaydi.
+    const [dup] = await db
+      .select({ id: visits.id })
+      .from(visits)
+      .where(and(eq(visits.tutorId, tutorId), isNull(visits.deletedAt), sql`${visits.geoLat} = round(${geo.lat}::numeric, 6)`, sql`${visits.geoLng} = round(${geo.lng}::numeric, 6)`))
+      .limit(1);
+    if (dup) geo.flags.push("coords_repeat");
+  }
+  const photoRequired = await visitPhotoRequired();
   const rows = await db
     .insert(visits)
     .values({
@@ -489,9 +554,12 @@ export async function createVisitIdempotent(actor: Actor, input: CreateVisitInpu
       studentId: input.studentId,
       visitedAt,
       kind: input.kind,
-      geoLat: input.geo?.lat ?? null,
-      geoLng: input.geo?.lng ?? null,
-      geoAccuracyM: input.geo?.accuracyM ?? null,
+      geoLat: geo?.lat ?? null,
+      geoLng: geo?.lng ?? null,
+      geoAccuracyM: geo?.accuracyM ?? null,
+      geoTakenAt: geo?.takenAt ?? null,
+      geoFlags: geo?.flags.length ? geo.flags : null,
+      photoRequired,
       note: input.note ?? null,
       result: input.result ?? null,
       source: "erp",
@@ -506,10 +574,10 @@ export async function createVisitIdempotent(actor: Actor, input: CreateVisitInpu
     if (won) return { visit: won, replayed: true };
     throw new ConflictError("Tashrifni saqlab bo'lmadi. Qayta urinib ko'ring.");
   }
-  const dto = toDto(await loadVisit(actor, rows[0].id), actor, now, await visitFarKm());
+  const dto = pub(toDto(await loadVisit(actor, rows[0].id), actor, now, await visitFarKm()));
   await audit(
     actor,
-    { action: "visit.create", entity: "visit", entityId: dto.id, facultyId: dto.facultyId, after: { studentId: dto.studentId, visitedAt: dto.visitedAt, kind: dto.kind, livingCheck: livingCheck ? { confirmed: livingCheck.confirmed } : null } },
+    { action: "visit.create", entity: "visit", entityId: dto.id, facultyId: dto.facultyId, after: { studentId: dto.studentId, visitedAt: dto.visitedAt, kind: dto.kind, livingCheck: livingCheck ? { confirmed: livingCheck.confirmed } : null, geoAccuracyM: dto.geo?.accuracyM ?? null, geoFlags: dto.geoFlags } },
     meta,
   );
   return { visit: dto, replayed: false };
@@ -548,7 +616,11 @@ export async function patchVisit(actor: Actor, id: string, input: PatchVisitInpu
   assertEditable(actor, cur, now);
   assertVersion(input.version, { version: cur.version as number });
   const farKm = await visitFarKm();
-  const before = toDto(cur, actor, now, farKm);
+  const before = pub(toDto(cur, actor, now, farKm));
+  // D-118: joylashuvsiz (onlayn) tashrifni joyida bo'ladigan turga o'tkazib bo'lmaydi — geo tahrirlanmaydi.
+  if (input.kind && input.kind !== "online" && !before.geo && before.source === "erp" && before.kind === "online") {
+    throw new ValidationError(undefined, { kind: "Onlayn tashrif joylashuvsiz saqlangan — boshqa turga o'zgartirib bo'lmaydi. Yangi tashrif kiriting." });
+  }
   const livingCheck = input.livingCheck === undefined ? undefined : await buildLivingCheck(input.livingCheck, before.studentId, before.livingCheck?.before);
   const upd = await db
     .update(visits)
@@ -564,7 +636,7 @@ export async function patchVisit(actor: Actor, id: string, input: PatchVisitInpu
     .where(and(eq(visits.id, before.id), eq(visits.version, before.version)))
     .returning({ id: visits.id });
   if (!upd.length) assertVersion(input.version, { version: before.version + 1 });
-  const after = toDto(await loadVisit(actor, before.id), actor, now, farKm);
+  const after = pub(toDto(await loadVisit(actor, before.id), actor, now, farKm));
   const pick = (v: VisitDto) => ({ visitedAt: v.visitedAt, kind: v.kind, note: v.note, result: v.result, livingCheck: v.livingCheck });
   await audit(actor, { action: "visit.update", entity: "visit", entityId: before.id, facultyId: before.facultyId, before: pick(before), after: pick(after) }, meta);
   return after;

@@ -103,7 +103,7 @@ describe("visits", () => {
   const now = new Date("2026-12-10T12:00:00+05:00");
   let visitId: string;
   it("yaratish: faqat tyutor, faqat o'z talabasi, sana chegaralari", async () => {
-    const input = { studentId: ID.S1, visitedAt: "2026-12-10T10:00:00+05:00", kind: "rent" as const, geo: { lat: 41.3, lng: 69.2 }, note: "Hammasi joyida" };
+    const input = { studentId: ID.S1, visitedAt: "2026-12-10T10:00:00+05:00", kind: "rent" as const, geo: { lat: 41.3, lng: 69.2, accuracyM: 15, takenAt: "2026-12-10T11:59:30+05:00" }, note: "Hammasi joyida" };
     await expect(createVisit(actors.admin, input, {}, now)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(createVisit(actors.tutor, { ...input, studentId: ID.S3 }, {}, now)).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(createVisit(actors.tutor, { ...input, visitedAt: "2026-12-11T10:00:00+05:00" }, {}, now)).rejects.toMatchObject({ code: "VALIDATION" });

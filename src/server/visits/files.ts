@@ -23,8 +23,8 @@ const MIMES: Record<VisitFileKind, string[]> = {
   photo: ["image/jpeg", "image/png", "image/webp"],
   act: ["application/pdf", "image/jpeg", "image/png"],
 };
-/** Foto tashrifdan shuncha oldin olingan bo'lsa — ogohlantirish (P5). */
-const PHOTO_OLD_MS = 48 * 3600_000;
+/** D-118: foto vaqti (`taken_at`) tashrif vaqtidan shuncha (har ikki tomonga) farq qilsa — "shubhali". */
+export const PHOTO_SUSPICIOUS_MS = 48 * 3600_000;
 
 export function isVisitFileKind(v: unknown): v is VisitFileKind {
   return typeof v === "string" && (VISIT_FILE_KINDS as readonly string[]).includes(v);
@@ -38,8 +38,8 @@ export type VisitFileDto = {
   size: number;
   takenAt: string | null;
   createdAt: string;
-  /** Foto tashrif sanasidan > 48 soat oldin olingan. */
-  takenBeforeVisit: boolean;
+  /** D-118: foto `taken_at` tashrif vaqtidan > 48 soat farq qiladi (oldin yoki keyin) — "shubhali". */
+  takenSuspicious: boolean;
 };
 
 export type VisitFilesView = {
@@ -72,7 +72,7 @@ const dto = (r: { id: string; kind: string; name: string; mime: string; size: nu
   size: r.size,
   takenAt: r.takenAt ? r.takenAt.toISOString() : null,
   createdAt: r.createdAt.toISOString(),
-  takenBeforeVisit: r.kind === "photo" && !!r.takenAt && visitedAt.getTime() - r.takenAt.getTime() > PHOTO_OLD_MS,
+  takenSuspicious: r.kind === "photo" && !!r.takenAt && Math.abs(visitedAt.getTime() - r.takenAt.getTime()) > PHOTO_SUSPICIOUS_MS,
 });
 
 async function rowsOf(visitId: string) {
@@ -103,7 +103,19 @@ export async function listVisitFiles(actor: Actor, visitId: string, now = new Da
   return { items, canView: canViewSensitive(actor, v), canAdd, canDelete, limits: VISIT_FILE_LIMITS, maxBytes: uploadMaxBytes() };
 }
 
-export async function uploadVisitFile(actor: Actor, visitId: string, kind: VisitFileKind, file: File, meta: RequestMeta = {}, now = new Date()): Promise<VisitFileDto & { duplicate: boolean }> {
+/**
+ * `clientTakenAt` — D-118: klient rasmni canvas bilan kichraytirganda EXIF yo'qoladi; brauzer ASL fayl EXIF `DateTimeOriginal`
+ * ini o'qib yuboradi. Faqat fayldagi EXIF vaqti bo'lmasa ishlatiladi (ishonch darajasi EXIF bilan bir xil — ikkalasi ham klientdan).
+ */
+export async function uploadVisitFile(
+  actor: Actor,
+  visitId: string,
+  kind: VisitFileKind,
+  file: File,
+  meta: RequestMeta = {},
+  now = new Date(),
+  clientTakenAt: Date | null = null,
+): Promise<VisitFileDto & { duplicate: boolean }> {
   requirePermission(actor, "visits.create");
   if (!isVisitFileKind(kind)) throw new ValidationError(undefined, { kind: "photo | act" });
   const v = await loadVisitRow(actor, visitId);
@@ -125,17 +137,19 @@ export async function uploadVisitFile(actor: Actor, visitId: string, kind: Visit
   }
   const clean = sanitizeImage(raw, mime);
   if (!clean) throw new UnsupportedMediaTypeError("Rasm fayli buzilgan — boshqa fayl tanlang");
+  const declared = kind === "photo" && clientTakenAt && !Number.isNaN(clientTakenAt.getTime()) && clientTakenAt.getTime() <= now.getTime() + 5 * 60_000 ? clientTakenAt : null;
+  const takenAt = clean.takenAt ?? declared;
   const stored = await storeFile(actor, clean.buf, file.name, mime, "visits");
   const [vf] = await db
     .insert(visitFiles)
-    .values({ visitId: v.id as string, fileId: stored.id, kind, takenAt: clean.takenAt })
+    .values({ visitId: v.id as string, fileId: stored.id, kind, takenAt })
     .returning({ createdAt: visitFiles.createdAt });
   await audit(
     actor,
-    { action: "visit.file.add", entity: "visit", entityId: v.id as string, facultyId: (v.facultyId as string | null) ?? null, after: { fileId: stored.id, kind, mime, size: stored.size, takenAt: clean.takenAt?.toISOString() ?? null } },
+    { action: "visit.file.add", entity: "visit", entityId: v.id as string, facultyId: (v.facultyId as string | null) ?? null, after: { fileId: stored.id, kind, mime, size: stored.size, takenAt: takenAt?.toISOString() ?? null, takenAtSource: clean.takenAt ? "exif" : declared ? "client" : null } },
     meta,
   );
-  return { ...dto({ id: stored.id, kind, name: stored.name, mime, size: stored.size, takenAt: clean.takenAt, createdAt: vf.createdAt }, v.visitedAt as Date), duplicate: stored.duplicate };
+  return { ...dto({ id: stored.id, kind, name: stored.name, mime, size: stored.size, takenAt, createdAt: vf.createdAt }, v.visitedAt as Date), duplicate: stored.duplicate };
 }
 
 async function fileOf(visitId: string, fileId: string) {

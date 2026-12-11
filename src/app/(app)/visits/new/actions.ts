@@ -21,11 +21,13 @@ export async function createVisitAction(_prev: VisitFormState, form: FormData): 
     const lng = formNum(form.get("geoLng"));
     const acc = formNum(form.get("geoAccuracyM"));
     const rid = String(form.get("clientRequestId") ?? "");
+    const takenAt = formStr(form.get("geoTakenAt"));
     const parsed = CreateVisitInput.safeParse({
       studentId: String(form.get("studentId") ?? ""),
       visitedAt: formVisitedAt(form),
       kind: String(form.get("kind") ?? ""),
-      geo: lat !== null && lng !== null ? { lat, lng, accuracyM: acc === null ? null : Math.round(acc) } : null,
+      // D-118: faqat GPS fix (yashirin maydonlar, klient `watchPosition` dan to'ldiradi); tekshiruv — servis `checkVisitGeo`.
+      geo: lat !== null && lng !== null && acc !== null && takenAt ? { lat, lng, accuracyM: acc, takenAt } : null,
       result: formStr(form.get("result")),
       note: formStr(form.get("note")),
       clientRequestId: UUID.test(rid) ? rid : undefined,

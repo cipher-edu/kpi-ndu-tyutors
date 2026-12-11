@@ -22,6 +22,8 @@ export {
   LivingCheckInput,
   DeleteReason,
   visitFarKm,
+  visitPhotoRequired,
+  clearVisitSettingsCache,
   type LivingOptions,
   type VisitDetail,
   type VisitDto,
@@ -29,3 +31,4 @@ export {
 } from "./service";
 export { tutorStudentVisits, STUDENT_VISIT_STATUSES, type StudentVisitStatus, type StudentVisitInfo, type TutorStudentVisitRow, type TutorStudentVisits } from "./students";
 export { listVisitFiles, uploadVisitFile, deleteVisitFile, readVisitFile, isVisitFileKind, VISIT_FILE_LIMITS, VISIT_FILE_WINDOW_MS, type VisitFileDto, type VisitFilesView } from "./files";
+export { checkVisitGeo, geoSignals, insideUzbekistan, GEO_MAX_ACCURACY_M, GEO_MAX_AGE_MS, UZ_BBOX } from "./geo";

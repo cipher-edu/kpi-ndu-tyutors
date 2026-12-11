@@ -4,7 +4,7 @@
  */
 import { apiRoute, created, ok, ValidationError } from "@/server/http";
 import { requestMeta } from "@/server/http/service";
-import { MULTIPART_OVERHEAD, readFormDataLimited } from "@/server/http/validation";
+import { MULTIPART_OVERHEAD, readFormDataLimited, zDateTime } from "@/server/http/validation";
 import { uploadMaxBytes } from "@/server/kpi/files";
 import { isVisitFileKind, listVisitFiles, uploadVisitFile } from "@/server/visits";
 
@@ -19,5 +19,8 @@ export const POST = apiRoute<P>(async ({ req, params, actor, requestId }) => {
   const kind = form.get("kind");
   if (!isVisitFileKind(kind)) throw new ValidationError("Fayl turi tanlanmagan", { kind: "Foto yoki akt" });
   if (!(file instanceof File)) throw new ValidationError("Fayl tanlanmagan", { file: "Majburiy" });
-  return created(await uploadVisitFile(actor, params.id, kind, file, requestMeta(req, requestId)));
+  // D-118: klient kichraytirgan foto uchun asl EXIF vaqti (ixtiyoriy, ISO).
+  const t = form.get("takenAt");
+  const takenAt = typeof t === "string" && zDateTime.safeParse(t).success ? new Date(t) : null;
+  return created(await uploadVisitFile(actor, params.id, kind, file, requestMeta(req, requestId), new Date(), takenAt));
 });

@@ -39,8 +39,8 @@ export function VisitFiles({ visitId, data }: { visitId: string; data: VisitFile
       else {
         const d = body?.data;
         setMsg(
-          d?.takenBeforeVisit
-            ? { tone: "warning", text: `Yuklandi. Foto tashrif sanasidan oldin olingan (${formatDateTime(d.takenAt!)}). Tekshiruvda belgilanadi.` }
+          d?.takenSuspicious
+            ? { tone: "warning", text: `Yuklandi. Foto vaqti (${formatDateTime(d.takenAt!)}) tashrif vaqtidan 48 soatdan ko'p farq qiladi — shubhali deb belgilanadi.` }
             : d?.duplicate
               ? { tone: "warning", text: "Yuklandi. Diqqat: xuddi shu fayl tizimda boshqa foydalanuvchida ham bor." }
               : { tone: "success", text: `${KIND_LABEL[kind]} yuklandi` },
@@ -93,9 +93,9 @@ export function VisitFiles({ visitId, data }: { visitId: string; data: VisitFile
               </span>
               <span className="te-num text-xs text-muted">{formatFileSize(f.size)}</span>
               {f.takenAt ? <span className="te-num text-xs text-muted">{`olingan ${formatDateTime(f.takenAt)}`}</span> : null}
-              {f.takenBeforeVisit ? (
+              {f.takenSuspicious ? (
                 <Badge tone="warning" size="sm" icon="alert">
-                  Tashrifdan oldin olingan
+                  Shubhali: vaqt 48 soatdan ko&apos;p farq
                 </Badge>
               ) : null}
               <span className="flex items-center gap-1">

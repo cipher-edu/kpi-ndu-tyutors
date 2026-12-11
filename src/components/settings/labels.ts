@@ -22,6 +22,7 @@ export const INTEGRATION_LABEL: Record<IntegrationKey, string> = {
   telegram: "Telegram bot",
   smtp: "SMTP (e-pochta)",
   ai: "AI xulosa provayderi",
+  yandex_maps: "Yandex xarita (JS API)",
 };
 
 export type FlagMeta = { label: string; description: string; danger?: string };

@@ -53,7 +53,11 @@ describe("/api/v1 routes", () => {
   });
   it("POST: Origin yo'q/begona → 403; to'g'ri → 201", async () => {
     current = actors.tutor as unknown as HttpActor;
-    const body = { studentId: ID.S1, visitedAt: new Date(Date.now() - 3600_000).toISOString(), kind: "home" };
+    // D-118: joyidagi tashrif — GPS fix majburiy (≤ 3 daq, aniqlik ≤ 100 m, O'zbekiston)
+    const body = { studentId: ID.S1, visitedAt: new Date(Date.now() - 3600_000).toISOString(), kind: "home", geo: { lat: 41.3111457, lng: 69.2797213, accuracyM: 12.5, takenAt: new Date(Date.now() - 20_000).toISOString() } };
+    const noGeo = await visitsRoute.POST(post("/api/v1/visits", { ...body, geo: undefined }), ctx({}));
+    expect(noGeo.status).toBe(400);
+    expect((await noGeo.json()).error.fields).toHaveProperty("geo");
     expect((await visitsRoute.POST(post("/api/v1/visits", body, null), ctx({}))).status).toBe(403);
     expect((await visitsRoute.POST(post("/api/v1/visits", body, "https://evil.example"), ctx({}))).status).toBe(403);
     const bad = await visitsRoute.POST(post("/api/v1/visits", { ...body, kind: "castle" }), ctx({}));

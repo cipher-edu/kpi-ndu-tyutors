@@ -1,23 +1,26 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Button, ButtonLink, FieldRow, Input, Select, Textarea, formatDate, formatNumber, useToast, type SelectOptionGroup } from "@/components/ui";
 import type { VisitFormState } from "@/app/(app)/visits/new/actions";
 import type { LivingOptions } from "@/server/visits";
 import type { VisitLivingCheck } from "@/db/schema/visits";
 import { KIND_LABEL } from "./StudentVisits";
+import { gpsProblem, useGpsFix, VisitGeoField } from "./VisitGeo";
+import { VisitFormFiles, type PendingFile } from "./VisitFormFiles";
+import { ensureMapsDocument } from "./YandexMap";
 
 /*
  * Tashrif kiritish/tahrirlash formasi (D-94 / W1-F2-07, I-QZ10). Tahrirda talaba va joylashuv o'zgarmaydi (dalil), `version` bilan. Server Action + `useActionState`: yuborilayotganda tugma bloklanadi,
- * `clientRequestId` (forma ochilganda bir marta) — takroriy yuborish bitta yozuv beradi. Joylashuv ixtiyoriy
- * (brauzer geolokatsiyasi, aniqlik ko'rsatiladi). Vaqt — Toshkent; 30 kundan eski / kelajak sanani server rad etadi.
+ * `clientRequestId` (forma ochilganda bir marta) — takroriy yuborish bitta yozuv beradi. Vaqt — Toshkent; 30 kundan eski /
+ * kelajak sanani server rad etadi.
+ * D-118: joylashuv MAJBURIY (onlayn turidan tashqari) va faqat GPS'dan (`VisitGeo`, Yandex xarita — faqat ko'rsatish);
+ * suratlar/akt shu formaning o'zida: avval tashrif yaratiladi, keyin fayllar birma-bir yuklanadi; xato bo'lgan fayl
+ * nomi bilan ko'rsatiladi va qayta yuklanadi (tashrif qayta yaratilmaydi — `createdId` / `clientRequestId`).
  */
 
 export type VisitFormStudent = { id: string; fullName: string; groupName: string | null; lastVisitAt: string | null };
-
-type Geo = { lat: number; lng: number; accuracyM: number | null };
-type GeoState = { status: "idle" | "loading" | "ok" | "error"; geo?: Geo; message?: string };
 
 const KINDS = Object.entries(KIND_LABEL).map(([value, label]) => ({ value, label }));
 
@@ -100,6 +103,10 @@ export function VisitForm({
   textMax,
   living,
   edit,
+  mapsKey = null,
+  nonce,
+  photoRequired = false,
+  maxBytes = 10 * 1024 * 1024,
 }: {
   action: (prev: VisitFormState, form: FormData) => Promise<VisitFormState>;
   students: VisitFormStudent[];
@@ -110,25 +117,95 @@ export function VisitForm({
   textMax: number;
   living: LivingOptions;
   edit?: VisitFormEdit;
+  /** D-118: Yandex Maps JS kaliti (yo'q → "kalit sozlanmagan" holati). */
+  mapsKey?: string | null;
+  nonce?: string;
+  /** D-118 `app_settings.visits.photo_required`. */
+  photoRequired?: boolean;
+  maxBytes?: number;
 }) {
-  const [state, formAction, pending] = useActionState(action, null);
+  const [state, setState] = useState<VisitFormState>(null);
+  const [pending, setPending] = useState(false);
   const [requestId, setRequestId] = useState(newRequestId);
-  const [geo, setGeo] = useState<GeoState>({ status: "idle" });
+  const [kind, setKind] = useState(edit?.kind ?? "");
+  const [files, setFiles] = useState<PendingFile[]>([]);
+  /** Tashrif yaratildi, lekin ba'zi fayllar yuklanmadi. */
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [clientErr, setClientErr] = useState<{ geo?: string; files?: string }>({});
+  const gps = useGpsFix();
   const router = useRouter();
   const toast = useToast();
 
   useEffect(() => {
-    if (!state) return;
-    if (state.ok) {
-      toast.success(state.message);
-      router.push(state.id ? `/visits/${state.id}` : "/visits");
-      router.refresh();
-    } else if (!state.fields) {
-      // Server rad etdi (masalan biriktirish o'zgargan) — keyingi urinish yangi so'rov.
-      setRequestId(newRequestId());
+    // Client navigatsiya bilan kelinganda hujjat CSP'sida Yandex yo'q — kiritishdan oldin bir marta qayta yuklash.
+    if (!edit && mapsKey) ensureMapsDocument();
+  }, [edit, mapsKey]);
+
+  /** Fayllarni birma-bir yuklaydi; hammasi yuklansa true. */
+  async function uploadAll(visitId: string, list: PendingFile[]): Promise<boolean> {
+    let ok = true;
+    for (const f of list) {
+      if (f.status === "done") continue;
+      setFiles((cur) => cur.map((x) => (x.key === f.key ? { ...x, status: "uploading", error: undefined } : x)));
+      let err: string | null = null;
+      try {
+        const fd = new FormData();
+        fd.set("kind", f.kind);
+        fd.set("file", f.blob, f.name);
+        if (f.takenAt) fd.set("takenAt", f.takenAt);
+        const res = await fetch(`/api/v1/visits/${visitId}/files`, { method: "POST", body: fd, headers: { "x-requested-with": "fetch" } });
+        if (!res.ok) {
+          const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+          err = res.status === 413 ? "Fayl juda katta" : (body?.error?.message ?? `Yuklab bo'lmadi (HTTP ${res.status})`);
+        }
+      } catch {
+        err = "Internet aloqasi yo'q";
+      }
+      if (err) ok = false;
+      setFiles((cur) => cur.map((x) => (x.key === f.key ? { ...x, status: err ? "error" : "done", error: err ?? undefined } : x)));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state]);
+    return ok;
+  }
+
+  function finish(id: string, message: string) {
+    toast.success(message);
+    router.push(`/visits/${id}`);
+    router.refresh();
+  }
+
+  async function submit(data: FormData) {
+    setPending(true);
+    try {
+      if (edit) {
+        const r = await action(null, data);
+        setState(r);
+        if (r?.ok) {
+          toast.success(r.message);
+          router.push(r.id ? `/visits/${r.id}` : `/visits/${edit.id}`);
+          router.refresh();
+        }
+        return;
+      }
+      let id = createdId;
+      if (!id) {
+        const r = await action(null, data);
+        setState(r);
+        if (!r?.ok || !r.id) {
+          // Server rad etdi (masalan biriktirish o'zgargan) — keyingi urinish yangi so'rov.
+          if (r && !r.ok && !r.fields) setRequestId(newRequestId());
+          return;
+        }
+        id = r.id;
+        setCreatedId(id);
+      }
+      const all = await uploadAll(id, files);
+      if (all) finish(id, files.length ? "Tashrif va fayllar saqlandi" : "Tashrif saqlandi");
+    } catch {
+      setState({ ok: false, message: "Internet aloqasi yo'q yoki server javob bermadi. Qayta urinib ko'ring — tashrif ikki marta yaratilmaydi.", at: Date.now() });
+    } finally {
+      setPending(false);
+    }
+  }
 
   const options = useMemo<SelectOptionGroup[]>(() => {
     const by = new Map<string, VisitFormStudent[]>();
@@ -144,25 +221,10 @@ export function VisitForm({
       }));
   }, [students]);
 
-  const locate = () => {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGeo({ status: "error", message: "Brauzer joylashuvni aniqlay olmaydi. Tashrifni joylashuvsiz saqlash mumkin." });
-      return;
-    }
-    setGeo({ status: "loading" });
-    navigator.geolocation.getCurrentPosition(
-      (p) => setGeo({ status: "ok", geo: { lat: Number(p.coords.latitude.toFixed(6)), lng: Number(p.coords.longitude.toFixed(6)), accuracyM: Number.isFinite(p.coords.accuracy) ? Math.round(p.coords.accuracy) : null } }),
-      (e) =>
-        setGeo({
-          status: "error",
-          message: e.code === e.PERMISSION_DENIED ? "Joylashuvga ruxsat berilmadi. Brauzer sozlamasida ruxsat bering yoki joylashuvsiz saqlang." : "Joylashuvni aniqlab bo'lmadi. Qayta urinib ko'ring yoki joylashuvsiz saqlang.",
-        }),
-      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
-    );
-  };
-
   const f = state && !state.ok ? state.fields ?? {} : {};
-  const g = geo.status === "ok" ? geo.geo : undefined;
+  const online = kind === "online";
+  const locked = pending || !!createdId;
+  const failed = files.filter((x) => x.status === "error");
 
   return (
     <form
@@ -171,8 +233,20 @@ export function VisitForm({
         // `action=` o'rniga: React 19 forma action'dan keyin maydonlarni tozalaydi — xato bo'lsa kiritilgan matn yo'qolmasin.
         e.preventDefault();
         if (pending) return;
-        const data = new FormData(e.currentTarget);
-        startTransition(() => formAction(data));
+        if (!edit && !createdId) {
+          const errs: { geo?: string; files?: string } = {};
+          if (!online) {
+            const p = gpsProblem(gps.state.fix);
+            if (p) {
+              errs.geo = p;
+              if (gps.state.fix && Date.now() - gps.state.fix.timestamp > 170_000) gps.start();
+            }
+          }
+          if (photoRequired && !files.some((x) => x.kind === "photo")) errs.files = "Kamida 1 ta surat oling.";
+          setClientErr(errs);
+          if (errs.geo || errs.files) return;
+        }
+        void submit(new FormData(e.currentTarget));
       }}
     >
       {edit ? (
@@ -183,17 +257,28 @@ export function VisitForm({
       ) : (
         <input type="hidden" name="clientRequestId" value={requestId} />
       )}
-      {g && !edit ? (
-        <>
-          <input type="hidden" name="geoLat" value={g.lat} />
-          <input type="hidden" name="geoLng" value={g.lng} />
-          <input type="hidden" name="geoAccuracyM" value={g.accuracyM ?? ""} />
-        </>
-      ) : null}
-
       {state && !state.ok ? (
         <Alert tone="danger" title="Tashrif saqlanmadi">
           {state.message}
+        </Alert>
+      ) : null}
+      {createdId ? (
+        <Alert tone={failed.length ? "warning" : "info"} title={failed.length ? "Tashrif saqlandi, lekin ba'zi fayllar yuklanmadi" : "Tashrif saqlandi — fayllar yuklanmoqda"}>
+          {failed.length ? (
+            <span className="flex flex-col gap-2">
+              <span>
+                {failed.map((x) => `${x.name}: ${x.error ?? "xato"}`).join("; ")}
+              </span>
+              <span className="flex flex-wrap gap-2">
+                <Button type="button" size="sm" variant="primary" iconLeft="refresh" loading={pending} disabled={pending} onClick={() => void submit(new FormData())}>
+                  Qayta yuklash
+                </Button>
+                <ButtonLink href={`/visits/${createdId}`} size="sm" variant="ghost">
+                  Tashrifni ochish (fayllarni keyin qo&apos;shish)
+                </ButtonLink>
+              </span>
+            </span>
+          ) : null}
         </Alert>
       ) : null}
 
@@ -214,7 +299,7 @@ export function VisitForm({
           {(p) => <Input {...p} type="datetime-local" name="visitedAt" defaultValue={edit?.visitedAtLocal ?? nowLocal} min={minLocal} max={nowLocal} invalid={!!f.visitedAt} />}
         </FieldRow>
         <FieldRow id="visit-kind" label="Tashrif turi" required error={f.kind}>
-          {(p) => <Select {...p} name="kind" options={KINDS} placeholder="Tanlang…" defaultValue={edit?.kind ?? ""} invalid={!!f.kind} />}
+          {(p) => <Select {...p} name="kind" options={KINDS} placeholder="Tanlang…" value={kind} onChange={setKind} invalid={!!f.kind} disabled={locked} />}
         </FieldRow>
       </div>
 
@@ -234,35 +319,14 @@ export function VisitForm({
           <span className="text-xs text-subtle">Joylashuv tashrif paytida qayd etiladi va tahrirlanmaydi.</span>
         </div>
       ) : (
-      <fieldset className="m-0 flex flex-col gap-2 rounded-lg border border-line p-3">
-        <legend className="px-1 text-sm font-medium text-fg">
-          Joylashuv <span className="text-xs font-normal text-subtle">(ixtiyoriy)</span>
-        </legend>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" size="sm" variant="secondary" iconLeft="mapPin" onClick={locate} loading={geo.status === "loading"} disabled={pending}>
-            {g ? "Joylashuvni yangilash" : "Joylashuvni aniqlash"}
-          </Button>
-          {g ? (
-            <>
-              <span className="te-num text-sm text-fg" aria-live="polite">
-                {`${g.lat.toFixed(5)}, ${g.lng.toFixed(5)}`}
-                {g.accuracyM != null ? <span className="text-muted">{` · aniqlik ±${formatNumber(g.accuracyM)} m`}</span> : null}
-              </span>
-              <Button type="button" size="xs" variant="ghost" onClick={() => setGeo({ status: "idle" })} disabled={pending}>
-                Olib tashlash
-              </Button>
-            </>
-          ) : (
-            <span className="text-xs text-subtle">Tashrif joyida bo&apos;lsangiz, joylashuvni qo&apos;shing — bu tasdiq sifatida saqlanadi.</span>
-          )}
-        </div>
-        {g && g.accuracyM != null && g.accuracyM > 1000 ? <p className="m-0 text-xs text-warning-fg">Aniqlik past (1 km dan katta). Ochiq joyda qayta aniqlab ko&apos;ring.</p> : null}
-        {geo.status === "error" ? <p className="m-0 text-xs text-danger-fg" role="alert">{geo.message}</p> : null}
-      </fieldset>
+        <>
+          <VisitGeoField gps={gps} online={online} mapsKey={mapsKey} nonce={nonce} error={clientErr.geo ?? f.geo} disabled={locked} />
+          <VisitFormFiles files={files} setFiles={setFiles} photoRequired={photoRequired} maxBytes={maxBytes} disabled={locked} error={clientErr.files} />
+        </>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" variant="primary" iconLeft="check" loading={pending} disabled={pending || (!edit && students.length === 0)}>
+        <Button type="submit" variant="primary" iconLeft="check" loading={pending} disabled={locked || (!edit && students.length === 0)}>
           {edit ? "O'zgarishlarni saqlash" : "Tashrifni saqlash"}
         </Button>
         <ButtonLink href={edit ? `/visits/${edit.id}` : "/visits"} variant="ghost">

@@ -57,6 +57,13 @@
       "when": 1796971223461,
       "tag": "0007_year_of_enter",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796973277084,
+      "tag": "0008_d118_visit_geo_photo",
+      "breakpoints": true
     }
   ]
 }

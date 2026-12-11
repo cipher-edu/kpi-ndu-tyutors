@@ -49,15 +49,36 @@ export function isValidNonce(v: string | null | undefined): v is string {
  * e'tiborsiz — eski brauzerlar uchun qoladi). `style-src 'unsafe-inline'` — Tailwind/React `style={}` uchun.
  * Development: Next HMR/React Refresh uchun `'unsafe-eval'` va `ws:` — FAQAT `dev=true` (NODE_ENV=development) da.
  */
-export function buildCsp(nonce: string, opts: { dev: boolean }): string {
+/**
+ * D-118: Yandex Maps JS API 2.1 (CSP rejimi, `csp=true`) uchun minimal domenlar — Yandex hujjati "Content Security Policy"
+ * bo'limidan, faqat ishlatiladigan qism (xarita, belgi, doira, chiziq; qidiruv/suggest/taksi/probka yo'q). FAQAT `/visits/*`.
+ */
+export const YANDEX_MAPS_CSP = {
+  script: ["https://api-maps.yandex.ru", "https://*.api-maps.yandex.ru", "https://*.maps.yandex.net", "https://yandex.ru", "https://yastatic.net"],
+  img: ["https://*.maps.yandex.net", "https://api-maps.yandex.ru", "https://*.api-maps.yandex.ru", "https://yandex.ru"],
+  connect: ["https://api-maps.yandex.ru", "https://*.api-maps.yandex.ru", "https://*.maps.yandex.net", "https://yandex.ru"],
+  frame: ["https://api-maps.yandex.ru"],
+  /** Kalitsiz bepul xarita vidjeti (iframe `map-widget/v1`) — faqat frame-src (script-src emas). */
+  widgetFrame: ["https://yandex.uz", "https://yandex.ru"],
+  style: ["blob:"],
+} as const;
+
+/** Xarita yuklanadigan sahifalar (CSP kengaytmasi faqat shu yerda). */
+export function mapsAllowedPath(pathname: string): boolean {
+  return pathname === "/visits" || pathname.startsWith("/visits/");
+}
+
+export function buildCsp(nonce: string, opts: { dev: boolean; maps?: boolean }): string {
   if (!isValidNonce(nonce)) throw new Error("CSP nonce noto'g'ri");
+  const m = opts.maps ? YANDEX_MAPS_CSP : null;
   const directives: [string, string[]][] = [
     ["default-src", ["'self'"]],
-    ["script-src", ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(opts.dev ? ["'unsafe-eval'"] : [])]],
-    ["style-src", ["'self'", "'unsafe-inline'"]],
-    ["img-src", ["'self'", "data:", "blob:"]],
+    ["script-src", ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(opts.dev ? ["'unsafe-eval'"] : []), ...(m?.script ?? [])]],
+    ["style-src", ["'self'", "'unsafe-inline'", ...(m?.style ?? [])]],
+    ["img-src", ["'self'", "data:", "blob:", ...(m?.img ?? [])]],
     ["font-src", ["'self'", "data:"]],
-    ["connect-src", ["'self'", ...(opts.dev ? ["ws:"] : [])]],
+    ["connect-src", ["'self'", ...(opts.dev ? ["ws:"] : []), ...(m?.connect ?? [])]],
+    ...(m ? ([["frame-src", [...m.frame, ...m.widgetFrame]], ["child-src", [...m.frame, ...m.widgetFrame]]] as [string, string[]][]) : []),
     ["frame-ancestors", ["'none'"]],
     ["base-uri", ["'self'"]],
     ["form-action", ["'self'"]],

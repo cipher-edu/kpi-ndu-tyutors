@@ -68,6 +68,7 @@ export const INTEGRATION_SECRET_KEYS = [
   "telegram.bot",
   "smtp",
   "ai.api_key",
+  "yandex.maps",
 ] as const;
 export type IntegrationSecretKey = (typeof INTEGRATION_SECRET_KEYS)[number];
 

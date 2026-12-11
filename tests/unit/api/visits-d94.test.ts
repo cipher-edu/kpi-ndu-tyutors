@@ -101,7 +101,7 @@ describe("rasm metama'lumotini tozalash", () => {
 describe("tashrif D-94", () => {
   let id = "";
   it("idempotentlik: bir xil clientRequestId → bitta yozuv (ketma-ket va parallel)", async () => {
-    const input = { studentId: ID.S1, visitedAt: "2026-12-10T10:00:00+05:00", kind: "rent" as const, geo: { lat: 41.36, lng: 69.2, accuracyM: 20 }, clientRequestId: RID, livingCheck: { confirmed: false, changes: { livingStatus: "dorm", roommates: 3 } } };
+    const input = { studentId: ID.S1, visitedAt: "2026-12-10T10:00:00+05:00", kind: "rent" as const, geo: { lat: 41.36, lng: 69.2, accuracyM: 20, takenAt: "2026-12-10T11:58:00+05:00" }, clientRequestId: RID, livingCheck: { confirmed: false, changes: { livingStatus: "dorm", roommates: 3 } } };
     const [a, b] = await Promise.all([createVisitIdempotent(actors.tutor, input, {}, now), createVisitIdempotent(actors.tutor, input, {}, now)]);
     expect(a.visit.id).toBe(b.visit.id);
     expect([a.replayed, b.replayed].sort()).toEqual([false, true]);
@@ -118,14 +118,14 @@ describe("tashrif D-94", () => {
     expect(v.distanceKm).toBeGreaterThan(6);
     expect(v.far).toBe(true);
     await expect(
-      createVisitIdempotent(actors.tutor, { studentId: ID.S1, visitedAt: "2026-12-10T10:00:00+05:00", kind: "home", livingCheck: { confirmed: false, changes: { livingStatus: "castle" } } }, {}, now),
+      createVisitIdempotent(actors.tutor, { studentId: ID.S1, visitedAt: "2026-12-10T10:00:00+05:00", kind: "online", livingCheck: { confirmed: false, changes: { livingStatus: "castle" } } }, {}, now),
     ).rejects.toMatchObject({ code: "VALIDATION" });
     const p = await patchVisit(actors.tutor, id, { version: 1, livingCheck: { confirmed: true } }, {}, now);
     expect(p.livingCheck).toEqual({ confirmed: true, before: { livingStatus: "rent", accommodation: null, roommates: null } });
   });
   it("fayllar: foto tozalanadi, taken_at; tur/limit; ko'rish huquqi va audit; 24 soatdan keyin yuklanmaydi", async () => {
     const up = await uploadVisitFile(actors.tutor, id, "photo", file(jpeg("2026:12:01 09:30:00"), "IMG_1.jpg"), {}, now);
-    expect(up).toMatchObject({ kind: "photo", mime: "image/jpeg", takenBeforeVisit: true });
+    expect(up).toMatchObject({ kind: "photo", mime: "image/jpeg", takenSuspicious: true });
     const [row] = await db.select().from(files).where(eq(files.id, up.id));
     expect(row.storageKey.startsWith("visits/")).toBe(true);
     expect((await readFile(path.join(dir, row.storageKey))).toString("latin1")).not.toContain("GPSSECRET");

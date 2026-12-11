@@ -7,7 +7,7 @@ import type { FeatureFlagKey } from "@/server/settings";
 export type { FeatureFlagKey };
 
 /* ── Integratsiyalar: `GET /settings/integrations` — sir HECH QACHON qaytmaydi ── */
-export type IntegrationKey = "hemis_oauth_employee" | "hemis_oauth_student" | "hemis_api" | "telegram" | "smtp" | "ai";
+export type IntegrationKey = "hemis_oauth_employee" | "hemis_oauth_student" | "hemis_api" | "telegram" | "smtp" | "ai" | "yandex_maps";
 export type SecretStatus = "unknown" | "ok" | "invalid" | "rate_limited";
 
 export type IntegrationDto = {
