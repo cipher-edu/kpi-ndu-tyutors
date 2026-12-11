@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Alert, Badge, Card, EmptyState, LinkTabs, PageHeader, StatCard, Table, controlClasses, cn, formatDateTime, formatNumber, formatScore, type Column } from "@/components/ui";
 import { CategoryBadge, Forbidden, KpiNotConfigured, PeriodMeta, href, one, type SP } from "@/components/kpi/pages/common";
 import { hasPermission, requirePageUser } from "@/server/auth";
-import { getRating, RATING_MIN_FOR_STATS, type ResultRowDto } from "@/server/kpi";
+import { getRating, RATING_MIN_FOR_STATS, ratingHistory, type ResultRowDto } from "@/server/kpi";
+import type { RatingSnapshotRow } from "@/db/schema/rating";
 
 export const metadata: Metadata = { title: "Reyting" };
 export const dynamic = "force-dynamic";
@@ -21,6 +22,7 @@ export default async function RatingPage({ searchParams }: { searchParams: Promi
   const s = one(sp, "scope");
   const faculty = one(sp, "faculty") ?? null;
   const q = one(sp, "q") ?? null;
+  if (one(sp, "tab") === "history") return <HistoryView ctx={ctx} snapshotId={one(sp, "snapshot") ?? null} />;
   const data = await getRating(ctx, { periodId: one(sp, "periodId"), scope: s === "A" || s === "B" ? s : "total", facultyId: faculty, q });
 
   if (data.state === "forbidden") {
@@ -109,6 +111,11 @@ export default async function RatingPage({ searchParams }: { searchParams: Promi
             </Badge>
             {data.asOf ? <span className="text-xs text-muted">Hisob: {formatDateTime(data.asOf)}</span> : null}
           </span>
+        }
+        actions={
+          <Link href="/kpi/rating?tab=history" className="text-sm font-medium text-link hover:underline">
+            Tarix (yopilgan davrlar) →
+          </Link>
         }
         tabs={
           <LinkTabs
@@ -203,6 +210,84 @@ export default async function RatingPage({ searchParams }: { searchParams: Promi
           {data.notEvaluatedCount ? <p className="m-0 text-xs text-muted">Baholanmagan tyutorlar reytingga kirmaydi ({data.notEvaluatedCount}).</p> : null}
         </>
       )}
+    </div>
+  );
+}
+
+/** Qotirilgan reytinglar (davr yopilganda `kpi_rating_snapshots`). */
+async function HistoryView({ ctx, snapshotId }: { ctx: Parameters<typeof ratingHistory>[0]; snapshotId: string | null }) {
+  const h = await ratingHistory(ctx, { snapshotId }).catch(() => null);
+  const header = (
+    <PageHeader
+      title="Reyting tarixi"
+      description="Davr yopilganda reyting qotiriladi (o'rin, ball, toifa, F.I.O.) va keyin o'zgarmaydi. Davr qayta ochilib yopilsa — yangi nusxa."
+      actions={
+        <Link href="/kpi/rating" className="text-sm font-medium text-link hover:underline">
+          ← Joriy reyting
+        </Link>
+      }
+    />
+  );
+  if (!h) return <div className="flex flex-col gap-6">{header}<EmptyState variant="error" title="Sahifa topilmadi yoki sizda ko'rish huquqi yo'q." /></div>;
+  if (h.state === "forbidden") return <div className="flex flex-col gap-6">{header}<Forbidden /></div>;
+  if (h.state === "feature_off")
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        <EmptyState variant="disabled" title="Bu funksiya hozircha o'chirilgan" description="Reyting tyutorlarga ko'rsatilmaydi (rating.visible_to_tutors)." />
+      </div>
+    );
+  if (!h.snapshots.length)
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        <EmptyState title="Qotirilgan reyting yo'q" description="Hali birorta KPI davri yopilmagan. Davr yopilganda (KPI davrlari → Davrni yopish) reyting shu yerda saqlanadi." />
+      </div>
+    );
+  const sel = h.selected;
+  const cols: Column<RatingSnapshotRow>[] = [
+    { id: "rank", header: "O'rin", align: "end", cell: (r) => <span className="te-num font-semibold">{r.rankLabel}</span> },
+    { id: "t", header: "Tyutor", sticky: "start", minWidth: 240, cell: (r) => <span className={cn("font-medium", r.tutorId === h.myTutorId ? "text-primary" : "text-fg")}>{r.fullName}</span> },
+    { id: "f", header: "Fakultet", minWidth: 180, cell: (r) => r.facultyName ?? <span className="text-subtle">—</span> },
+    { id: "a", header: "A", align: "end", cell: (r) => <span className="te-num">{formatScore(r.A)}</span> },
+    { id: "b", header: "B", align: "end", cell: (r) => <span className="te-num">{formatScore(r.B)}</span> },
+    { id: "j", header: "Jami", align: "end", cell: (r) => <span className="te-num font-semibold">{formatScore(r.total)}</span> },
+    { id: "c", header: "Toifa", cell: (r) => <CategoryBadge code={r.categoryCode} label={r.categoryLabel} forced={r.categoryForced} /> },
+  ];
+  return (
+    <div className="flex flex-col gap-6">
+      {header}
+      <Card title="Qotirilgan nusxalar" padding="sm">
+        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+          {h.snapshots.map((x) => (
+            <li key={x.id} className="flex flex-wrap items-center gap-2">
+              <Link href={`/kpi/rating?tab=history&snapshot=${x.id}`} className={cn("hover:underline", sel?.id === x.id ? "font-semibold text-fg" : "text-link")} aria-current={sel?.id === x.id ? "true" : undefined}>
+                {x.periodName}
+                {x.seq > 1 ? ` · ${x.seq}-nusxa` : ""}
+              </Link>
+              <span className="text-xs text-muted">
+                {formatDateTime(x.takenAt)} · {x.takenByName ?? "—"} · reytingda {x.n}, baholanmagan {x.notEvaluated}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {sel ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <StatCard label="O'rtacha (Jami)" value={sel.stats ? formatScore(sel.stats.mean) : "—"} unit={sel.stats ? undefined : `n < ${RATING_MIN_FOR_STATS}`} icon="barChart" tone="primary" />
+            <StatCard label="Median" value={sel.stats ? formatScore(sel.stats.median) : "—"} icon="activity" tone="violet" />
+            <StatCard label="Reytingda / baholanmagan" value={`${sel.n} / ${sel.notEvaluated}`} icon="users" tone="neutral" />
+          </div>
+          {sel.rows.length ? (
+            <Card padding="none">
+              <Table columns={cols} rows={sel.rows} getRowId={(r) => r.tutorId} caption={`${sel.periodName} — qotirilgan reyting`} activeRowId={h.myTutorId ?? undefined} />
+            </Card>
+          ) : (
+            <EmptyState variant="no-results" title="Sizning ko'rish doirangizda qator yo'q" />
+          )}
+        </>
+      ) : null}
     </div>
   );
 }

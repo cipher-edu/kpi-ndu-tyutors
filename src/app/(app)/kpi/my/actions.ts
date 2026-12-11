@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getRequestInfo, requireUser } from "@/server/auth";
 import { coerceAppError } from "@/server/http/errors";
-import { SaveDraftInput, saveDraft, TransitionInput, transitionSubmission } from "@/server/kpi";
+import { DisputeInput, fileDispute, SaveDraftInput, saveDraft, TransitionInput, transitionSubmission } from "@/server/kpi";
 
 export type ActionState = { ok: boolean; message: string; fields?: Record<string, string>; id?: string; at?: number } | null;
 
@@ -65,6 +65,34 @@ export async function tutorTransitionAction(_prev: ActionState, form: FormData):
         ? "Dalil qoralamaga qaytdi"
         : `Topshirildi. Baholash muddati: ${r.submission.dueAt ? new Intl.DateTimeFormat("uz-UZ", { timeZone: "Asia/Tashkent", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(r.submission.dueAt)) : "—"}`;
     return { ok: true, message: msg, id: r.submission.id, at: Date.now() };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** E'tiroz (nizom §14) — baholangan mezon bo'yicha. */
+export async function fileDisputeAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  try {
+    const actor = await requireUser();
+    const urls = String(form.get("urls") ?? "")
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const parsed = DisputeInput.safeParse({
+      periodId: form.get("periodId"),
+      criterionId: form.get("criterionId"),
+      note: String(form.get("note") ?? ""),
+      urls,
+      confirm: form.get("confirm") === "on" || form.get("confirm") === "1",
+    });
+    if (!parsed.success) {
+      const fields: Record<string, string> = {};
+      for (const i of parsed.error.issues) fields[String(i.path[0] ?? "form")] = i.path[0] === "urls" ? "Havola http:// yoki https:// bilan boshlanishi kerak" : i.message;
+      return { ok: false, message: "Ma'lumotlar noto'g'ri", fields, at: Date.now() };
+    }
+    const d = await fileDispute(actor, parsed.data, await getRequestInfo());
+    revalidatePath("/kpi/my");
+    return { ok: true, message: "E'tiroz komissiyaga yuborildi", id: d.id, at: Date.now() };
   } catch (e) {
     return fail(e);
   }

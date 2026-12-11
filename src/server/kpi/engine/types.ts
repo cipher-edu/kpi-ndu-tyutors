@@ -241,7 +241,16 @@ export type KpiInput = {
   /** Dispute → override (§8.1): mezon kodi → komissiya qo'ygan ball. */
   overrides?: Record<string, { score: number; reviewerId: string } | undefined>;
   /** Tasdiqlangan `kpi_flags` (§6 #45). */
-  flags: { falseData: boolean; seriousOffense: boolean; studentWinners: number };
+  flags: {
+    falseData: boolean;
+    seriousOffense: boolean;
+    studentWinners: number;
+    /**
+     * 501 §12: `over_norm` faqat Ishchi komissiya qarori bilan (NORMATIVE-SPEC §5.1). `false` — tasdiq yo'q → qo'llanmaydi;
+     * `undefined` — eski xulq (faqat talabalar soni sharti; golden fiksturalar).
+     */
+    overNormConfirmed?: boolean;
+  };
   /** B-blok mezonlari xom qiymatlari (mezon kodi → qiymat; `competitive` uchun ham). */
   bBlock?: Record<string, number | null>;
 };

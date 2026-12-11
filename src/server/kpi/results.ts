@@ -10,7 +10,8 @@ import "server-only";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../../db/client";
 import { kpiParticipants, kpiPeriods } from "../../db/schema/kpi";
-import { kpiFlags, kpiSubmissions } from "../../db/schema/kpi-evidence";
+import { kpiFlags, kpiSubmissions, type KpiFlagKind } from "../../db/schema/kpi-evidence";
+import { FLAG_LABELS } from "./flags";
 import { departments } from "../../db/schema/org";
 import { employees, tutors } from "../../db/schema/people";
 import { kpiResultDiffs, kpiResults, kpiScores } from "../../db/schema/rating";
@@ -55,6 +56,10 @@ async function buildInputs(period: typeof kpiPeriods.$inferSelect, parts: Partic
       : Promise.resolve([]),
     listCriteria({ a: period.aVersionId, b: period.bVersionId }),
   ]);
+  // So'rovnoma agregatlari (K2 `surveyAggregates`, k-anonim). Jadval/so'rovnoma yo'q → bo'sh (mezon "ma'lumot yo'q").
+  const survey: Record<string, { respondents: number; eligible: number; mean: number | null }> = crit.some((c) => c.kind === "survey")
+    ? await import("./manage/surveys").then((m) => m.surveyAggregates(period.id)).catch(() => ({}))
+    : {};
   const cById = new Map(crit.map((c) => [c.id, c]));
   return parts.map((p) => {
     const m = metrics.get(p.tutorId) ?? { studentCount: 0, metrics: {}, details: {} };
@@ -68,8 +73,13 @@ async function buildInputs(period: typeof kpiPeriods.$inferSelect, parts: Partic
       evidence: {},
       survey: {},
       overrides: {},
-      flags: { falseData: false, seriousOffense: false, studentWinners: 0 },
+      flags: { falseData: false, seriousOffense: false, studentWinners: 0, overNormConfirmed: false },
     };
+    for (const c of crit) {
+      if (c.kind !== "survey") continue;
+      const agg = survey[p.tutorId];
+      if (agg) input.survey[c.code] = agg;
+    }
     for (const s of subs) {
       if (s.tutorId !== p.tutorId) continue;
       const c = cById.get(s.criterionId);
@@ -94,6 +104,7 @@ async function buildInputs(period: typeof kpiPeriods.$inferSelect, parts: Partic
       if (f.flag === "false_data") input.flags.falseData = true;
       if (f.flag === "serious_offense") input.flags.seriousOffense = true;
       if (f.flag === "student_winner") input.flags.studentWinners += f.value;
+      if (f.flag === "over_norm") input.flags.overNormConfirmed = true;
     }
     return input;
   });
@@ -221,6 +232,8 @@ export type ResultRowDto = {
   rank: number | null;
   rankLabel: string;
   tied: boolean;
+  /** Mezonlar matritsasi: mezon kodi → ball (ball birligida) va holat (`missing` — ma'lumot yo'q). */
+  cells: Record<string, { points: number | null; status: string; source: string }>;
 };
 
 export type CategoryDef = { code: string; label: string; minScore: number; bonusCapPct: number | null };
@@ -341,6 +354,7 @@ export async function listResults(actor: Actor, opts: { periodId?: string | null
       rank: null,
       rankLabel: "—",
       tied: false,
+      cells: Object.fromEntries(crit.map((c) => [c.code, { points: c.points === null ? null : centiToPoints(c.points), status: c.status, source: c.source }])),
     };
   });
   const evaluated = assignRanks(sortForRating(all.filter((r) => r.categoryCode && r.categoryCode !== "not_evaluated")));
@@ -485,7 +499,7 @@ export async function getRating(actor: Actor, opts: { periodId?: string | null; 
 
 export type PanelData = { result: KpiResultDto; context: KpiPanelContext } | null;
 
-const FLAG_KIND: Record<string, KpiFlagView["kind"]> = { false_data: "falseData", serious_offense: "seriousOffense", student_winner: "studentWinners" };
+const FLAG_KIND: Record<string, KpiFlagView["kind"]> = { false_data: "falseData", serious_offense: "seriousOffense", student_winner: "studentWinners", over_norm: "overNorm" };
 
 /** `KpiAnalysisPanel` uchun natija + kontekst (scope `kpi.read`; tyutor — faqat o'zi). Natija yo'q → null. */
 export async function getPanelData(actor: Actor, periodId: string, tutorId: string): Promise<PanelData> {
@@ -543,7 +557,15 @@ export async function getPanelData(actor: Actor, periodId: string, tutorId: stri
       resultStatus: d.status === "final" ? "final" : "provisional",
       scales: (model?.scales ?? []).map((s) => ({ code: s.code, label: s.name.uz, min: s.minScore })),
       decisions,
-      flags: fl.map((f) => ({ id: f.id, kind: FLAG_KIND[f.flag] ?? "falseData", status: f.status as KpiFlagView["status"], note: f.note ?? "" })),
+      flags: fl
+        .filter((f) => FLAG_KIND[f.flag])
+        .map((f) => {
+          const lbl = FLAG_LABELS[f.flag as KpiFlagKind];
+          const d = (f.details ?? {}) as { studentName?: string; event?: string };
+          const extra = f.flag === "student_winner" && d.studentName ? ` — ${d.studentName}${d.event ? `, ${d.event}` : ""}` : "";
+          const ref = f.status === "confirmed" && f.decisionRef ? ` · qaror ${f.decisionRef}` : "";
+          return { id: f.id, kind: FLAG_KIND[f.flag], status: f.status as KpiFlagView["status"], note: `${lbl ? `${lbl.label} (${lbl.effect})` : f.flag}${extra}${ref}${f.note && f.flag !== "false_data" ? `: ${f.note}` : ""}` };
+        }),
     },
   };
 }

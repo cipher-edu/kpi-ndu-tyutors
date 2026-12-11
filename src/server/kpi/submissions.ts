@@ -23,6 +23,7 @@ import { employees, tutors } from "../../db/schema/people";
 import { users } from "../../db/schema/auth";
 import { ConflictError, FeatureDisabledError, ForbiddenError, InvalidTransitionError, NotFoundError, PeriodClosedError, ValidationError } from "../http/errors";
 import { assertVersion } from "../http/lock";
+import { parseInput } from "../http/validation";
 import { assertUuid, audit, type Actor, type RequestMeta } from "../http/service";
 import { hasPermission, requirePermission, type Role } from "../rbac";
 import { isFeatureEnabled } from "../settings";
@@ -145,6 +146,8 @@ export type SubmissionDto = {
   updatedAt: string;
   items: EvidenceItemDto[];
   reviews: ReviewDto[];
+  /** E'tiroz: `{ scoreAtFiling, statusAtFiling }`. */
+  fields: Record<string, unknown> | null;
 };
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -229,12 +232,13 @@ async function toDtos(rows: (typeof kpiSubmissions.$inferSelect)[]): Promise<Sub
     updatedAt: r.updatedAt.toISOString(),
     items: items.get(r.id) ?? [],
     reviews: reviews.get(r.id) ?? [],
+    fields: r.fields ?? null,
   }));
 }
 
 /* ═════════════════════ Tyutor: Mening KPI ═════════════════════ */
 
-export type MyCriterionDto = CriterionRow & { submission: SubmissionDto | null; needsEvidence: boolean };
+export type MyCriterionDto = CriterionRow & { submission: SubmissionDto | null; dispute: SubmissionDto | null; needsEvidence: boolean };
 
 export type MyKpiDto =
   | { state: "not_tutor" }
@@ -278,10 +282,11 @@ export async function getMyKpi(actor: Actor, periodId?: string | null): Promise<
     period.aVersionId ? loadModelDef(period.aVersionId) : Promise.resolve(null),
     period.bVersionId ? loadModelDef(period.bVersionId) : Promise.resolve(null),
   ]);
-  const dtos = await toDtos(subs.filter((s) => s.type === "evidence"));
-  const byCrit = new Map(dtos.map((d) => [d.criterionId, d]));
+  const dtos = await toDtos(subs);
+  const byCrit = new Map(dtos.filter((d) => d.type === "evidence").map((d) => [d.criterionId, d]));
+  const dispByCrit = new Map(dtos.filter((d) => d.type === "dispute").map((d) => [d.criterionId, d]));
   const visible = crit.filter((c) => c.visibleToTutor);
-  const criteria: MyCriterionDto[] = visible.map((c) => ({ ...c, submission: byCrit.get(c.id) ?? null, needsEvidence: criterionNeedsEvidence(c.kind, c.evidenceRequired) }));
+  const criteria: MyCriterionDto[] = visible.map((c) => ({ ...c, submission: byCrit.get(c.id) ?? null, dispute: dispByCrit.get(c.id) ?? null, needsEvidence: criterionNeedsEvidence(c.kind, c.evidenceRequired) }));
   const ev = criteria.filter((c) => c.needsEvidence);
   const st = (s: KpiSubmissionStatus) => ev.filter((c) => c.submission?.status === s).length;
   return {
@@ -468,9 +473,11 @@ export async function transitionSubmission(actor: Actor, id: string, input: Tran
   let review: { decision: "approve" | "reject" | "return" | "precheck_note"; role: string } | null = null;
   let recalc = false;
 
+  const dispute = row.type === "dispute";
   if (["submit", "withdraw", "resubmit"].includes(input.action)) {
     requirePermission(actor, "kpi.evidence.manage_own");
     if (!own) throw new NotFoundError();
+    if (dispute) throw new InvalidTransitionError(from, input.action, [], "E'tiroz komissiyaga yuborilgan — uni o'zgartirib yoki qaytarib olib bo'lmaydi");
     if (!TUTOR_ACTIONS[from].includes(input.action)) throw new InvalidTransitionError(from, input.action, TUTOR_ACTIONS[from]);
     if (input.action === "withdraw") {
       if (row.reviewerId) throw new InvalidTransitionError(from, input.action, [], "Baholovchi dalilni olgan — qaytarib olib bo'lmaydi");
@@ -522,6 +529,18 @@ export async function transitionSubmission(actor: Actor, id: string, input: Tran
         if (!mineTaken) throw new ForbiddenError("Avval dalilni oling");
         let score: number | null = null;
         let qty: number | null = null;
+        if (dispute) {
+          // Nizom §14: e'tiroz qanoatlantirilsa komissiya mezon balini qayta belgilaydi (override), izoh majburiy.
+          if (input.score === null || input.score === undefined) throw new ValidationError("Yangi ball kiritilmagan", { score: "Majburiy (override)" });
+          if (input.score > criterion.maxScore) throw new ValidationError("Ball maksimaldan katta", { score: `≤ ${criterion.maxScore}` });
+          if (!comment) throw new ValidationError("Izoh majburiy", { comment: "Komissiya xulosasi (majburiy)" });
+          score = Math.round(input.score * 100) / 100;
+          to = "approved";
+          set = { approvedScore: score, approvedQuantity: null, decidedAt: now };
+          review = { decision: "approve", role };
+          recalc = true;
+          break;
+        }
         if (criterion.kind === "manual_scale" || criterion.kind === "range") {
           if (input.score === null || input.score === undefined) throw new ValidationError("Ball kiritilmagan", { score: "Majburiy" });
           if (input.score > criterion.maxScore) throw new ValidationError("Ball maksimaldan katta", { score: `≤ ${criterion.maxScore}` });
@@ -542,6 +561,7 @@ export async function transitionSubmission(actor: Actor, id: string, input: Tran
         break;
       }
       case "return":
+        if (dispute) throw new InvalidTransitionError(from, "return", ["approve", "reject"], "E'tiroz qaytarilmaydi — qanoatlantiring (yangi ball) yoki izoh bilan rad eting");
         if (!(await isFeatureEnabled("kpi.allow_return"))) throw new FeatureDisabledError("Qaytarish o'chirilgan");
         if (!comment) throw new ValidationError("Izoh majburiy", { comment: "Tyutor nimani tuzatishi kerak? (majburiy)" });
         if (from === "in_review" && !mineTaken && !caps.chair) throw new ForbiddenError("Dalil boshqa a'zoda");
@@ -620,6 +640,8 @@ export type QueueItemDto = {
   reviewerName: string | null;
   mine: boolean;
   access: "full" | "precheck";
+  /** `dispute` — tyutor e'tirozi (nizom §14). */
+  type: "evidence" | "dispute";
 };
 
 export type ReviewQueueDto =
@@ -697,6 +719,7 @@ export async function reviewQueue(actor: Actor, opts: { periodId?: string | null
       reviewerName: r.reviewerName,
       mine: r.s.reviewerId === actor.userId,
       access: acc,
+      type: r.s.type === "dispute" ? "dispute" : "evidence",
     });
   }
   const queue = all.filter((i) => i.status === "submitted" || i.status === "in_review");
@@ -760,3 +783,61 @@ export async function assertFileAccess(actor: Actor, fileId: string): Promise<ty
   return r.f;
 }
 
+
+/* ═════════════════════ E'tiroz (dispute, nizom §14) ═════════════════════ */
+
+export const DisputeInput = z.object({
+  periodId: z.string().uuid(),
+  criterionId: z.string().uuid(),
+  note: z.string().trim().min(20, "E'tiroz asosini batafsil yozing (kamida 20 belgi)").max(4000),
+  urls: z.array(zUrl).max(10).optional(),
+  confirm: z.boolean().optional(),
+});
+export type DisputeInput = z.infer<typeof DisputeInput>;
+
+/**
+ * Tyutor baholangan mezon bo'yicha e'tiroz bildiradi: davr `open`/`review`, mezon natijasi hisoblangan (`kpi_scores` qatori bor),
+ * mezon bo'yicha bitta e'tiroz. To'g'ridan-to'g'ri `submitted` (SLA 3 ish kuni) — komissiya override (yangi ball + izoh) yoki rad (izoh).
+ */
+export async function fileDispute(actor: Actor, raw: DisputeInput, meta: RequestMeta = {}): Promise<SubmissionDto> {
+  requirePermission(actor, "kpi.evidence.manage_own");
+  const input = parseInput(DisputeInput, raw);
+  if (!actor.tutorId) throw new ForbiddenError("Faqat tyutor e'tiroz bildiradi");
+  if (input.confirm !== true) throw new ValidationError("Ma'lumotlar noto'g'ri", { confirm: "E'tiroz asosi to'g'riligini tasdiqlang" });
+  const c = await criterionOfPeriod(input.periodId, input.criterionId);
+  const p = await getPeriodRow(input.periodId);
+  if (p.status !== "open" && p.status !== "review") throw new PeriodClosedError("E'tiroz faqat ochiq yoki ko'rib chiqish bosqichidagi davrda bildiriladi");
+  const scored = (await db.execute(
+    sql`select score, status from kpi_scores where period_id = ${p.id} and tutor_id = ${actor.tutorId} and criterion_code = ${c.code} limit 1`,
+  )) as unknown as { rows?: { score: string | null; status: string }[] };
+  const sc = scored.rows?.[0];
+  if (!sc) throw new ValidationError("Bu mezon hali baholanmagan — e'tiroz natija hisoblangandan keyin bildiriladi", { criterionId: "Baholanmagan" });
+  const [ex] = await db
+    .select({ id: kpiSubmissions.id })
+    .from(kpiSubmissions)
+    .where(and(eq(kpiSubmissions.periodId, p.id), eq(kpiSubmissions.tutorId, actor.tutorId), eq(kpiSubmissions.criterionId, c.id), eq(kpiSubmissions.type, "dispute"), isNull(kpiSubmissions.deletedAt)))
+    .limit(1);
+  if (ex) throw new ConflictError("Bu mezon bo'yicha e'tiroz allaqachon bildirilgan");
+  const now = new Date();
+  const cal = await loadCalendar();
+  const scoreAtFiling = sc.score === null ? null : Number(sc.score);
+  const [row] = await db
+    .insert(kpiSubmissions)
+    .values({
+      periodId: p.id,
+      tutorId: actor.tutorId,
+      criterionId: c.id,
+      type: "dispute",
+      status: "submitted",
+      note: input.note,
+      claimedValue: null,
+      fields: { scoreAtFiling, statusAtFiling: sc.status },
+      submittedAt: now,
+      dueAt: addWorkingDays(now, 3, cal),
+    })
+    .returning({ id: kpiSubmissions.id });
+  if (input.urls?.length) await db.insert(kpiEvidenceItems).values(input.urls.map((url) => ({ submissionId: row.id, kind: "url", url })));
+  await db.insert(kpiSubmissionEvents).values({ submissionId: row.id, actorId: actor.userId, fromStatus: null, toStatus: "submitted", comment: "e'tiroz" });
+  await audit(actor, { action: "kpi.dispute.create", entity: "kpi_submission", entityId: row.id, after: { criterion: c.code, scoreAtFiling } }, meta);
+  return getSubmission(actor, row.id);
+}

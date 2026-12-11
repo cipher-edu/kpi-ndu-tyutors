@@ -10,6 +10,22 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "../../db/client";
 
+/**
+ * Lokal manbasi bor metrikalar (kalit → manba). Modeldagi `auto_metric` kaliti bu ro'yxatda bo'lmasa — "manba yo'q"
+ * (tizimda hali hisoblanmaydi; soxta 0 emas). Taxalluslar (656 shabloni) — aynan bir xil ta'rif, bir xil hisob.
+ */
+export const METRIC_SOURCES: Record<string, { label: string; source: string }> = {
+  "visits.coverage_pct": { label: "Uyga tashrif qamrovi", source: "ERP tashriflari (visits) / biriktirilgan talabalar" },
+  "attendance.pct": { label: "Davomat", source: "HEMIS davomat sinxroni (attendance_group_daily)" },
+  "attendance.avg_pct": { label: "Davomat", source: "HEMIS davomat sinxroni (attendance_group_daily)" },
+  "academic.pass_pct": { label: "Qarzsiz talabalar", source: "HEMIS o'zlashtirish sinxroni (student_academic)" },
+  "academic.no_debt_pct": { label: "Qarzsiz talabalar", source: "HEMIS o'zlashtirish sinxroni (student_academic)" },
+};
+
+export function metricHasSource(key: string | null | undefined): boolean {
+  return !!key && Object.prototype.hasOwnProperty.call(METRIC_SOURCES, key);
+}
+
 export type MetricValues = {
   studentCount: number;
   metrics: Record<string, number | null>;
@@ -84,21 +100,21 @@ export async function buildMetrics(tutorIds: string[], startsOn: string, endsOn:
       m.metrics["visits.coverage_pct"] = r2((num / den) * 100);
       m.details["visits.coverage_pct"] = { num, den };
     } else m.metrics["visits.coverage_pct"] = null;
-    m.metrics["attendance.pct"] = null;
-    m.metrics["academic.pass_pct"] = null;
+    m.metrics["attendance.pct"] = m.metrics["attendance.avg_pct"] = null;
+    m.metrics["academic.pass_pct"] = m.metrics["academic.no_debt_pct"] = null;
   }
   for (const r of rowsOf(attendance)) {
     const m = out.get(String(r.tutor_id));
     const pct = n(r.pct);
-    if (m && pct !== null) m.metrics["attendance.pct"] = r2(pct);
+    if (m && pct !== null) m.metrics["attendance.pct"] = m.metrics["attendance.avg_pct"] = r2(pct);
   }
   for (const r of rowsOf(academic)) {
     const m = out.get(String(r.tutor_id));
     const den = n(r.den) ?? 0;
     if (m && den > 0) {
       const num = n(r.num) ?? 0;
-      m.metrics["academic.pass_pct"] = r2((num / den) * 100);
-      m.details["academic.pass_pct"] = { num, den };
+      m.metrics["academic.pass_pct"] = m.metrics["academic.no_debt_pct"] = r2((num / den) * 100);
+      m.details["academic.pass_pct"] = m.details["academic.no_debt_pct"] = { num, den };
     }
   }
   return out;

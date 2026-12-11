@@ -12,7 +12,9 @@ export const KPI_SUBMISSION_STATUSES = ["draft", "submitted", "in_review", "retu
 export type KpiSubmissionStatus = (typeof KPI_SUBMISSION_STATUSES)[number];
 export const KPI_REVIEW_DECISIONS = ["approve", "reject", "return", "precheck_note"] as const;
 export type KpiReviewDecision = (typeof KPI_REVIEW_DECISIONS)[number];
-export const KPI_FLAG_KINDS = ["false_data", "serious_offense", "student_winner"] as const;
+/** `over_norm` — 501 §12 (me'yordan ortiq talaba, komissiya tasdig'i bilan), migratsiya 0005. */
+export const KPI_FLAG_KINDS = ["false_data", "serious_offense", "student_winner", "over_norm"] as const;
+export type KpiFlagKind = (typeof KPI_FLAG_KINDS)[number];
 export const FILE_SCAN_STATUSES = ["pending", "clean", "infected", "skipped"] as const;
 
 export const files = pgTable(
@@ -145,6 +147,15 @@ export const kpiFlags = pgTable(
     proposedBy: uuid("proposed_by"),
     confirmedBy: uuid("confirmed_by"),
     note: text("note"),
+    /** Ishchi komissiya qarori (№, sana) — tasdiqlashda majburiy (0005). */
+    decisionRef: text("decision_ref"),
+    /** Dalil havolasi (false_data — majburiy; student_winner — diplom). */
+    evidenceUrl: text("evidence_url"),
+    /** Qo'shimcha: student_winner {studentId, level, event, place, wonOn}; over_norm {studentCount, normMax}. */
+    details: jsonb("details").$type<Record<string, unknown>>(),
+    confirmedAt: tstz("confirmed_at"),
+    revokedBy: uuid("revoked_by"),
+    revokeReason: text("revoke_reason"),
     ...editable,
   },
   (t) => [

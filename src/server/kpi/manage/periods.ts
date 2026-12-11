@@ -344,6 +344,8 @@ export async function transitionPeriod(ctx: Actor, periodId: unknown, action: un
       await tx.execute(sql`update kpi_results set status = 'final', finalized_at = now(), finalized_by = ${ctx.userId} where period_id = ${id}`);
     });
     await audit(ctx, "kpi.period.close", "kpi_period", id, { from: p.status, to: "closed", comment });
+    // K1: reyting snapshot (davr yopilganda qotiriladi; qayta ochib yopilsa — yangi seq)
+    await import("../snapshots").then((m) => m.snapshotRating(id, ctx.userId, "close")).catch((e: unknown) => console.error(JSON.stringify({ level: "error", event: "kpi.rating_snapshot_failed", periodId: id, error: e instanceof Error ? e.message : "unknown" })));
     return { status: "closed" };
   }
 

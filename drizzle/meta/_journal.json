@@ -36,6 +36,13 @@
       "when": 1796933830431,
       "tag": "0004_k2_surveys_incentives",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796936145103,
+      "tag": "0005_k1_flags_snapshots",
+      "breakpoints": true
     }
   ]
 }

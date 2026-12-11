@@ -290,7 +290,7 @@ export async function contestResults(contestId: string) {
 }
 
 export async function activeUsers(): Promise<{ id: string; name: string }[]> {
-  return rowsOf(await db.execute(sql`select id, name from users where status = 'active' order by name limit 1000`)).map((x) => ({ id: String(x.id), name: String(x.name) }));
+  return rowsOf(await db.execute(sql`select id, name from users where status = 'active' and login not like 'dev:%' order by name limit 1000`)).map((x) => ({ id: String(x.id), name: String(x.name) }));
 }
 
 export async function activeTutors(): Promise<{ id: string; name: string; faculty: string | null }[]> {

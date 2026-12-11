@@ -1,8 +1,9 @@
 /**
  * KPI natijalari (ARCHITECTURE §6 #47–#49). K1 (2026-12-11). Reyting — `kpi_results` dan server tartibida
- * (`total DESC, score_a DESC, raw_a DESC, full_name ASC`, §0.8) hisoblanadi; snapshot jadvallari (#50) — keyingi bosqich.
+ * (`total DESC, score_a DESC, raw_a DESC, full_name ASC`, §0.8) hisoblanadi; `kpi_rating_snapshots` (#50) — davr yopilganda qotirilgan
+ * reyting (o'zgarmas; qayta ochib yopilsa yangi snapshot `seq+1`). Migratsiya 0005.
  */
-import { boolean, check, index, jsonb, pgTable, primaryKey, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { inList, pk, score, timestamps, tstz } from "./_shared";
 import { kpiPeriods } from "./kpi";
 import { tutors } from "./people";
@@ -81,4 +82,42 @@ export const kpiResultDiffs = pgTable(
     at: tstz("at").notNull().defaultNow(),
   },
   (t) => [index("kpi_result_diffs_idx").on(t.periodId, t.tutorId)],
+);
+
+/** Snapshot qatori (nomlar ham qotiriladi — keyin xodim nomi o'zgarsa ham tarix o'zgarmaydi). */
+export type RatingSnapshotRow = {
+  tutorId: string;
+  fullName: string;
+  facultyId: string | null;
+  facultyName: string | null;
+  rank: number | null;
+  rankLabel: string;
+  A: number;
+  rawA: number;
+  B: number | null;
+  total: number;
+  categoryCode: string | null;
+  categoryLabel: string;
+  categoryForced: boolean;
+};
+
+export const kpiRatingSnapshots = pgTable(
+  "kpi_rating_snapshots",
+  {
+    id: pk(),
+    periodId: uuid("period_id")
+      .notNull()
+      .references(() => kpiPeriods.id, { onDelete: "cascade" }),
+    seq: integer("seq").notNull().default(1),
+    reason: text("reason").notNull().default("close"),
+    takenAt: tstz("taken_at").notNull().defaultNow(),
+    takenBy: uuid("taken_by"),
+    engineVersion: text("engine_version").notNull(),
+    modelHash: text("model_hash"),
+    n: integer("n").notNull(),
+    notEvaluated: integer("not_evaluated").notNull().default(0),
+    stats: jsonb("stats").$type<{ mean: number; median: number } | null>(),
+    rows: jsonb("rows").$type<RatingSnapshotRow[]>().notNull(),
+  },
+  (t) => [uniqueIndex("kpi_rating_snapshots_uq").on(t.periodId, t.seq), check("kpi_rating_snapshots_reason_chk", inList(t.reason, ["close", "manual"]))],
 );

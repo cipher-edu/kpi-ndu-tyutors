@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Alert, Badge, Card, EmptyState, PageHeader, StatCard, Table, controlClasses, cn, formatDateTime, formatScore, type Column } from "@/components/ui";
+import { Alert, Badge, ButtonLink, Card, EmptyState, LinkTabs, PageHeader, StatCard, Table, controlClasses, cn, formatDateTime, formatScore, type Column } from "@/components/ui";
 import { KpiAnalysisPanel } from "@/components/kpi/KpiAnalysisPanel";
 import { RecalcButton } from "@/components/kpi/pages/RecalcButton";
 import { UrlDrawer } from "@/components/kpi/pages/UrlDrawer";
 import { CategoryBadge, Forbidden, KpiNotConfigured, PeriodMeta, href, one, type SP } from "@/components/kpi/pages/common";
 import { hasPermission, requirePageUser } from "@/server/auth";
-import { getPanelData, listResults, type ResultRowDto } from "@/server/kpi";
+import { cellView, getPanelData, listResults, matrixCriteria, type MatrixCriterion, type ResultRowDto } from "@/server/kpi";
 import { recalcAction } from "./actions";
 
 export const metadata: Metadata = { title: "KPI natijalari" };
@@ -32,6 +32,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
   const forced = one(sp, "forced") === "1";
   const q = one(sp, "q") ?? null;
   const tutorParam = one(sp, "tutor");
+  const view = one(sp, "view") === "matrix" ? "matrix" : "table";
   const data = await listResults(ctx, { periodId: one(sp, "periodId"), facultyId: faculty, category, forced, q });
   if (data.state === "forbidden") return <Forbidden />;
   if (data.state === "not_configured") {
@@ -43,7 +44,9 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
     );
   }
   const { period, rows, notEvaluated, blocks, categories } = data;
-  const keep = { periodId: period.id, faculty: faculty ?? undefined, category: category ?? undefined, forced: forced ? "1" : undefined, q: q ?? undefined };
+  const filters = { periodId: period.id, faculty: faculty ?? undefined, category: category ?? undefined, forced: forced ? "1" : undefined, q: q ?? undefined };
+  const keep = { ...filters, view: view === "matrix" ? "matrix" : undefined };
+  const mcrit: MatrixCriterion[] = view === "matrix" ? await matrixCriteria(period.aVersionId, period.bVersionId) : [];
   const all = [...rows, ...notEvaluated];
   const computed = all.length;
   const meanA = rows.length ? Math.round((rows.reduce((s, r) => s + r.A, 0) / rows.length) * 100) / 100 : null;
@@ -148,7 +151,31 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
             <span className="text-xs text-muted">Hisob: {data.asOf ? formatDateTime(data.asOf) : "hali bajarilmagan"}</span>
           </span>
         }
-        actions={data.canRecalc ? <RecalcButton periodId={period.id} participants={data.participants.count} action={recalcAction} /> : undefined}
+        actions={
+          <span className="flex flex-wrap items-center gap-2">
+            {computed > 0 ? (
+              <>
+                <ButtonLink href={href("/api/v1/kpi/results/export", { ...filters, format: "xlsx" })} variant="secondary" iconLeft="download" size="sm" prefetch={false}>
+                  XLSX
+                </ButtonLink>
+                <ButtonLink href={href("/api/v1/kpi/results/export", { ...filters, format: "csv" })} variant="ghost" iconLeft="download" size="sm" prefetch={false}>
+                  CSV
+                </ButtonLink>
+              </>
+            ) : null}
+            {data.canRecalc ? <RecalcButton periodId={period.id} participants={data.participants.count} action={recalcAction} /> : null}
+          </span>
+        }
+        tabs={
+          <LinkTabs
+            aria-label="Natijalar ko'rinishi"
+            value={view}
+            items={[
+              { id: "table", label: "Bloklar", href: href("/kpi/results", filters) },
+              { id: "matrix", label: "Mezonlar matritsasi", href: href("/kpi/results", { ...filters, view: "matrix" }) },
+            ]}
+          />
+        }
       />
 
       {!data.participants.frozen ? (
@@ -172,6 +199,7 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
 
           <form method="get" role="search" aria-label="Natijalarni filtrlash" className="grid gap-3 rounded-card border border-line bg-surface p-4 sm:grid-cols-2 lg:grid-cols-5">
             <input type="hidden" name="periodId" value={period.id} />
+            {view === "matrix" ? <input type="hidden" name="view" value="matrix" /> : null}
             <label className="flex flex-col gap-1 text-xs text-muted lg:col-span-2">
               Qidiruv (F.I.O.)
               <input name="q" defaultValue={q ?? ""} className={sel} />
@@ -213,12 +241,14 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
             <EmptyState variant="no-results" title="Filtrlarga mos natija yo'q" retryHref={href("/kpi/results", { periodId: period.id })} />
           ) : (
             <>
-              {rows.length ? (
+              {view === "matrix" ? (
+                <MatrixTable rows={[...rows, ...notEvaluated]} crit={mcrit} tutorHref={(id) => href("/kpi/results", { ...keep, tutor: id })} activeId={tutorParam} />
+              ) : rows.length ? (
                 <Card padding="none">
                   <Table columns={cols} rows={rows} getRowId={(r) => r.tutorId} caption="KPI natijalari (reyting tartibida)" activeRowId={tutorParam} rowTone={(r) => (r.categoryForced ? "danger" : undefined)} />
                 </Card>
               ) : null}
-              {notEvaluated.length ? (
+              {view !== "matrix" && notEvaluated.length ? (
                 <Card title={`Baholanmagan (${notEvaluated.length})`} subtitle="A = 0 yoki ma'lumot yo'q — reytingga kirmaydi" padding="none">
                   <Table columns={cols.filter((c) => c.id !== "rank")} rows={notEvaluated} getRowId={(r) => r.tutorId} caption="Baholanmagan tyutorlar" activeRowId={tutorParam} />
                 </Card>
@@ -244,5 +274,63 @@ export default async function ResultsPage({ searchParams }: { searchParams: Prom
         </UrlDrawer>
       ) : null}
     </div>
+  );
+}
+
+const CELL_CLS: Record<string, string> = { ok: "", override: "font-semibold text-primary", missing: "text-subtle", pending: "text-warning-fg", no_source: "italic text-subtle" };
+const CELL_TXT: Record<string, string> = { missing: "∅", pending: "⏳", no_source: "manba yo'q" };
+
+/** Tyutor × mezon matritsasi (reyting tartibida, keyin baholanmaganlar). Katak: ball | ∅ ma'lumot yo'q | ⏳ kutilmoqda | manba yo'q. */
+function MatrixTable({ rows, crit, tutorHref, activeId }: { rows: ResultRowDto[]; crit: MatrixCriterion[]; tutorHref: (id: string) => string; activeId?: string }) {
+  const noSource = crit.filter((c) => c.noSource);
+  const cols: Column<ResultRowDto>[] = [
+    { id: "rank", header: "#", align: "end", cell: (r) => <span className="te-num">{r.rank === null ? "—" : r.rankLabel}</span> },
+    {
+      id: "tutor",
+      header: "Tyutor",
+      sticky: "start",
+      minWidth: 220,
+      cell: (r) => (
+        <Link href={tutorHref(r.tutorId)} scroll={false} className="truncate font-medium text-fg hover:text-primary hover:underline">
+          {r.fullName}
+        </Link>
+      ),
+    },
+    ...crit.map(
+      (c): Column<ResultRowDto> => ({
+        id: `c-${c.code}`,
+        header: (
+          <span title={`${c.name} (max ${c.max})${c.noSource ? " — manba yo'q" : ""}`} className={c.noSource ? "italic text-subtle" : undefined}>
+            {c.code}
+          </span>
+        ),
+        align: "end",
+        cell: (r) => {
+          const v = cellView(r, c);
+          return (
+            <span className={cn("te-num text-xs", CELL_CLS[v.state])} title={v.state === "override" ? "E'tiroz bo'yicha komissiya qo'ygan ball" : v.text}>
+              {v.points !== null ? formatScore(v.points) : CELL_TXT[v.state] ?? v.text}
+              {v.state === "override" ? "*" : ""}
+            </span>
+          );
+        },
+      }),
+    ),
+    { id: "a", header: "A", align: "end", cell: (r) => <span className="te-num font-semibold">{formatScore(r.A)}</span> },
+    { id: "cat", header: "Toifa", cell: (r) => <CategoryBadge code={r.categoryCode} label={r.categoryLabel} forced={r.categoryForced} /> },
+  ];
+  return (
+    <>
+      {noSource.length ? (
+        <Alert tone="neutral" title={`Manba yo'q: ${noSource.map((c) => c.code).join(", ")}`}>
+          Bu avtomatik ko&apos;rsatkichlar ({noSource.map((c) => c.metric).join(", ")}) tizimda hali hisoblanmaydi — 0 ball soxta qiymat emas, manba ulanmaguncha
+          “ma&apos;lumot yo&apos;q” sifatida qoladi.
+        </Alert>
+      ) : null}
+      <Card padding="none">
+        <Table columns={cols} rows={rows} getRowId={(r) => r.tutorId} caption="Mezonlar matritsasi (tyutor × mezon)" activeRowId={activeId} />
+      </Card>
+      <p className="m-0 text-2xs text-subtle">Belgilar: ∅ — ma&apos;lumot yo&apos;q (0 ball), ⏳ — dalil baholanmoqda, “manba yo&apos;q” — ko&apos;rsatkich tizimda hisoblanmaydi, * — e&apos;tiroz bo&apos;yicha override.</p>
+    </>
   );
 }

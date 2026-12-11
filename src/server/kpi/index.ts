@@ -4,3 +4,7 @@ export * from "./submissions";
 export * from "./results";
 export { uploadEvidenceFile, deleteEvidenceFile, readStoredFile, MAX_FILES_PER_SUBMISSION } from "./files";
 export { addWorkingDays, slaState, slaLabel, type SlaState } from "./sla";
+export * from "./flags";
+export * from "./snapshots";
+export { cellView, matrixCriteria, exportResultsMatrix, type MatrixCriterion, type CellView } from "./matrix";
+export { METRIC_SOURCES, metricHasSource } from "./metrics";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useState, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Button, Input, Modal, Textarea, cn, formatDateTime, formatNumber } from "@/components/ui";
 import type { ActionState } from "@/app/(app)/kpi/my/actions";
@@ -45,9 +45,18 @@ export function ReviewForm({ submission: s, criterion, access, mine, closed, act
     <>
       <input type="hidden" name="id" value={s.id} />
       <input type="hidden" name="version" value={s.version} />
-      {a ? <input type="hidden" name="action" value={a} /> : null}
+      {a ? <input type="hidden" name="action" value={a} /> : <input type="hidden" name="action" defaultValue="" />}
     </>
   );
+  /**
+   * Bir formada bir nechta amal tugmasi: submitter `name/value` React form action'ida ishonchli kelmadi (approve → `action` yo'q,
+   * "Ruxsat etilmagan qiymat"). Shu sabab bosilgan tugma amali yashirin `action` maydoniga sinxron yoziladi.
+   */
+  const pick = (a: string) => (e: MouseEvent<HTMLButtonElement>) => {
+    // `elements.namedItem("action")` — RadioNodeList (tugmalar ham `action` nomli), shu sabab aniq selektor.
+    const el = e.currentTarget.form?.querySelector<HTMLInputElement>('input[type="hidden"][name="action"]');
+    if (el) el.value = a;
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -149,19 +158,19 @@ export function ReviewForm({ submission: s, criterion, access, mine, closed, act
             <Textarea name="comment" rows={2} value={comment} onChange={(e) => setComment(e.target.value)} maxLength={4000} />
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" variant="primary" iconLeft="check" name="action" value="approve" disabled={!scoreOk || !qtyOk || (isDispute && !comment.trim())} loading={pending}>
+            <Button type="submit" variant="primary" iconLeft="check" name="action" value="approve" onClick={pick("approve")} disabled={!scoreOk || !qtyOk || (isDispute && !comment.trim())} loading={pending}>
               {isDispute ? "Qanoatlantirish" : "Tasdiqlash"}
               {needScore && score ? ` · ${score}` : ""}
             </Button>
             {isDispute ? null : (
-              <Button type="submit" variant="secondary" iconLeft="arrowDown" name="action" value="return" disabled={!comment.trim()}>
+              <Button type="submit" variant="secondary" iconLeft="arrowDown" name="action" value="return" onClick={pick("return")} disabled={!comment.trim()}>
                 Qaytarish
               </Button>
             )}
             <Button type="button" variant="danger-ghost" iconLeft="xCircle" onClick={() => setRejectOpen(true)}>
               Rad etish
             </Button>
-            <Button type="submit" variant="ghost" name="action" value="release">
+            <Button type="submit" variant="ghost" name="action" value="release" onClick={pick("release")}>
               Qo&apos;yib yuborish
             </Button>
           </div>
@@ -179,10 +188,10 @@ export function ReviewForm({ submission: s, criterion, access, mine, closed, act
           <p className="m-0 text-xs text-muted">Dekan oldindan tekshiruvi: faqat izoh yoki qaytarish (ball qo&apos;yilmaydi).</p>
           <Textarea name="comment" rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Xulosa (majburiy)" maxLength={4000} />
           <div className="flex gap-2">
-            <Button type="submit" variant="secondary" name="action" value="precheck_note" disabled={!comment.trim()} loading={pending}>
+            <Button type="submit" variant="secondary" name="action" value="precheck_note" onClick={pick("precheck_note")} disabled={!comment.trim()} loading={pending}>
               Izoh qoldirish
             </Button>
-            <Button type="submit" variant="secondary" name="action" value="return" disabled={!comment.trim()}>
+            <Button type="submit" variant="secondary" name="action" value="return" onClick={pick("return")} disabled={!comment.trim()}>
               Qaytarish
             </Button>
           </div>
@@ -192,6 +201,12 @@ export function ReviewForm({ submission: s, criterion, access, mine, closed, act
       {state ? (
         <p role="status" className={cn("m-0 text-sm", state.ok ? "text-success-fg" : "text-danger-fg")}>
           {state.message}
+          {!state.ok && state.fields
+            ? Object.entries(state.fields)
+                .filter(([k]) => k !== "score" && k !== "approvedQuantity")
+                .map(([, v]) => ` · ${v}`)
+                .join("")
+            : null}
         </p>
       ) : null}
 

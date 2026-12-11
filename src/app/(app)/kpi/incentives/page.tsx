@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Alert, Badge, Button, ButtonLink, EmptyState, PageHeader, StatCard, StatGrid, Table, cn, type Column } from "@/components/ui";
 import { hasPermission, requirePageUser } from "@/server/auth";
 import { resolveScope } from "@/server/rbac";
-import { loadIncentives, noBonus, periodOptions, type IncentiveRow } from "@/server/kpi/manage";
+import { defaultIncentivePeriodId, loadIncentives, noBonus, periodOptions, type IncentiveRow } from "@/server/kpi/manage";
 import { UUID_RE, todayTashkent } from "@/server/kpi/manage/common";
 import { Flash } from "@/components/kpi-admin/Flash";
 import { Back, Field, Section, fmtDate, inputCls } from "@/components/kpi-admin/form";
@@ -20,8 +20,8 @@ export default async function IncentivesPage({ searchParams }: { searchParams: P
   const ctx = await requirePageUser("kpi.incentives.read", "/kpi/incentives");
   const canManage = hasPermission(ctx, "kpi.incentives.manage");
   const sp = await searchParams;
-  const periods = await periodOptions();
-  const periodId = typeof sp.period === "string" && UUID_RE.test(sp.period) && periods.some((p) => p.id === sp.period) ? sp.period : periods[0]?.id;
+  const [periods, defaultId] = await Promise.all([periodOptions(), defaultIncentivePeriodId()]);
+  const periodId = typeof sp.period === "string" && UUID_RE.test(sp.period) && periods.some((p) => p.id === sp.period) ? sp.period : (defaultId ?? periods[0]?.id);
   const view = periodId ? await loadIncentives(periodId) : null;
   const back = periodId ? `/kpi/incentives?period=${periodId}` : "/kpi/incentives";
 

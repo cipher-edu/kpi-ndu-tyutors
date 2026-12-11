@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Alert, Badge, Card, EmptyState, LinkTabs, PageHeader, StatCard, Table, controlClasses, cn, formatDateTime, type Column } from "@/components/ui";
 import { ReviewForm } from "@/components/kpi/pages/ReviewForm";
 import { UrlDrawer } from "@/components/kpi/pages/UrlDrawer";
+import { AutoRefresh } from "@/components/kpi/pages/AutoRefresh";
 import { Forbidden, KpiNotConfigured, PeriodMeta, SUB_STATUS_TONE, href, one, type SP } from "@/components/kpi/pages/common";
 import { hasPermission, requirePageUser } from "@/server/auth";
 import { getReviewItem, reviewQueue, type QueueItemDto, type SlaState } from "@/server/kpi";
@@ -36,8 +37,8 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
         <Forbidden
           text={
             ctx.grants.some((g) => g.role === "dean")
-              ? "Dekan oldindan tekshiruvi (kpi.dean_precheck) hozircha o'chirilgan."
-              : "Dalillarni baholash huquqi (kpi.evidence.review) faqat komissiya a'zolari, rais, rahbariyat (656 3-blok) va profilaktika inspektorida bor."
+              ? "Dekan oldindan tekshiruvi funksiyasi hozircha o'chirilgan (Sozlamalar → Funksiyalar)."
+              : "Dalillarni baholash huquqi faqat komissiya a'zolari, komissiya raisi, rahbariyat (656-son buyruq, 3-blok) va profilaktika inspektorida bor."
           }
         />
       </div>
@@ -93,7 +94,12 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
           <span className="truncate">
             <span className="font-mono text-xs">{i.criterionCode}</span> {i.criterionName}
           </span>
-          <span className="text-2xs text-muted">
+          <span className="flex items-center gap-1.5 text-2xs text-muted">
+            {i.type === "dispute" ? (
+              <Badge tone="warning" size="sm" title="Tyutor e'tirozi (nizom §14): qanoatlantirish — yangi ball + izoh, rad — izoh">
+                E&apos;tiroz
+              </Badge>
+            ) : null}
             {i.part === "B" ? "B-blok" : "A-blok"} · {i.blockCode}
           </span>
         </span>
@@ -112,7 +118,19 @@ export default async function ReviewPage({ searchParams }: { searchParams: Promi
       <PageHeader
         title="Tasdiqlash navbati"
         description="Dalilni oling, ko'rib chiqing va ball qo'ying yoki izoh bilan qaytaring. Muddat — topshirilgandan keyin 3 ish kuni (18:00)."
-        meta={<PeriodMeta periods={data.periods} period={period} basePath="/kpi/review" />}
+        meta={
+          <span className="flex flex-wrap items-center gap-3">
+            <PeriodMeta periods={data.periods} period={period} basePath="/kpi/review" />
+            <AutoRefresh paused={!!subId} />
+          </span>
+        }
+        actions={
+          hasPermission(ctx, "kpi.flags.propose") || hasPermission(ctx, "kpi.flags.confirm") ? (
+            <Link href={href("/kpi/review/flags", { periodId: period.id })} className="text-sm font-medium text-link hover:underline">
+              Modifikator flaglari →
+            </Link>
+          ) : undefined
+        }
         tabs={
           <LinkTabs
             aria-label="Navbat bo'limlari"

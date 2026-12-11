@@ -77,6 +77,10 @@ function applyModifier(m: ModifierDef, before: Centi, input: KpiInput, model: Kp
     case "student_count_above":
       applied = input.studentCount > cond.value;
       why = `${input.studentCount} talaba (me'yor ${model.loadNorm.min}–${model.loadNorm.max})`;
+      if (applied && m.code === "over_norm" && input.flags.overNormConfirmed === false) {
+        applied = false;
+        why += ", komissiya qarori yo'q";
+      }
       break;
     case "flag":
       applied = input.flags[cond.flag] === true;

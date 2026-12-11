@@ -46,6 +46,23 @@ export function noBonus(code: string | null, cap: number | null): boolean {
   return !code || NO_BONUS.has(code) || cap === null || cap <= 0;
 }
 
+/**
+ * I-QX03: `/kpi/incentives` standart davri — oxirgi yopilgan (closed/archived) davr; bo'lmasa joriy ochiq (open/review)
+ * davr (bugunni qamragan, chorak ustun); bo'lmasa null (ro'yxatdagi birinchisi).
+ */
+export async function defaultIncentivePeriodId(): Promise<string | null> {
+  const [r] = rowsOf(
+    await db.execute(sql`
+      select id from kpi_periods
+       where deleted_at is null and status in ('closed', 'archived', 'open', 'review')
+       order by (status in ('closed', 'archived')) desc,
+                (status in ('closed', 'archived'))::int * extract(epoch from coalesce(closed_at, ends_on::timestamptz)) desc,
+                (current_date between starts_on and ends_on) desc, (kind = 'quarter') desc, starts_on desc
+       limit 1`),
+  );
+  return r ? String(r.id) : null;
+}
+
 export async function loadIncentives(periodId: string): Promise<IncentivesView | null> {
   const [p] = await db.select().from(kpiPeriods).where(eq(kpiPeriods.id, periodId)).limit(1);
   if (!p || p.deletedAt) return null;
